@@ -122,21 +122,31 @@ end
 -- Scan player inventory to populate available barter items
 function TradeWindow:InitInventory()
     self.backpack_items = {}
-    if not db.actor then return end
+    if not db.actor then
+        return
+    end
 
     db.actor:iterate_inventory(function(owner, item)
-        if not item then return end
+        if not item then
+            return
+        end
         local sec = item:section()
         local id = item:id()
         local clsid = item:clsid()
 
         -- Exclude quest items or equipped items if on belt/slot
-        if db.actor:is_on_belt(item) then return end
+        if db.actor:is_on_belt(item) then
+            return
+        end
         for i = 1, 13 do
             local slot_item = db.actor:item_in_slot(i)
-            if slot_item and slot_item:id() == id then return end
+            if slot_item and slot_item:id() == id then
+                return
+            end
         end
-        if ini_sys:r_bool_ex(sec, "quest_item", false) then return end
+        if ini_sys:r_bool_ex(sec, "quest_item", false) then
+            return
+        end
 
         local amount = 1
         local amount_type = "single"
@@ -165,7 +175,17 @@ function TradeWindow:InitInventory()
             obj = item
         })
     end, db.actor)
-
+    table.sort(
+    self.backpack_items,
+    function(a, b)
+        local name_a = a.name:lower()
+        local name_b = b.name:lower()
+        if name_a == name_b then
+            return a.cond_pct > b.cond_pct
+        end
+        return name_a < name_b
+        end
+    )
     self:RenderBackpack()
 end
 

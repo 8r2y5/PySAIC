@@ -7,6 +7,8 @@
  -
 ### What fixed:
  - Fix incorrect icon avatar in some cases
+ - Fix order of your items in backpack during trade
+   - Now it is alphabetical.
 
 ---
 
