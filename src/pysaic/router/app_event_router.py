@@ -133,7 +133,7 @@ class AppEventRouter(Router):
         self._send_amogus_message()
 
     def _handle_disconnected_from_channel(self):
-        if self.event.event.payload in ("Surge", "Underground"):
+        if self.event.event.payload in ("Surge", "Underground", "PsyStorm"):
             self._add_error_text("Lost connection to the network.")
         self.ui.disable_input()
         self.state.set_not_in_channel()

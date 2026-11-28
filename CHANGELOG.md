@@ -6,10 +6,10 @@
 ### What changed:
  -
 ### What fixed:
- - Fix incorrect icon avatar in some cases
- - Fix order of your items in backpack during trade
+ - Fix incorrect icon avatar in some cases.
+ - Fix order of your items in backpack during trade.
    - Now it is alphabetical.
-
+ - Fix missing message during Psy Storm when losing connection.
 ---
 
 ## `0.3.0b16` - 2026-11-27
