@@ -1,5 +1,15 @@
 # Changelog
 
+## `0.3.0b17` - 2026-12
+### What's new:
+ -
+### What changed:
+ -
+### What fixed:
+ - Fix incorrect icon avatar in some cases
+
+---
+
 ## `0.3.0b16` - 2026-11-27
 ### What's new:
  -

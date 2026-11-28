@@ -18,7 +18,11 @@ logger = logging.getLogger(__name__)
 
 
 class AddMessageUseCase(UiUseCase):
+    _is_death_message: bool = False
+
     def execute(self):
+        if START_OF_ACTOR_CHARACTER in self.event.content:
+            self._is_death_message = True
         if self.state.should_malform_messages is True:
             self.event.content = make_content_malformed(self.event.content)
         self._add_channel_message()
@@ -106,7 +110,9 @@ class AddMessageUseCase(UiUseCase):
             reputation_author=user.reputation,
             rank_author=user.rank,
             highlight=str(self.state.nick in self.event.content),
-            user_type=parsed_mode_to_name(user.irc_mode),
+            user_type=parsed_mode_to_name(
+                user.irc_mode if not self._is_death_message else ""
+            ),
             content=content,
         )
 
