@@ -233,7 +233,9 @@ class State:
     def is_game_running(self, value: bool):
         self.player.in_game = self._is_game_running = value
         if not value:
-            self.is_currently_under_network_destruction = None
+            self.is_currently_under_network_destruction = (
+                NetworkDestroyReasonEnum.none
+            )
             self.network_destruction_handler = None
 
     @property

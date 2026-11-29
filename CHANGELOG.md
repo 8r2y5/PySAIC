@@ -10,6 +10,7 @@
  - Fix order of your items in backpack during trade.
    - Now it is alphabetical.
  - Fix missing message during Psy Storm when losing connection.
+ - Fix bug that prevented **Sync Emissions** from happening
 ---
 
 ## `0.3.0b16` - 2026-11-27

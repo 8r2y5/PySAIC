@@ -332,7 +332,9 @@ class ConnectionLostUseCase:
         ):
             logger.info("No reason for reconnect, ignoring")
             add_signal_state(str(state.fake_disconnect))
-            state.is_currently_under_network_destruction = None
+            state.is_currently_under_network_destruction = (
+                NetworkDestroyReasonEnum.none
+            )
             return
 
         if state.is_currently_under_network_destruction == self.entity.reason:
