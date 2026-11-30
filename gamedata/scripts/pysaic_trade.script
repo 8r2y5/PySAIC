@@ -119,64 +119,10 @@ function TradeWindow:UpdateStatusLabels()
     end
 end
 
--- Scan player inventory to populate available barter items
-function TradeWindow:InitInventory()
-    self.backpack_items = {}
-    if not db.actor then
-        return
-    end
 
-    db.actor:iterate_inventory(function(owner, item)
-        if not item then
-            return
-        end
-        local sec = item:section()
-        local id = item:id()
-        local clsid = item:clsid()
-
-        -- Exclude quest items or equipped items if on belt/slot
-        if db.actor:is_on_belt(item) then
-            return
-        end
-        for i = 1, 13 do
-            local slot_item = db.actor:item_in_slot(i)
-            if slot_item and slot_item:id() == id then
-                return
-            end
-        end
-        if ini_sys:r_bool_ex(sec, "quest_item", false) then
-            return
-        end
-
-        local amount = 1
-        local amount_type = "single"
-        if IsAmmo(nil, clsid) then
-            amount = item:ammo_get_count()
-            amount_type = "ammo"
-            if amount <= 0 then return end
-        elseif ini_sys:r_float_ex(sec, "max_uses") then
-            amount = item:get_remaining_uses()
-            amount_type = "uses"
-            if amount <= 0 then return end
-        end
-
-        local inv_name_id = ini_sys:r_string_ex(sec, "inv_name") or sec
-        local display_name = game.translate_string(inv_name_id)
-        local cond = math.floor((item:condition() or 1.0) * 100)
-
-        table.insert(self.backpack_items, {
-            game_id = id,
-            item_id = sec,
-            name = display_name,
-            amount = amount,
-            amount_type = amount_type,
-            condition = item:condition() or 1.0,
-            cond_pct = cond,
-            obj = item
-        })
-    end, db.actor)
+function sort_table_by_names(atable)
     table.sort(
-    self.backpack_items,
+    atable,
     function(a, b)
         local name_a = a.name:lower()
         local name_b = b.name:lower()
@@ -186,12 +132,79 @@ function TradeWindow:InitInventory()
         return name_a < name_b
         end
     )
+end
+
+function TradeWindow:AddItemToBackpack(owner, item)
+    if not item then
+        return
+    end
+    local sec = item:section()
+    local id = item:id()
+    local clsid = item:clsid()
+
+    -- Exclude quest items or equipped items if on belt/slot
+    if db.actor:is_on_belt(item) then
+        return
+    end
+    for i = 1, 13 do
+        local slot_item = db.actor:item_in_slot(i)
+        if slot_item and slot_item:id() == id then
+            return
+        end
+    end
+    if ini_sys:r_bool_ex(sec, "quest_item", false) then
+        return
+    end
+
+    local amount = 1
+    local amount_type = "single"
+    if IsAmmo(nil, clsid) then
+        amount = item:ammo_get_count()
+        amount_type = "ammo"
+        if amount <= 0 then return end
+    elseif ini_sys:r_float_ex(sec, "max_uses") then
+        amount = item:get_remaining_uses()
+        amount_type = "uses"
+        if amount <= 0 then return end
+    end
+
+    local inv_name_id = ini_sys:r_string_ex(sec, "inv_name") or sec
+    local display_name = game.translate_string(inv_name_id)
+    local cond = math.floor((item:condition() or 1.0) * 100)
+
+    table.insert(
+        self.backpack_items,
+        {
+            game_id = id,
+            item_id = sec,
+            name = display_name,
+            amount = amount,
+            amount_type = amount_type,
+            condition = item:condition() or 1.0,
+            cond_pct = cond,
+            obj = item
+        }
+    )
+end
+
+-- Scan player inventory to populate available barter items
+function TradeWindow:InitInventory()
+    self.backpack_items = {}
+    if not db.actor then
+        return
+    end
+
+    db.actor:iterate_inventory(
+        self:AddItemToBackpack,
+        db.actor
+    )
     self:RenderBackpack()
 end
 
 function TradeWindow:RenderBackpack()
     self.scroll_backpack:Clear()
     self.backpack_item_entries = {}
+    sort_table_by_names(self.backpack_items)
     for idx, itm in ipairs(self.backpack_items) do
         -- Only show if not already moved to our offer
         local already_offered = false
@@ -229,10 +242,15 @@ function TradeWindow:RenderBackpack()
             btn:SetAutoDelete(true)
             entry:AttachChild(btn)
             self:Register(btn, "bp_item_" .. idx)
-            self:AddCallback("bp_item_" .. idx, ui_events.BUTTON_CLICKED, function()
-                self.selected_backpack_idx = idx
-                self:HighlightBackpackItem(idx)
-            end, self)
+            self:AddCallback(
+                "bp_item_" .. idx,
+                ui_events.BUTTON_CLICKED,
+                function()
+                    self.selected_backpack_idx = idx
+                    self:HighlightBackpackItem(idx)
+                end,
+                self
+            )
 
             self.scroll_backpack:AddWindow(entry, true)
             entry:SetAutoDelete(true)
@@ -241,7 +259,9 @@ function TradeWindow:RenderBackpack()
 end
 
 function TradeWindow:HighlightBackpackItem(selected_idx)
-    if not self.backpack_item_entries then return end
+    if not self.backpack_item_entries then
+        return
+    end
     for idx, entry in pairs(self.backpack_item_entries) do
         if idx == selected_idx then
             entry:SetTextureColor(GetARGB(220, 80, 80, 80))
@@ -330,6 +350,7 @@ end
 function TradeWindow:RenderMyOffer()
     self.scroll_my_offer:Clear()
     self.my_offer_item_entries = {}
+    sort_table_by_names(self.my_offered_items)
     for ref_id, itm in pairs(self.my_offered_items) do
         local entry = self.xml:InitStatic("item_entry", nil)
         self.xml:InitStatic("item_entry:name", entry):TextControl():SetText(itm.name)
@@ -436,6 +457,7 @@ end
 
 function TradeWindow:RenderPartnerOffer()
     self.scroll_partner_offer:Clear()
+    sort_table_by_names(self.partner_offered_items)
     for ref_id, itm in pairs(self.partner_offered_items) do
         local entry = self.xml:InitStatic("item_entry", nil)
         self.xml:InitStatic("item_entry:name", entry):TextControl():SetText(itm.name)
