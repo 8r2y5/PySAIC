@@ -721,7 +721,11 @@ function open_trade(session_id, partner_nick)
     if trade_window then
         trade_window:Cancel(true)
     end
-    trade_window = TradeWindow(session_id, partner_nick)
+    if pysaic_config.option.gridTradeWindow and pysaic_trade_grid then
+        trade_window = pysaic_trade_grid.TradeGridWindow(session_id, partner_nick)
+    else
+        trade_window = TradeWindow(session_id, partner_nick)
+    end
     trade_window:ShowDialog(true)
     Register_UI("TradeWindow", "pysaic_trade")
 end

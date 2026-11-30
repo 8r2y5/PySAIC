@@ -1,0 +1,803 @@
+--| PySAIC In-Game Trade System UI, cell grid version
+--| Same protocol and public methods as pysaic_trade.TradeWindow, but the
+--| backpack and both offers are Anomaly item grids (utils_ui.UICellContainer):
+--|   * backpack / my offer: real game objects, full Anomaly look
+--|   * partner offer: "showcase" cells drawn from section names only, with
+--|     condition bar, upgrade arrow, attachment icons and ammo count added
+--|     from the data the partner sent (there is no game object for them).
+--| Add items by dragging backpack -> offer or double clicking; drag back or
+--| double click in the offer to remove.
+--| Opened by pysaic_trade.open_trade() when pysaic_config.option.gridTradeWindow is on.
+
+local KEY_M1 = DIK_keys.MOUSE_1
+local KEY_M2 = DIK_keys.MOUSE_2
+
+class "TradeGridWindow" (CUIScriptWnd)
+
+function TradeGridWindow:__init(session_id, partner_nick) super()
+    self.session_id = session_id
+    self.partner_nick = partner_nick
+
+    self.backpack_objs = {}         -- array of game objects that can be offered
+    self.my_offered_items = {}      -- [ref_id] = offer record (same fields as pysaic_trade)
+    self.offered_by_gid = {}        -- [game_id] = ref_id
+    self.partner_offered_items = {} -- [ref_id] = partner record
+    self.partner_cells = {}         -- [cell idx] = ref_id
+
+    self.my_accepted = false
+    self.partner_accepted = false
+    self.my_finalized = false
+    self.partner_finalized = false
+    self.next_ref_id = 1
+    self.search_text = ""
+    self.item_in_hold = false       -- set by UICellContainer while dragging
+    self.hover_key = nil
+
+    self:InitControls()
+    self:InitInventory()
+end
+
+function TradeGridWindow:__finalize()
+end
+
+function TradeGridWindow:InitControls()
+    self:SetWndRect(Frect():set(0, 0, 1024, 768))
+    self.xml = CScriptXmlInit()
+    self.xml:ParseFile("pysaic_trade_grid.xml")
+
+    self.xml:InitStatic("background", self)
+    self.xml:InitFrame("main_frame", self)
+    self.xml:InitFrame("panel_player", self)
+    self.xml:InitFrame("panel_partner", self)
+    self.xml:InitFrame("panel_controls", self)
+
+    self.title_bar = self.xml:InitStatic("title_bar", self)
+    self.title_bar:TextControl():SetText(string.format("Trade Session [%s] with %s", self.session_id, self.partner_nick))
+
+    self.xml:InitStatic("lbl_backpack", self)
+    self.xml:InitStatic("lbl_my_offer", self)
+    self.xml:InitStatic("lbl_partner_offer", self)
+    self.xml:InitStatic("lbl_chat", self)
+    self.xml:InitStatic("lbl_trade_hint", self)
+    self.lbl_my_status = self.xml:InitStatic("lbl_my_status", self)
+    self.lbl_partner_status = self.xml:InitStatic("lbl_partner_status", self)
+
+    self.edit_search = self.xml:InitEditBox("edit_search", self)
+
+    -- Item grids. Container ids are what the On_CC_* callbacks receive.
+    self.CC = {}
+    self.CC["backpack"] = utils_ui.UICellContainer("backpack", self, nil, "cont_backpack", self)
+    self.CC["my_offer"] = utils_ui.UICellContainer("my_offer", self, nil, "cont_my_offer", self)
+    self.CC["partner"]  = utils_ui.UICellContainer("partner", self, nil, "cont_partner_offer", self)
+
+    self.CC["backpack"].can_select = true
+    self.CC["my_offer"].can_select = true
+
+    local partner = self.CC["partner"]
+    partner.showcase = true       -- cells from section names, no game objects
+    partner.disable_stack = true  -- each offered item gets its own cell
+    partner.disable_drag = true
+    partner.can_select = true
+
+    -- Chat
+    self.scroll_chat = self.xml:InitScrollView("scroll_chat", self)
+    self.edit_chat = self.xml:InitEditBox("edit_chat", self)
+    self.btn_chat_send = self.xml:Init3tButton("btn_chat_send", self)
+    self:Register(self.btn_chat_send, "btn_chat_send")
+    self:AddCallback("btn_chat_send", ui_events.BUTTON_CLICKED, self.SendChat, self)
+
+    -- Trade action buttons
+    self.btn_accept = self.xml:Init3tButton("btn_accept", self)
+    self.btn_finalize = self.xml:Init3tButton("btn_finalize", self)
+    self.btn_cancel = self.xml:Init3tButton("btn_cancel", self)
+    self:Register(self.btn_accept, "btn_accept")
+    self:Register(self.btn_finalize, "btn_finalize")
+    self:Register(self.btn_cancel, "btn_cancel")
+    self:AddCallback("btn_accept", ui_events.BUTTON_CLICKED, self.OnAcceptClicked, self)
+    self:AddCallback("btn_finalize", ui_events.BUTTON_CLICKED, self.OnFinalizeClicked, self)
+    self:AddCallback("btn_cancel", ui_events.BUTTON_CLICKED, self.Cancel, self)
+
+    -- Item tooltip, created after the grids so it draws on top of them
+    self.item_info = utils_ui.UIInfoItem(self)
+    -- The note row is meant for red "can't trade" text; we use it for the
+    -- partner item's condition/upgrades/attachments line.
+    self.item_info.note:SetTextColor(GetARGB(255, 230, 230, 230))
+
+    self:UpdateStatusLabels()
+end
+
+function TradeGridWindow:UpdateStatusLabels()
+    if self.my_finalized then
+        self.lbl_my_status:TextControl():SetText("Your Status: FINALIZED")
+    elseif self.my_accepted then
+        self.lbl_my_status:TextControl():SetText("Your Status: READY (Accepted)")
+    else
+        self.lbl_my_status:TextControl():SetText("Your Status: NOT READY")
+    end
+
+    if self.partner_finalized then
+        self.lbl_partner_status:TextControl():SetText("Partner Status: FINALIZED")
+    elseif self.partner_accepted then
+        self.lbl_partner_status:TextControl():SetText("Partner Status: READY (Accepted)")
+    else
+        self.lbl_partner_status:TextControl():SetText("Partner Status: WAITING")
+    end
+
+    self.btn_finalize:Enable(self.my_accepted and self.partner_accepted and not self.my_finalized)
+end
+
+-------------------------------------------------------------------------------
+-- Helpers
+-------------------------------------------------------------------------------
+
+local function section_name(sec)
+    local inv_name_id = ini_sys:r_string_ex(sec, "inv_name") or sec
+    return game.translate_string(inv_name_id)
+end
+
+local function obj_name(obj)
+    if ui_item and ui_item.get_obj_name then
+        local ok, name = pcall(ui_item.get_obj_name, obj)
+        if ok and name then
+            return name
+        end
+    end
+    return section_name(obj:section())
+end
+
+local function matches_search(name, query)
+    if query == "" then
+        return true
+    end
+    return string.find(name:lower(), query, 1, true) ~= nil
+end
+
+local function section_clsid(sec)
+    if not ini_sys:line_exist(sec, "class") then
+        return nil
+    end
+    local ok, cls = pcall(ini_sys.r_clsid, ini_sys, sec, "class")
+    return ok and cls or nil
+end
+
+-- A partner section can be drawn only if it exists here and has an icon.
+local function is_drawable(sec)
+    return sec and ini_sys:section_exist(sec)
+        and ini_sys:line_exist(sec, "inv_grid_x")
+        and ini_sys:line_exist(sec, "inv_grid_y")
+        and ini_sys:line_exist(sec, "inv_grid_width")
+        and ini_sys:line_exist(sec, "inv_grid_height")
+end
+
+local function split_list(str)
+    local list = {}
+    if not str or str == "" or str == "none" then
+        return list
+    end
+    for part in str:gmatch("[^|]+") do
+        list[#list + 1] = part
+    end
+    return list
+end
+
+-- Sections can arrive with a ":<condition>" suffix (e.g. wpn_sil_tgp-a:1000).
+local function strip_suffix(sec)
+    return (sec:gsub(":%d+$", ""))
+end
+
+-- "s:<scope>|sn:<silencer>|gl:<launcher>" -> { s = ..., sn = ..., gl = ... }
+local function parse_attachments(str)
+    local atts = {}
+    for _, part in ipairs(split_list(str)) do
+        local kind, sec = part:match("^([^:]+):(.+)$")
+        if kind and sec then
+            atts[kind] = strip_suffix(sec)
+        end
+    end
+    return atts
+end
+
+-- Short display name for the tooltip line (inv_name_short when there is one).
+local function short_name(sec)
+    if not ini_sys:section_exist(sec) then
+        return sec
+    end
+    local id = ini_sys:r_string_ex(sec, "inv_name_short") or ini_sys:r_string_ex(sec, "inv_name") or sec
+    return game.translate_string(id)
+end
+
+-- Red -> yellow -> green, like Anomaly's condition_progess_bar profile.
+local function condition_color(cond)
+    cond = clamp(cond, 0, 1)
+    local r, g, b
+    if cond < 0.5 then
+        local t = cond / 0.5
+        r = 196 + (255 - 196) * t
+        g = 18 + (255 - 18) * t
+        b = 18 + (118 - 18) * t
+    else
+        local t = (cond - 0.5) / 0.5
+        r = 255 + (107 - 255) * t
+        g = 255 + (207 - 255) * t
+        b = 118 + (119 - 118) * t
+    end
+    return GetARGB(255, math.floor(r), math.floor(g), math.floor(b))
+end
+
+-- Draws what a showcase cell leaves out: condition/uses bar, ammo count,
+-- upgrade arrow and attachment icons. Uses the cell's own field names
+-- (bar, cnt, upgr, ico_scope, ...) so UICellItem hides them on reuse too.
+local function decorate_virtual_cell(ci, itm)
+    local xml = ci:GetXML()
+    local sec = itm.item_id
+    local path = ci.path .. ":" .. ci.cx
+
+    if ci.bar then ci.bar:Show(false) end
+    if ci.cnt then ci.cnt:Show(false) end
+    if ci.upgr then ci.upgr:Show(false) end
+    if ci.ico_scope then ci.ico_scope:Show(false) end
+    if ci.ico_sil then ci.ico_sil:Show(false) end
+    if ci.ico_gl then ci.ico_gl:Show(false) end
+
+    local cls = section_clsid(sec)
+    local is_weapon = cls and IsWeapon(nil, cls)
+    local has_cond = SYS_GetParam(1, sec, "use_condition")
+        or is_weapon or (cls and (IsOutfit(nil, cls) or IsHeadgear(nil, cls)))
+
+    -- Condition / uses bar
+    local bar_value, bar_color
+    if itm.amount_type == "uses" then
+        -- Same scale as UICellItem:Add_ProgressBar: the uses bar texture is
+        -- 10 segments, one per use (not remaining/max).
+        bar_value = (tonumber(itm.amount) or 0) / 10
+        bar_color = GetARGB(255, 255, 255, 255)
+    elseif has_cond then
+        bar_value = itm.condition
+        bar_color = condition_color(itm.condition)
+    end
+    if bar_value then
+        if not ci.bar then
+            ci.bar = xml:InitProgressBar(path .. ":bar", ci.cell)
+        end
+        ci.bar:SetWndPos(vector2():set(0, ci.H - ci.bar:GetHeight()))
+        ci.bar:SetProgressPos(clamp(bar_value, 0, 1))
+        ci.bar:SetColor(bar_color)
+        ci.bar:ShowBackground(itm.amount_type ~= "uses")
+        ci.bar:Show(true)
+    end
+
+    -- Ammo count
+    if itm.amount_type == "ammo" then
+        if not ci.cnt then
+            ci.cnt = xml:InitStatic(path .. ":cnt", ci.cell)
+        end
+        ci.cnt:TextControl():SetText("x" .. tostring(itm.amount))
+        ci.cnt:Show(true)
+    end
+
+    -- Upgrade arrow
+    if #itm.upgrades > 0 then
+        if not ci.upgr then
+            ci.upgr = xml:InitStatic(ci.path .. ":cell:upgrade", ci.ico)
+        end
+        ci.upgr:SetWndPos(vector2():set(1, 1))
+        ci.upgr:Show(true)
+    end
+
+    -- Attachment icons (detachable addons only; built-in ones are in the section icon)
+    if is_weapon then
+        local atts = itm.attachments
+        if atts.s and ini_sys:section_exist(atts.s) then
+            if not ci.ico_scope then
+                ci.ico_scope = xml:InitStatic(path .. ":pic", ci.ico)
+            end
+            local scopes_sect = SYS_GetParam(0, sec, "scopes_sect", sec)
+            if not ini_sys:section_exist(scopes_sect) then
+                scopes_sect = sec
+            end
+            ci:Create_Layer(ci.ico_scope, ci.ico, scopes_sect, atts.s, "scope_x", "scope_y")
+        end
+        if atts.sn and ini_sys:section_exist(atts.sn) then
+            if not ci.ico_sil then
+                ci.ico_sil = xml:InitStatic(path .. ":pic", ci.ico)
+            end
+            ci:Create_Layer(ci.ico_sil, ci.ico, sec, atts.sn, "silencer_x", "silencer_y")
+        end
+        if atts.gl and ini_sys:section_exist(atts.gl) then
+            if not ci.ico_gl then
+                ci.ico_gl = xml:InitStatic(path .. ":pic", ci.ico)
+            end
+            ci:Create_Layer(ci.ico_gl, ci.ico, sec, atts.gl, "grenade_launcher_x", "grenade_launcher_y")
+        end
+    end
+
+    -- Tooltip line. UIInfoItem's cost row (flags.value_str) is a narrow
+    -- one-liner next to the weight, so use the full-width note row under it
+    -- (flags.note_str); its red colour is overridden in InitControls.
+    local info = {}
+    if itm.amount_type == "ammo" then
+        info[#info + 1] = string.format("%s rounds", tostring(itm.amount))
+    elseif itm.amount_type == "uses" then
+        local max_uses = ini_sys:r_float_ex(sec, "max_uses")
+        if max_uses then
+            info[#info + 1] = string.format("Uses %s/%d", tostring(itm.amount), max_uses)
+        else
+            info[#info + 1] = string.format("Uses %s", tostring(itm.amount))
+        end
+    elseif has_cond then
+        info[#info + 1] = string.format("Cond %d%%", itm.cond_pct)
+    end
+    if #itm.upgrades > 0 then
+        info[#info + 1] = string.format("%d upg", #itm.upgrades)
+    end
+    for _, kind in ipairs({ "s", "sn", "gl" }) do
+        local a = itm.attachments[kind]
+        if a then
+            info[#info + 1] = "+" .. short_name(a)
+        end
+    end
+    if #info > 0 then
+        ci.flags.note_str = table.concat(info, "  ")
+    end
+end
+
+-------------------------------------------------------------------------------
+-- Backpack
+-------------------------------------------------------------------------------
+
+-- Same rules as the text trade window: no belt, slot or quest items, no empty
+-- ammo boxes or used-up multiuse items.
+local function can_offer(obj)
+    local id = obj:id()
+    local sec = obj:section()
+    if db.actor:is_on_belt(obj) then
+        return false
+    end
+    for i = 1, 13 do
+        local slot_item = db.actor:item_in_slot(i)
+        if slot_item and slot_item:id() == id then
+            return false
+        end
+    end
+    if ini_sys:r_bool_ex(sec, "quest_item", false) then
+        return false
+    end
+    if IsAmmo(nil, obj:clsid()) then
+        return obj:ammo_get_count() > 0
+    end
+    if ini_sys:r_float_ex(sec, "max_uses") then
+        return obj:get_remaining_uses() > 0
+    end
+    return true
+end
+
+function TradeGridWindow:InitInventory()
+    self.backpack_objs = {}
+    if not db.actor then
+        return
+    end
+    db.actor:iterate_inventory(function(owner, obj)
+        if obj and can_offer(obj) then
+            self.backpack_objs[#self.backpack_objs + 1] = obj
+        end
+    end, db.actor)
+    self:RenderBackpack()
+end
+
+function TradeGridWindow:BackpackShows(obj)
+    return not self.offered_by_gid[obj:id()] and matches_search(obj_name(obj), self.search_text)
+end
+
+-- Full rebuild (sorted, scroll to top). Used at open and when the search changes.
+-- Moving single items uses AddItem/RemoveItem, which keeps the scroll position.
+function TradeGridWindow:RenderBackpack()
+    local list = {}
+    for _, obj in ipairs(self.backpack_objs) do
+        if level.object_by_id(obj:id()) and self:BackpackShows(obj) then
+            list[#list + 1] = obj
+        end
+    end
+    self.CC["backpack"]:Reinit(list)
+end
+
+-------------------------------------------------------------------------------
+-- My offer
+-------------------------------------------------------------------------------
+
+local function build_offer_payload(obj)
+    local parts_str, upg_str, att_str = "none", "none", "none"
+    local clsid = obj:clsid()
+    if IsWeapon(nil, clsid) or IsOutfit(nil, clsid) or IsHeadgear(nil, clsid) then
+        if item_parts and item_parts.get_parts_con then
+            local parts_data = item_parts.get_parts_con(obj)
+            if parts_data and type(parts_data) == "table" then
+                local p_list = {}
+                for p_sec, p_cond in pairs(parts_data) do
+                    p_list[#p_list + 1] = string.format("%s:%s", p_sec, tostring(p_cond))
+                end
+                if #p_list > 0 then parts_str = table.concat(p_list, "|") end
+            end
+        end
+        local upg_list = {}
+        obj:iterate_installed_upgrades(function(upg_sec)
+            upg_list[#upg_list + 1] = tostring(upg_sec)
+        end)
+        if #upg_list > 0 then upg_str = table.concat(upg_list, "|") end
+        if IsWeapon(nil, clsid) and pysaic_item_utils and pysaic_item_utils.get_weapon_attachments then
+            local atts = pysaic_item_utils.get_weapon_attachments(obj)
+            if atts then
+                local att_list = {}
+                if atts.scope then att_list[#att_list + 1] = "s:" .. atts.scope end
+                if atts.silencer then att_list[#att_list + 1] = "sn:" .. atts.silencer end
+                if atts.grenade_launcher then att_list[#att_list + 1] = "gl:" .. atts.grenade_launcher end
+                if #att_list > 0 then att_str = table.concat(att_list, "|") end
+            end
+        end
+    end
+    return parts_str, upg_str, att_str
+end
+
+function TradeGridWindow:ResetAcceptance()
+    self.my_accepted = false
+    self.partner_accepted = false
+    self:UpdateStatusLabels()
+end
+
+function TradeGridWindow:AddObjToOffer(obj)
+    if not obj or self.offered_by_gid[obj:id()] or not can_offer(obj) then
+        return
+    end
+    local sec = obj:section()
+    local amount, amount_type = 1, "single"
+    if IsAmmo(nil, obj:clsid()) then
+        amount, amount_type = obj:ammo_get_count(), "ammo"
+    elseif ini_sys:r_float_ex(sec, "max_uses") then
+        amount, amount_type = obj:get_remaining_uses(), "uses"
+    end
+    local condition = obj:condition() or 1.0
+    local parts_str, upg_str, att_str = build_offer_payload(obj)
+
+    local ref_id = tostring(self.next_ref_id)
+    self.next_ref_id = self.next_ref_id + 1
+    self.my_offered_items[ref_id] = {
+        ref_id = ref_id,
+        game_id = obj:id(),
+        item_id = sec,
+        name = obj_name(obj),
+        amount = amount,
+        amount_type = amount_type,
+        condition = condition,
+        cond_pct = math.floor(condition * 100),
+        parts_str = parts_str,
+        upg_str = upg_str,
+        att_str = att_str,
+    }
+    self.offered_by_gid[obj:id()] = ref_id
+
+    self.CC["backpack"]:RemoveItem(obj)
+    self.CC["my_offer"]:AddItem(obj)
+
+    self:ResetAcceptance()
+    pysaic_io.send(string.format("TradeAddItem/%s/%s/%s/%s/%s/%s/%s/%s/%s",
+        self.session_id, ref_id, sec, amount, amount_type,
+        string.format("%.2f", condition), parts_str, upg_str, att_str))
+end
+
+-- Drops ref_id from our offer and puts the object back in the backpack grid.
+-- notify = send TradeDelItem (false when PySAIC already dropped it).
+function TradeGridWindow:DropFromOffer(ref_id, notify)
+    local itm = self.my_offered_items[ref_id]
+    if not itm then
+        return
+    end
+    self.my_offered_items[ref_id] = nil
+    self.offered_by_gid[itm.game_id] = nil
+
+    local obj = level.object_by_id(itm.game_id)
+    if obj then
+        self.CC["my_offer"]:RemoveItem(obj)
+        if self:BackpackShows(obj) then
+            self.CC["backpack"]:AddItem(obj)
+        end
+    else
+        self.CC["my_offer"]:RemoveItem_byID(itm.game_id)
+    end
+
+    self:ResetAcceptance()
+    if notify then
+        pysaic_io.send(string.format("TradeDelItem/%s/%s", self.session_id, ref_id))
+    end
+end
+
+function TradeGridWindow:RemoveObjFromOffer(obj)
+    local ref_id = obj and self.offered_by_gid[obj:id()]
+    if ref_id then
+        self:DropFromOffer(ref_id, true)
+    end
+end
+
+-------------------------------------------------------------------------------
+-- Partner offer
+-------------------------------------------------------------------------------
+
+function TradeGridWindow:OnPartnerAdd(ref_id, item_id, amount, condition, parts_string, upgrades_string, attachments_string)
+    local cond_num = tonumber(condition) or 1.0
+    local cls_id = ini_sys:section_exist(item_id) and section_clsid(item_id)
+    local amount_type = "single"
+    if cls_id and IsAmmo(nil, cls_id) then
+        amount_type = "ammo"
+    elseif ini_sys:section_exist(item_id) and ini_sys:r_float_ex(item_id, "max_uses") then
+        amount_type = "uses"
+    end
+
+    local drawable = is_drawable(item_id)
+    self.partner_offered_items[ref_id] = {
+        ref_id = ref_id,
+        item_id = item_id,
+        name = ini_sys:section_exist(item_id) and section_name(item_id) or item_id,
+        amount = amount,
+        amount_type = amount_type,
+        condition = cond_num,
+        cond_pct = math.floor(cond_num * 100),
+        parts_string = parts_string,
+        upgrades_string = upgrades_string,
+        attachments_string = attachments_string,
+        upgrades = split_list(upgrades_string),
+        attachments = parse_attachments(attachments_string),
+        drawable = drawable,
+    }
+    if not drawable then
+        self:AddSystemMessage(string.format("Partner offered %s, which your game can't show.", item_id))
+    end
+
+    self:ResetAcceptance()
+    self:RenderPartnerOffer()
+end
+
+function TradeGridWindow:OnPartnerDel(ref_id)
+    self.partner_offered_items[ref_id] = nil
+    self:ResetAcceptance()
+    self:RenderPartnerOffer()
+end
+
+-- Showcase cells can't be removed reliably one by one (remove-by-section
+-- picks a random cell), so the partner grid is rebuilt from our own data.
+function TradeGridWindow:RenderPartnerOffer()
+    local cc = self.CC["partner"]
+    local pos = cc.scroll:GetCurrentScrollPos()
+
+    local secs = {}
+    for ref_id, itm in pairs(self.partner_offered_items) do
+        if itm.drawable then
+            secs[ref_id] = itm.item_id
+        end
+    end
+
+    cc.ignore_scroll = true
+    cc:Reset()
+    self.partner_cells = {}
+    for ref_id, sec in spairs(secs, utils_ui.sort_by_sizekind) do
+        local idx = cc:AddItem(nil, sec)
+        local ci = idx and cc.cell[idx]
+        if ci then
+            self.partner_cells[idx] = ref_id
+            decorate_virtual_cell(ci, self.partner_offered_items[ref_id])
+        end
+    end
+    cc.ignore_scroll = false
+    cc:Scroll_Reinit()
+    cc:Scroll_SetPos(pos, true)
+    self.item_info.section = nil -- force tooltip refresh
+end
+
+-------------------------------------------------------------------------------
+-- Grid callbacks (called by utils_ui.UICellContainer)
+-------------------------------------------------------------------------------
+
+function TradeGridWindow:On_CC_DragDrop(bag_from, idx_from)
+    local obj = self.CC[bag_from] and self.CC[bag_from]:GetObj(idx_from)
+    if not obj then
+        return
+    end
+    local bag_to
+    for id, cc in pairs(self.CC) do
+        if cc:IsCursorOverWindow() then
+            bag_to = id
+            break
+        end
+    end
+    if bag_from == "backpack" and bag_to == "my_offer" then
+        self:AddObjToOffer(obj)
+    elseif bag_from == "my_offer" and bag_to == "backpack" then
+        self:RemoveObjFromOffer(obj)
+    end
+end
+
+function TradeGridWindow:On_CC_Mouse1_DB(bag, idx)
+    local obj = self.CC[bag] and self.CC[bag]:GetObj(idx)
+    if not obj then
+        return
+    end
+    if bag == "backpack" then
+        self:AddObjToOffer(obj)
+    elseif bag == "my_offer" then
+        self:RemoveObjFromOffer(obj)
+    end
+end
+
+-------------------------------------------------------------------------------
+-- Frame update & input
+-------------------------------------------------------------------------------
+
+function TradeGridWindow:Update()
+    CUIScriptWnd.Update(self)
+
+    -- Live search
+    local query = (self.edit_search:GetText() or ""):lower()
+    if query ~= self.search_text then
+        self.search_text = query
+        self:RenderBackpack()
+    end
+
+    -- Grids + tooltip
+    local no_info = self.item_in_hold and true or false
+    local found = false
+    for _, cc in pairs(self.CC) do
+        found = cc:Update(self.item_info, no_info) or found
+    end
+    if not found then
+        self.item_info:Update()
+    end
+
+    -- UIInfoItem caches by section when there is no object, so two partner
+    -- items of the same section (or my object then a partner item of the same
+    -- section) would show the first one's info. Force a refresh on hover change.
+    local key
+    for id, cc in pairs(self.CC) do
+        if cc.hover.idx then
+            key = id .. ":" .. tostring(cc.hover.idx)
+            break
+        end
+    end
+    if key ~= self.hover_key then
+        self.hover_key = key
+        self.item_info.id = nil
+        self.item_info.section = nil
+    end
+end
+
+function TradeGridWindow:OnKeyboard(dik, keyboard_action)
+    local res = CUIScriptWnd.OnKeyboard(self, dik, keyboard_action)
+
+    -- Grids only look at mouse buttons and shift
+    if dik == KEY_M1 or dik == KEY_M2 or dik == DIK_keys.DIK_LSHIFT then
+        for _, cc in pairs(self.CC) do
+            cc:OnKeyboard(dik, keyboard_action)
+        end
+    end
+
+    if keyboard_action == ui_events.WINDOW_KEY_PRESSED then
+        if dik == DIK_keys.DIK_ESCAPE then
+            self:Cancel()
+        elseif dik == DIK_keys.DIK_RETURN or dik == DIK_keys.DIK_NUMPADENTER then
+            self:SendChat()
+        end
+    end
+    return true
+end
+
+-------------------------------------------------------------------------------
+-- Acceptance & finalization (same as pysaic_trade.TradeWindow)
+-------------------------------------------------------------------------------
+
+function TradeGridWindow:OnAcceptClicked()
+    self.my_accepted = true
+    self:UpdateStatusLabels()
+    pysaic_io.send(string.format("TradeAccept/%s", self.session_id))
+end
+
+function TradeGridWindow:OnPartnerAccept()
+    self.partner_accepted = true
+    self:UpdateStatusLabels()
+end
+
+function TradeGridWindow:OnResetAccept()
+    self.my_accepted = false
+    self.partner_accepted = false
+    self.my_finalized = false
+    self.partner_finalized = false
+    self:UpdateStatusLabels()
+end
+
+function TradeGridWindow:OnPartnerFinalize()
+    self.partner_finalized = true
+    self:UpdateStatusLabels()
+end
+
+function TradeGridWindow:OnFinalizeClicked()
+    if not (self.my_accepted and self.partner_accepted) then return end
+    if self.my_finalized then return end
+    self.my_finalized = true
+    self.btn_finalize:Enable(false)
+    self:UpdateStatusLabels()
+    self:VerifyAndCommit()
+end
+
+function TradeGridWindow:VerifyAndCommit()
+    local verified = true
+    for _, itm in pairs(self.my_offered_items) do
+        local obj = level.object_by_id(itm.game_id)
+        if not obj or obj:section() ~= itm.item_id then
+            verified = false
+            break
+        end
+    end
+    pysaic_io.send(string.format("TradeVerifyResult/%s/%s", self.session_id, verified and "1" or "0"))
+end
+
+function TradeGridWindow:OnSuccess()
+    for _, itm in pairs(self.my_offered_items) do
+        local se_obj = alife():object(itm.game_id)
+        if se_obj then
+            alife():release(se_obj, true)
+        end
+    end
+    if xr_sound and db.actor then
+        xr_sound.set_sound_play(db.actor:id(), "pda_tips")
+    end
+    news_manager.send_tip(db.actor, "Trade Successful! Items swapped.", nil, "ui_inGame2_Log_Trade", 5000)
+    self:Cancel(true)
+end
+
+function TradeGridWindow:Cancel(skip_notify)
+    if not skip_notify then
+        pysaic_io.send(string.format("TradeCancel/%s/user_cancelled", self.session_id))
+    end
+    if self.item_info then
+        self.item_info:Update()
+    end
+    self:HideDialog()
+    Unregister_UI("TradeWindow")
+    if pysaic_trade.trade_window == self then
+        pysaic_trade.trade_window = nil
+    end
+end
+
+-------------------------------------------------------------------------------
+-- Chat
+-------------------------------------------------------------------------------
+
+function TradeGridWindow:AddChatMessage(author, text)
+    local entry = self.xml:InitStatic("chat_entry", nil)
+    self.xml:InitStatic("chat_entry:author", entry):TextControl():SetText(author .. ":")
+    self.xml:InitStatic("chat_entry:msg_text", entry):TextControl():SetText(text)
+    self.scroll_chat:AddWindow(entry, true)
+    entry:SetAutoDelete(true)
+    self.scroll_chat:ScrollToEnd()
+end
+
+function TradeGridWindow:AddSystemMessage(text)
+    self:AddChatMessage("[Trade]", text)
+end
+
+-- Partner's game does not know this item section; PySAIC already dropped it
+-- from the session, so drop it from our offer too and say why.
+function TradeGridWindow:OnCheckFailed(ref_id, item_id)
+    local itm = self.my_offered_items[ref_id]
+    local name = itm and itm.name or item_id
+    self:DropFromOffer(ref_id, false)
+    self:AddSystemMessage(string.format(
+        "Partner's game can't accept %s (%s), removed from your offer.", name, item_id))
+end
+
+function TradeGridWindow:SendDirectMessage(text)
+    self:AddChatMessage("You", text)
+    pysaic_io.send(string.format("Query/%s %s", self.partner_nick, text))
+end
+
+function TradeGridWindow:SendChat()
+    local text = self.edit_chat:GetText()
+    if not text or text == "" then return end
+    self.edit_chat:SetText("")
+    self:SendDirectMessage(text)
+end
