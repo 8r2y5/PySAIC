@@ -287,9 +287,16 @@ def send_trade_open_to_game(session_id: str, partner_nick: str):
 
 
 @ensure_game_is_running
-def send_trade_check_to_game(session_id: str, ref_id: str, item_id: str):
-    logger.debug("Asking game to check item %s", item_id)
-    add_to_crc_input_file(f"Trade/Check/{session_id}/{ref_id}/{item_id}")
+def send_trade_check_to_game(
+    session_id: str, ref_id: str, item_id: str, extra_sections: str = "none"
+):
+    """extra_sections: comma-separated attachment sections, or "none"."""
+    logger.debug(
+        "Asking game to check item %s (extra: %s)", item_id, extra_sections
+    )
+    add_to_crc_input_file(
+        f"Trade/Check/{session_id}/{ref_id}/{item_id}/{extra_sections}"
+    )
 
 
 @ensure_game_is_running

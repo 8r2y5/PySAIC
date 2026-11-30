@@ -567,7 +567,12 @@ class TradeUseCase:
             case SAICTrade.CHECK:
                 if len(payload) >= 2:
                     ref_id, item_id = payload[0], payload[1]
-                    send_trade_check_to_game(session_id, ref_id, item_id)
+                    # payload[4] (optional): attachment sections; older
+                    # clients don't send it, so default to "none".
+                    extra_sections = payload[4] if len(payload) > 4 else "none"
+                    send_trade_check_to_game(
+                        session_id, ref_id, item_id, extra_sections
+                    )
 
             case SAICTrade.CHECK_RESP:
                 if len(payload) >= 2:
@@ -611,13 +616,14 @@ class TradeUseCase:
 
             case SAICTrade.ITEMDONE:
                 if len(payload) >= 1:
-                    cls._handle_complex_item_done(payload[0], state)
+                    cls._request_detail_check(payload[0], state)
 
             case SAICTrade.DEL:
                 if len(payload) >= 1:
                     ref_id = payload[0]
                     state.trade.partner_items.pop(ref_id, None)
                     state.trade.partial_partner_items.pop(ref_id, None)
+                    state.trade.awaiting_detail_check.discard(ref_id)
                     cls._reset_acceptance(state.trade)
                     send_trade_partner_del_to_game(session_id, ref_id)
 
@@ -732,6 +738,75 @@ class TradeUseCase:
                     item.attachments[att_type] = att_sec
                 else:
                     logger.warning(f"Invalid attachment entry: {att_entry}")
+
+    @staticmethod
+    def _item_detail_sections(item: TradeItem) -> list[str]:
+        """All part, upgrade and attachment sections of an item, deduplicated."""
+        sections = [
+            *item.parts.keys(),
+            *item.upgrades,
+            *item.attachments.values(),
+        ]
+        return [s for s in dict.fromkeys(sections) if s and s != item.item_id]
+
+    @classmethod
+    def _request_detail_check(cls, ref_id: str, state: State):
+        """
+        Partner finished streaming a complex item (ITEMDONE). Parts and
+        upgrades never fit into the initial CHECK (IRC 512-byte limit), so
+        before showing the item ask our own game whether every part,
+        upgrade and attachment section exists. The answer comes back through
+        handle_game_check_result; spawning an unknown section would CTD.
+        """
+        session = state.trade
+        item = session.partial_partner_items.get(ref_id)
+        if not item:
+            return
+
+        sections = cls._item_detail_sections(item)
+        if not sections:
+            cls._handle_complex_item_done(ref_id, state)
+            return
+
+        session.awaiting_detail_check.add(ref_id)
+        send_trade_check_to_game(
+            session.session_id, ref_id, item.item_id, ",".join(sections)
+        )
+
+    @classmethod
+    def _handle_detail_check_result(
+        cls,
+        ref_id: str,
+        status: str,
+        state: State,
+        outgoing_queue: OutgoingQueue,
+    ):
+        session = state.trade
+        session.awaiting_detail_check.discard(ref_id)
+        if ref_id not in session.partial_partner_items:
+            # Partner removed the item while our game was checking it
+            return
+
+        if status == "1":
+            cls._handle_complex_item_done(ref_id, state)
+            return
+
+        item = session.partial_partner_items.pop(ref_id)
+        logger.warning(
+            "Our game is missing a part/upgrade/attachment of %r; rejecting",
+            item.item_id,
+        )
+        # Same rejection the partner gets for a failed CHECK: their side
+        # drops the item from the offer. The game already DM'd them which
+        # sections are missing.
+        cls._send_trade_ctcp(
+            outgoing_queue,
+            session.partner_nick,
+            SAICTrade.CHECK_RESP,
+            session.session_id,
+            ref_id,
+            "0",
+        )
 
     @classmethod
     def _handle_complex_item_done(cls, ref_id: str, state: State):
@@ -903,6 +978,9 @@ class TradeUseCase:
         session.my_items[ref_id] = item
         cls._reset_acceptance(session, notify_game=False)
 
+        # Attachments are spawned as separate items on the partner's side,
+        # so their sections must exist in the partner's game too.
+        extra_sections = ",".join(attachments.values()) or "none"
         cls._send_trade_ctcp(
             outgoing_queue,
             session.partner_nick,
@@ -912,6 +990,7 @@ class TradeUseCase:
             item_id,
             amount,
             condition,
+            extra_sections,
         )
 
     @classmethod
@@ -963,6 +1042,13 @@ class TradeUseCase:
             return
 
         ref_id, status = fields[1], fields[2]
+        if ref_id in session.awaiting_detail_check:
+            # Answer to the post-ITEMDONE parts/upgrades check, not to CHECK
+            cls._handle_detail_check_result(
+                ref_id, status, state, outgoing_queue
+            )
+            return
+
         cls._send_trade_ctcp(
             outgoing_queue,
             session.partner_nick,

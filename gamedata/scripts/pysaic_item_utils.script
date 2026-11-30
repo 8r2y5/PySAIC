@@ -393,25 +393,44 @@ function get_weapon_attachments(wpn)
         integrated_scope = get_section_scope(sec),
     }
 
-    -- Engine-side addon flags: bit 1 = scope, bit 2 = silencer, bit 4 = GL.
+    -- Is each addon attached? Prefer the engine methods (weapon_is_scope()
+    -- etc. exist in Anomaly); fall back to the server object's addon_flags
+    -- (bit 1 = scope, bit 2 = silencer, bit 4 = GL) if a method is missing.
     -- (CGameObject has no get_scope_name() in Anomaly; calling it crashed.)
     local se_wpn = alife_object(wpn:id())
-    local flags = se_wpn and se_wpn.addon_flags or 0
+    local flags = (se_wpn and se_wpn.addon_flags) or 0
+    local function attached(method, bit)
+        if wpn[method] then
+            local ok, res = pcall(wpn[method], wpn)
+            if ok and res ~= nil then
+                return res and true or false
+            end
+        end
+        return flags % (bit * 2) >= bit
+    end
 
     if not result.integrated_scope
         and addon_status(sec, "scope_status") == ADDON_DETACHABLE
-        and flags % 2 >= 1
+        and attached("weapon_is_scope", 1)
     then
         result.scope = ini_sys:r_string_ex(sec, "scope_name")
     end
 
-    if addon_status(sec, "silencer_status") == ADDON_DETACHABLE and flags % 4 >= 2 then
+    if addon_status(sec, "silencer_status") == ADDON_DETACHABLE
+        and attached("weapon_is_silencer", 2)
+    then
         result.silencer = ini_sys:r_string_ex(sec, "silencer_name")
     end
 
-    if addon_status(sec, "grenade_launcher_status") == ADDON_DETACHABLE and flags % 8 >= 4 then
+    if addon_status(sec, "grenade_launcher_status") == ADDON_DETACHABLE
+        and attached("weapon_is_grenadelauncher", 4)
+    then
         result.grenade_launcher = ini_sys:r_string_ex(sec, "grenade_launcher_name")
     end
+
+    printf("[PySAIC] get_weapon_attachments %s: integrated_scope=%s scope=%s silencer=%s gl=%s (silencer_status=%s, flags=%s)",
+        sec, tostring(result.integrated_scope), tostring(result.scope), tostring(result.silencer),
+        tostring(result.grenade_launcher), tostring(ini_sys:r_string_ex(sec, "silencer_status")), tostring(flags))
 
     return result
 end

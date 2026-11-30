@@ -508,15 +508,38 @@ function parseTrade(body)
 	local sub_action, rest = body:match("([^/]+)/(.*)")
 	printf("[PySAIC] Trade action: %s, payload: %s", sub_action or "nil", rest or body)
 	if sub_action == "Check" and rest then
-		local session_id, ref_id, item_id = rest:match("([^/]+)/([^/]+)/(.+)")
-		if session_id and ref_id and item_id then
-			printf('[PySAIC] Checking existence of %s', item_id)
-			local exists = ini_sys:section_exist(item_id) and "1" or "0"
+		-- Payload: session_id/ref_id/item_id[/extra_sections]
+		-- extra_sections = comma-separated sections or "none": attachments for
+		-- the initial CHECK, parts/upgrades/attachments after ITEMDONE
+		local session_id, ref_id, item_rest = rest:match("([^/]+)/([^/]+)/(.+)")
+		if session_id and ref_id and item_rest then
+			local item_id, extra = item_rest:match("([^/]+)/(.*)")
+			item_id = item_id or item_rest
+			local to_check = { item_id }
+			if extra and extra ~= "" and extra ~= "none" then
+				for sec in extra:gmatch("([^,]+)") do
+					to_check[#to_check + 1] = sec
+				end
+			end
+			local missing = {}
+			for _, sec in ipairs(to_check) do
+				printf('[PySAIC] Checking existence of %s', sec)
+				if not ini_sys:section_exist(sec) then
+					missing[#missing + 1] = sec
+				end
+			end
+			local exists = (#missing == 0) and "1" or "0"
 			pysaic_io.send(string.format("TradeCheckResult/%s/%s/%s", session_id, ref_id, exists))
 			if exists == "0" and pysaic_trade and pysaic_trade.trade_window then
 				-- Tell the partner via DM (also shown in our own trade chat)
-				pysaic_trade.trade_window:SendDirectMessage(string.format(
-					"Sorry, my game does not understand item '%s'.", item_id))
+				local text
+				if missing[1] == item_id then
+					text = string.format("Sorry, my game does not understand item '%s'.", item_id)
+				else
+					text = string.format("Sorry, my game does not understand '%s' (part/upgrade/attachment of '%s').",
+						table.concat(missing, "', '"), item_id)
+				end
+				pysaic_trade.trade_window:SendDirectMessage(text)
 			end
 		end
 	elseif pysaic_trade and pysaic_trade.handle_trade_command then

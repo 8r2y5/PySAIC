@@ -60,6 +60,9 @@ class TradeSession:
     my_items: Dict[str, TradeItem] = field(default_factory=dict)
     partner_items: Dict[str, TradeItem] = field(default_factory=dict)
     partial_partner_items: Dict[str, TradeItem] = field(default_factory=dict)
+    # ref_ids of partner's complex items whose parts/upgrades/attachments
+    # our game is currently verifying (after ITEMDONE, before showing them)
+    awaiting_detail_check: set[str] = field(default_factory=set)
     my_locked: bool = False
     partner_locked: bool = False
     my_accepted: bool = False
