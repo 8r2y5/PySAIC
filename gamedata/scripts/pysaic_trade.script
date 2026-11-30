@@ -180,6 +180,35 @@ function TradeWindow:RegisterItemButton(btn, name, on_click)
     end
 end
 
+-- Builds a row record for an item entry so it can be (de)selected later.
+local function make_entry_row(entry, name_static, text)
+    local tc = name_static:TextControl()
+    local ok, color = pcall(function() return tc:GetTextColor() end)
+    return {
+        bg = entry,
+        name = name_static,
+        text = text,
+        normal_color = (ok and color) or GetARGB(255, 255, 255, 255),
+    }
+end
+
+-- Shows selection on an item row. The background tint alone is not visible:
+-- SetTextureColor multiplies the already dark tooltip texture, so 20 vs 80
+-- grey both come out near black. The name text marker and colour make the
+-- selected item obvious.
+local function set_entry_selected(row, selected)
+    local tc = row.name:TextControl()
+    if selected then
+        row.bg:SetTextureColor(GetARGB(255, 255, 255, 255))
+        tc:SetText("> " .. row.text)
+        tc:SetTextColor(GetARGB(255, 255, 200, 60))
+    else
+        row.bg:SetTextureColor(GetARGB(180, 20, 20, 20))
+        tc:SetText(row.text)
+        tc:SetTextColor(row.normal_color)
+    end
+end
+
 local function matches_search(name, query)
     if query == "" then
         return true
@@ -273,7 +302,8 @@ function TradeWindow:RenderBackpack()
 
         if not already_offered and matches_search(itm.name, self.search_text) then
             local entry = self.xml:InitStatic("item_entry", nil)
-            self.xml:InitStatic("item_entry:name", entry):TextControl():SetText(itm.name)
+            local name_static = self.xml:InitStatic("item_entry:name", entry)
+            name_static:TextControl():SetText(itm.name)
 
             local detail_text
             if itm.amount_type == "ammo" then
@@ -285,12 +315,9 @@ function TradeWindow:RenderBackpack()
             end
             self.xml:InitStatic("item_entry:details", entry):TextControl():SetText(detail_text)
 
-            self.backpack_item_entries[idx] = entry
-            if self.selected_backpack_idx == idx then
-                entry:SetTextureColor(GetARGB(220, 80, 80, 80))
-            else
-                entry:SetTextureColor(GetARGB(180, 20, 20, 20))
-            end
+            local row = make_entry_row(entry, name_static, itm.name)
+            self.backpack_item_entries[idx] = row
+            set_entry_selected(row, self.selected_backpack_idx == idx)
 
             -- Selection highlight button overlay
             local btn = CUIButton()
@@ -339,12 +366,8 @@ function TradeWindow:HighlightBackpackItem(selected_idx)
     if not self.backpack_item_entries then
         return
     end
-    for idx, entry in pairs(self.backpack_item_entries) do
-        if idx == selected_idx then
-            entry:SetTextureColor(GetARGB(220, 80, 80, 80))
-        else
-            entry:SetTextureColor(GetARGB(180, 20, 20, 20))
-        end
+    for idx, row in pairs(self.backpack_item_entries) do
+        set_entry_selected(row, idx == selected_idx)
     end
 end
 
@@ -417,7 +440,7 @@ function TradeWindow:AddSelectedToOffer()
     -- Send TradeAddItem to PySAIC socket
     pysaic_io.send(string.format("TradeAddItem/%s/%s/%s/%s/%s/%s/%s/%s/%s",
         self.session_id, ref_id, itm.item_id, itm.amount, itm.amount_type,
-        tostring(itm.condition), parts_str, upg_str, att_str))
+        string.format("%.2f", itm.condition), parts_str, upg_str, att_str))
 
     self.selected_backpack_idx = nil
     self:RenderBackpack()
@@ -431,7 +454,8 @@ function TradeWindow:RenderMyOffer()
     for _, row in ipairs(sorted_by_name(self.my_offered_items)) do
         local ref_id, itm = row.key, row.itm
         local entry = self.xml:InitStatic("item_entry", nil)
-        self.xml:InitStatic("item_entry:name", entry):TextControl():SetText(itm.name)
+        local name_static = self.xml:InitStatic("item_entry:name", entry)
+        name_static:TextControl():SetText(itm.name)
         local detail_text
         if itm.amount_type == "ammo" then
             detail_text = string.format("Cond: %d%% | Rounds: %s", itm.cond_pct, itm.amount)
@@ -442,12 +466,9 @@ function TradeWindow:RenderMyOffer()
         end
         self.xml:InitStatic("item_entry:details", entry):TextControl():SetText(detail_text)
 
-        self.my_offer_item_entries[ref_id] = entry
-        if self.selected_my_offer_ref == ref_id then
-            entry:SetTextureColor(GetARGB(220, 80, 80, 80))
-        else
-            entry:SetTextureColor(GetARGB(180, 20, 20, 20))
-        end
+        local row = make_entry_row(entry, name_static, itm.name)
+        self.my_offer_item_entries[ref_id] = row
+        set_entry_selected(row, self.selected_my_offer_ref == ref_id)
 
         local btn = CUIButton()
         btn:SetWndRect(Frect():set(0, 0, 270, 42))
@@ -466,12 +487,8 @@ end
 
 function TradeWindow:HighlightMyOfferItem(selected_ref)
     if not self.my_offer_item_entries then return end
-    for ref_id, entry in pairs(self.my_offer_item_entries) do
-        if ref_id == selected_ref then
-            entry:SetTextureColor(GetARGB(220, 80, 80, 80))
-        else
-            entry:SetTextureColor(GetARGB(180, 20, 20, 20))
-        end
+    for ref_id, row in pairs(self.my_offer_item_entries) do
+        set_entry_selected(row, ref_id == selected_ref)
     end
 end
 
@@ -664,7 +681,7 @@ function TradeWindow:OnCheckFailed(ref_id, item_id)
     self:RenderBackpack()
     self:RenderMyOffer()
     self:AddSystemMessage(string.format(
-        "Partner's game doesn't have %s (%s), removed from your offer.", name, item_id))
+        "Partner's game can't accept %s (%s), removed from your offer.", name, item_id))
 end
 
 -- Sends a private message to the trade partner and shows it in our chat.
