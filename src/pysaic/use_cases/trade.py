@@ -168,6 +168,17 @@ class TradeUseCase:
         return None
 
     @staticmethod
+    def _parse_part_condition(value) -> Optional[float]:
+        """Part conditions come from the game as 0-100, not 0-1."""
+        try:
+            condition = float(value)
+        except (TypeError, ValueError):
+            return None
+        if math.isfinite(condition) and 0.0 <= condition <= 100.0:
+            return condition
+        return None
+
+    @staticmethod
     def _touch(session: TradeSession):
         session.last_activity = datetime.now()
 
@@ -569,7 +580,8 @@ class TradeUseCase:
             )
 
     @classmethod
-    @inject.autoparams()
+    # only these: autoparams() would also try to inject notify_partner (bool)
+    @inject.autoparams("state", "incoming_queue", "outgoing_queue")
     def abort_trade(
         cls,
         reason: str,
@@ -1047,7 +1059,7 @@ class TradeUseCase:
             for part_entry in data.split(","):
                 if ":" in part_entry:
                     p_sec, p_cond = part_entry.split(":", 1)
-                    condition = cls._parse_condition(p_cond)
+                    condition = cls._parse_part_condition(p_cond)
                     if not p_sec or condition is None:
                         logger.warning("Invalid part entry: %r", part_entry)
                         return False

@@ -145,6 +145,18 @@ local function is_item_valid(item_id)
 end
 
 
+-- Installs one upgrade (an id like up_fiftha_ak12, as iterate_installed_upgrades
+-- gives it on the sender's side) on a freshly spawned item. Without
+-- inventory_upgrades.force_upgrade the engine checks the upgrade tree
+-- preconditions (earlier upgrades, mechanic, money...) and refuses; Anomaly's
+-- own NPC techs and workshop set the same flag (axr_trade_manager, ui_workshop).
+function install_traded_upgrade(obj, item_id, upg_id)
+    inventory_upgrades.force_upgrade = true
+    local ok, res = pcall(function() return obj:install_upgrade(upg_id) end)
+    inventory_upgrades.force_upgrade = false
+    printf("[PySAIC] install_upgrade(%s) on %s -> ok=%s res=%s has_upgrade=%s", upg_id, item_id, tostring(ok), tostring(res), tostring(obj:has_upgrade(upg_id)))
+end
+
 local function handle_add_item(item_id, game_id, amount, amount_type, condition, parts_string, upgrades_string, attachments_string)
     -- Cast primary values
     printf("handle_add_item: item_id:%s, game_id:%s, amount:%s, amount_type:%s, condition:%s, parts_string:%s, upgrades_string:%s, attachments_string:%s", item_id, game_id, amount, amount_type, condition, parts_string, upgrades_string, attachments_string)
@@ -255,8 +267,12 @@ local function handle_add_item(item_id, game_id, amount, amount_type, condition,
                 -- 5. UPGRADES
                 ---------------------------------------------------------
                 if upgrades_string and upgrades_string ~= "none" then
-                    for upg_sec in string.gmatch(upgrades_string, "([^|]+)") do
-                        obj:install_upgrade(upg_sec)
+                    for upg_str in string.gmatch(upgrades_string, "([^|]+)") do
+                        -- entries come as "section:1000"; only the section is the upgrade
+                        local upg_sec = upg_str:match("([^:]+)")
+                        if upg_sec then
+                            install_traded_upgrade(obj, item_id, upg_sec)
+                        end
                     end
                 end
 
