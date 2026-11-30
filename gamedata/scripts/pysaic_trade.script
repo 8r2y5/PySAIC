@@ -24,6 +24,8 @@ function TradeWindow:__init(session_id, partner_nick) super()
     self.backpack_item_entries = {}
     self.my_offer_item_entries = {}
     self.next_ref_id = 1
+    self.search_text = ""
+    self.registered_callbacks = {}
 
     self:InitControls()
     self:InitInventory()
@@ -55,6 +57,7 @@ function TradeWindow:InitControls()
     self.lbl_partner_status = self.xml:InitStatic("lbl_partner_status", self)
 
     -- Scroll Views
+    self.edit_search = self.xml:InitEditBox("edit_search", self)
     self.scroll_backpack = self.xml:InitScrollView("scroll_backpack", self)
     self.scroll_my_offer = self.xml:InitScrollView("scroll_my_offer", self)
     self.scroll_partner_offer = self.xml:InitScrollView("scroll_partner_offer", self)
@@ -120,18 +123,68 @@ function TradeWindow:UpdateStatusLabels()
 end
 
 
+local function compare_by_name(a, b)
+    local name_a = a.name:lower()
+    local name_b = b.name:lower()
+    if name_a == name_b then
+        return a.cond_pct > b.cond_pct
+    end
+    return name_a < name_b
+end
+
 function sort_table_by_names(atable)
-    table.sort(
-    atable,
-    function(a, b)
-        local name_a = a.name:lower()
-        local name_b = b.name:lower()
-        if name_a == name_b then
-            return a.cond_pct > b.cond_pct
-        end
-        return name_a < name_b
-        end
-    )
+    table.sort(atable, compare_by_name)
+end
+
+-- Offer tables are keyed by ref_id, which table.sort ignores.
+-- Returns an array of {key, value} pairs sorted by item name.
+local function sorted_by_name(keyed_table)
+    local list = {}
+    for key, itm in pairs(keyed_table) do
+        list[#list + 1] = { key = key, itm = itm }
+    end
+    table.sort(list, function(a, b) return compare_by_name(a.itm, b.itm) end)
+    return list
+end
+
+-- Re-applies a saved scroll position after a scroll view was rebuilt.
+-- Right after Clear()/AddWindow() the engine has not recalculated the list
+-- height yet (it does that lazily in the scroll view's Update), so the
+-- scroll range is still empty and SetScrollPos gets clamped to the top.
+-- We set it now and again on the next TradeWindow:Update(), after the
+-- children were updated and the range is correct.
+function TradeWindow:RestoreScroll(scroll_view, pos)
+    scroll_view:SetScrollPos(pos)
+    self.pending_scroll = self.pending_scroll or {}
+    table.insert(self.pending_scroll, { view = scroll_view, pos = pos })
+end
+
+function TradeWindow:ApplyPendingScroll()
+    local pending = self.pending_scroll
+    if not pending or #pending == 0 then
+        return
+    end
+    self.pending_scroll = {}
+    for _, p in ipairs(pending) do
+        p.view:SetScrollPos(p.pos)
+    end
+end
+
+-- Registers a freshly created button under `name`, but adds the click
+-- callback only once per name so handlers do not pile up on every re-render.
+function TradeWindow:RegisterItemButton(btn, name, on_click)
+    self:Register(btn, name)
+    if not self.registered_callbacks[name] then
+        self.registered_callbacks[name] = true
+        self:AddCallback(name, ui_events.BUTTON_CLICKED, on_click, self)
+    end
+end
+
+local function matches_search(name, query)
+    if query == "" then
+        return true
+    end
+    return string.find(name:lower(), query, 1, true) ~= nil
 end
 
 function TradeWindow:AddItemToBackpack(owner, item)
@@ -195,13 +248,16 @@ function TradeWindow:InitInventory()
     end
 
     db.actor:iterate_inventory(
-        self:AddItemToBackpack,
+        function(owner, item)
+            self:AddItemToBackpack(owner, item)
+        end,
         db.actor
     )
     self:RenderBackpack()
 end
 
 function TradeWindow:RenderBackpack()
+    local last_scroll_pos = self.scroll_backpack:GetCurrentScrollPos()
     self.scroll_backpack:Clear()
     self.backpack_item_entries = {}
     sort_table_by_names(self.backpack_items)
@@ -215,7 +271,7 @@ function TradeWindow:RenderBackpack()
             end
         end
 
-        if not already_offered then
+        if not already_offered and matches_search(itm.name, self.search_text) then
             local entry = self.xml:InitStatic("item_entry", nil)
             self.xml:InitStatic("item_entry:name", entry):TextControl():SetText(itm.name)
 
@@ -241,20 +297,41 @@ function TradeWindow:RenderBackpack()
             btn:SetWndRect(Frect():set(0, 0, 270, 42))
             btn:SetAutoDelete(true)
             entry:AttachChild(btn)
-            self:Register(btn, "bp_item_" .. idx)
-            self:AddCallback(
-                "bp_item_" .. idx,
-                ui_events.BUTTON_CLICKED,
-                function()
-                    self.selected_backpack_idx = idx
-                    self:HighlightBackpackItem(idx)
-                end,
-                self
-            )
+            self:RegisterItemButton(btn, "bp_item_" .. idx, function()
+                self.selected_backpack_idx = idx
+                self:HighlightBackpackItem(idx)
+            end)
 
             self.scroll_backpack:AddWindow(entry, true)
             entry:SetAutoDelete(true)
         end
+    end
+    self:RestoreScroll(self.scroll_backpack, last_scroll_pos)
+end
+
+-- Live search: re-filter the backpack whenever the search text changes.
+function TradeWindow:Update()
+    CUIScriptWnd.Update(self)
+    self:ApplyPendingScroll()
+    if not self.edit_search then
+        return
+    end
+    local query = (self.edit_search:GetText() or ""):lower()
+    if query ~= self.search_text then
+        self.search_text = query
+        -- Drop a selection that the new filter would hide.
+        local sel = self.selected_backpack_idx and self.backpack_items[self.selected_backpack_idx]
+        if sel and not matches_search(sel.name, query) then
+            self.selected_backpack_idx = nil
+        end
+        self:RenderBackpack()
+        -- New filter: start the backpack list from the top.
+        for _, p in ipairs(self.pending_scroll or {}) do
+            if p.view == self.scroll_backpack then
+                p.pos = self.scroll_backpack:GetMinScrollPos()
+            end
+        end
+        self.scroll_backpack:SetScrollPos(self.scroll_backpack:GetMinScrollPos())
     end
 end
 
@@ -348,10 +425,11 @@ function TradeWindow:AddSelectedToOffer()
 end
 
 function TradeWindow:RenderMyOffer()
+    local last_scroll_pos = self.scroll_my_offer:GetCurrentScrollPos()
     self.scroll_my_offer:Clear()
     self.my_offer_item_entries = {}
-    sort_table_by_names(self.my_offered_items)
-    for ref_id, itm in pairs(self.my_offered_items) do
+    for _, row in ipairs(sorted_by_name(self.my_offered_items)) do
+        local ref_id, itm = row.key, row.itm
         local entry = self.xml:InitStatic("item_entry", nil)
         self.xml:InitStatic("item_entry:name", entry):TextControl():SetText(itm.name)
         local detail_text
@@ -375,15 +453,15 @@ function TradeWindow:RenderMyOffer()
         btn:SetWndRect(Frect():set(0, 0, 270, 42))
         btn:SetAutoDelete(true)
         entry:AttachChild(btn)
-        self:Register(btn, "my_off_" .. ref_id)
-        self:AddCallback("my_off_" .. ref_id, ui_events.BUTTON_CLICKED, function()
+        self:RegisterItemButton(btn, "my_off_" .. ref_id, function()
             self.selected_my_offer_ref = ref_id
             self:HighlightMyOfferItem(ref_id)
-        end, self)
+        end)
 
         self.scroll_my_offer:AddWindow(entry, true)
         entry:SetAutoDelete(true)
     end
+    self:RestoreScroll(self.scroll_my_offer, last_scroll_pos)
 end
 
 function TradeWindow:HighlightMyOfferItem(selected_ref)
@@ -456,9 +534,10 @@ function TradeWindow:OnPartnerDel(ref_id)
 end
 
 function TradeWindow:RenderPartnerOffer()
+    local last_scroll_pos = self.scroll_partner_offer:GetCurrentScrollPos()
     self.scroll_partner_offer:Clear()
-    sort_table_by_names(self.partner_offered_items)
-    for ref_id, itm in pairs(self.partner_offered_items) do
+    for _, row in ipairs(sorted_by_name(self.partner_offered_items)) do
+        local itm = row.itm
         local entry = self.xml:InitStatic("item_entry", nil)
         self.xml:InitStatic("item_entry:name", entry):TextControl():SetText(itm.name)
 
@@ -478,6 +557,7 @@ function TradeWindow:RenderPartnerOffer()
         self.scroll_partner_offer:AddWindow(entry, true)
         entry:SetAutoDelete(true)
     end
+    self:RestoreScroll(self.scroll_partner_offer, last_scroll_pos)
 end
 
 -- Acceptance & Finalization logic

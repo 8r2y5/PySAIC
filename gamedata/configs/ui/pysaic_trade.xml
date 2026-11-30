@@ -9,7 +9,7 @@
 	</main_frame>
 
 	<title_bar x="40" y="25" width="944" height="30">
-		<text font="letterica18" color="ui_1" vert_align="c">S.T.A.L.K.E.R. Secure Trade Barter</text>
+		<text font="letterica18" color="ui_1" vert_align="c">PySAIC Secure Trade Barter</text>
 	</title_bar>
 
 	<!-- LEFT PANEL: Local Player's Inventory & Offer -->
@@ -18,10 +18,15 @@
 	</panel_player>
 
 	<lbl_backpack x="50" y="65" width="280" height="20">
-		<text font="letterica16" color="ui_5">Your Backpack (Click to Select)</text>
+		<text font="letterica16" color="ui_5">Your Backpack (type below to search)</text>
 	</lbl_backpack>
 
-	<scroll_backpack x="50" y="90" width="280" height="240" right_ident="5" left_ident="0" top_indent="0" bottom_indent="0" vert_interval="2" always_show_scroll="1"/>
+	<edit_search x="50" y="88" width="280" height="24">
+		<texture>ui_inGame2_edit_box_1</texture>
+		<text x="3" font="letterica16" vert_align="c"/>
+	</edit_search>
+
+	<scroll_backpack x="50" y="116" width="280" height="214" right_ident="5" left_ident="0" top_indent="0" bottom_indent="0" vert_interval="2" always_show_scroll="1"/>
 
 	<btn_add_offer x="50" y="335" width="135" height="24" stretch="1">
 		<texture>ui_inGame2_button</texture>
