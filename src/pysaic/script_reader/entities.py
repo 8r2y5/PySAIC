@@ -284,40 +284,45 @@ class InventoryItem(NamedTuple):
             attachments_string,
             is_equipped,
         ) = line.split("/", 9)
+        # NOTE: loop variables must not reuse item_id/condition/
+        # estimated_value, those belong to the item itself.
         parts = []
         if parts_string != "none":
             for part_string in parts_string.split("|"):
-                item_id, condition, estimated_value = part_string.split(":", 2)
+                part_id, part_condition, part_value = part_string.split(":", 2)
                 parts.append(
                     ItemPart(
-                        item_id=item_id,
-                        condition=round(Decimal(condition), 2),
-                        estimated_value=Decimal(estimated_value),
+                        item_id=part_id,
+                        condition=round(Decimal(part_condition), 2),
+                        estimated_value=Decimal(part_value),
                     )
                 )
 
         upgrades = []
         if upgrade_string != "none":
-            for upgrade_string in upgrade_string.split("|"):
-                item_id, estimated_value = upgrade_string.split(":", 1)
+            for upgrade_entry in upgrade_string.split("|"):
+                upgrade_id, upgrade_value = upgrade_entry.split(":", 1)
                 upgrades.append(
                     ItemUpgrade(
-                        item_id=item_id,
-                        value=Decimal(estimated_value),
+                        item_id=upgrade_id,
+                        value=Decimal(upgrade_value),
                     )
                 )
 
         attachments = []
         if attachments_string != "none":
+            # game format: "<type>:<section>:<cost>", type is s / sn / gl
             for attachment_string in attachments_string.split("|"):
-                item_id, attachment_type, value = attachment_string.split(
-                    ":", 1
-                )
+                (
+                    attachment_type,
+                    attachment_id,
+                    attachment_value,
+                ) = attachment_string.split(":", 2)
                 attachments.append(
                     ItemAttachment(
-                        item_id=item_id,
-                        attachment_type=AttachmentEnum[attachment_type],
-                        value=Decimal(estimated_value),
+                        item_id=attachment_id,
+                        attachment_type=AttachmentEnum(attachment_type),
+                        value=Decimal(attachment_value),
                     )
                 )
 
@@ -331,7 +336,7 @@ class InventoryItem(NamedTuple):
             parts=parts,
             upgrades=upgrades,
             attachments=attachments,
-            is_equipped=is_equipped,
+            is_equipped=is_equipped.strip().lower() == "true",
         )
 
 

@@ -14,6 +14,7 @@ from irclib.parser import Message
 
 from pysaic.entities import IncomingEvent, IncomingQueue
 from pysaic.enums import AppEventEnum, InformationType
+from pysaic.log.utils import mask_secrets
 
 SEND_TYPE = Union[str, bytes]
 
@@ -57,9 +58,12 @@ class PySaicIrcProtocol(IrcProtocol):
             loop=loop,
         )
 
-        # to not copy whole __init__ method from IrcProtocol and change it
+        # to not copy whole __init__ method from IrcProtocol and change it:
+        # swap the library's PING handler for one that awaits the send.
+        # (The PONG handler must stay: it measures lag, which the library's
+        # pinger uses to detect a dead connection and reconnect.)
         for hook, (cmd, handler) in self.handlers.items():
-            if cmd == "PONG":
+            if cmd == "PING":
                 # noinspection PyTypeChecker
                 self.handlers[hook] = (
                     cmd,
@@ -190,6 +194,25 @@ class PySaicIrcProtocol(IrcProtocol):
                 self.server.connection.port,
             )
         return True
+
+    async def _send(self, text: SEND_TYPE) -> None:
+        # Same as IrcProtocol._send, but never lets CR/LF/NUL from content
+        # inject extra IRC commands and never logs passwords.
+        if not self.connected:
+            await self._connected_future
+
+        if isinstance(text, (bytes, bytearray, memoryview)):
+            text = bytes(text).decode("utf-8", errors="replace")
+        text = text.replace("\r", "").replace("\n", "").replace("\0", "")
+
+        if self.logger:
+            self.logger.info(">> %s", mask_secrets(text))
+
+        if self._transport is None:
+            msg = "Can't send to missing transport"
+            raise ValueError(msg)
+
+        self._transport.write(text.encode("utf-8") + b"\r\n")
 
     def send(self, text: SEND_TYPE) -> concurrent.futures.Future:
         """Send a raw line to the server"""

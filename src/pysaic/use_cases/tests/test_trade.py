@@ -557,12 +557,15 @@ def test_handle_incoming_ctcp_commit_swaps_items(
         partner_items={
             "1": TradeItem(ref_id="1", item_id="beer", amount=3, condition=1.0)
         },
+        my_accepted=True,
+        partner_accepted=True,
         my_finalized=True,
     )
+    offer_hash = TradeUseCase._offer_hash(trade_state.trade)
 
     TradeUseCase.handle_incoming_ctcp(
         author="Actor_B",
-        content="SAICTRADE.COMMIT 1/A7F2",
+        content=f"SAICTRADE.COMMIT 1/A7F2/{offer_hash}",
         state=trade_state,
         incoming_queue=mock_incoming_queue,
         outgoing_queue=mock_outgoing_queue,
@@ -603,11 +606,12 @@ def test_commit_requires_both_finalized(
         partner_accepted=True,
         my_finalized=False,
     )
+    offer_hash = TradeUseCase._offer_hash(trade_state.trade)
 
     # Partner commits first
     TradeUseCase.handle_incoming_ctcp(
         author="Actor_B",
-        content="SAICTRADE.COMMIT 1/A7F2",
+        content=f"SAICTRADE.COMMIT 1/A7F2/{offer_hash}",
         state=trade_state,
         incoming_queue=mock_incoming_queue,
         outgoing_queue=mock_outgoing_queue,

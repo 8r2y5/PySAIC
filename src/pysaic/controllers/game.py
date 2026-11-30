@@ -21,7 +21,7 @@ def ensure_game_is_running(func):
     def wrapper(*args, state: State, **kwargs):
         if state.game_location is None:
             logger.debug('Game is not running, skipping "%s"', func.__name__)
-            return
+            return False
 
         return func(*args, **kwargs)
 
@@ -150,7 +150,7 @@ def add_item_to_inventory(
         upgrades_string,
         attachments_string,
     )
-    add_to_crc_input_file(
+    return add_to_crc_input_file(
         "/".join(
             (
                 "Item",
@@ -382,7 +382,8 @@ def send_trade_abort_to_game(session_id: str, reason: str = "cancelled"):
 
 
 @inject.autoparams()
-def add_to_crc_input_file(content: str, state: State):
+def add_to_crc_input_file(content: str, state: State) -> bool:
+    """Sends one line to the game. Returns True if it was written."""
     content = (
         content.encode("utf-8", errors="replace")
         .decode("utf-8")
@@ -393,7 +394,10 @@ def add_to_crc_input_file(content: str, state: State):
     if state.game_transport:
         if state.player.afk:
             logger.debug("Player is afk, not sending message to game")
-            return
+            return False
+        if state.game_transport.is_closing() is True:
+            logger.warning("Game connection is closing, message not sent")
+            return False
 
         logger.debug("Sending to game via socket: %r", content)
         try:
@@ -401,5 +405,8 @@ def add_to_crc_input_file(content: str, state: State):
         except Exception as e:
             logger.exception("Failed to write to socket: %s", e)
             state.game_transport = None
-    else:
-        logger.warning("There is no connection with game yet!")
+            return False
+        return True
+
+    logger.warning("There is no connection with game yet!")
+    return False

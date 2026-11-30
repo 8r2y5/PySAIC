@@ -2,7 +2,7 @@ import logging
 from collections import Counter, defaultdict
 
 from pysaic.config import Config
-from pysaic.entities import IncomingQueue, OutgoingQueue
+from pysaic.entities import IncomingEvent, IncomingQueue, OutgoingQueue
 from pysaic.script_reader.entities import (
     AFK,
     Achievement,
@@ -205,7 +205,6 @@ class Inventory:
         _outgoing_queue: OutgoingQueue,
         state: State,
     ):
-        state.inventory.release_lock()
         cls.logger.info("Handling inventory end: %s", rest)
         cls.logger.info("Inventory: %s", state.inventory)
         inventory = defaultdict(list)
@@ -227,6 +226,10 @@ class Inventory:
         cls.logger.info(
             "Estimated inventory value: %s", estimated_inventory_value
         )
+
+        if not money_counter:
+            cls.logger.info("Inventory is empty")
+            return
 
         most_expensive_item = max(
             money_counter, key=lambda item_id: money_counter[item_id]
@@ -264,7 +267,7 @@ async def _handle_error(
     _state: State,
 ):
     await incoming_queue.put(
-        IncomingQueue.create_error_event(Error.from_line(rest).content)
+        IncomingEvent.create_error_event(Error.from_line(rest).content)
     )
 
 

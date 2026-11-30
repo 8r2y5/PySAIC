@@ -113,6 +113,7 @@ class App(Tk):
         self._options_window: None | Options = None
 
     def on_close(self):
+        self.pysaic_state.shutting_down.set()
         self.destroy()
         self.outgoing_queue.put_nowait(None)
         self.incoming_queue.put_nowait(None)

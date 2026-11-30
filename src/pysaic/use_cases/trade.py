@@ -1,5 +1,7 @@
 import asyncio
+import hashlib
 import logging
+import math
 import secrets
 from datetime import datetime, timedelta
 from typing import Optional
@@ -32,6 +34,14 @@ logger = logging.getLogger(__name__)
 
 PROTOCOL_VERSION = "1"
 HANDSHAKE_TIMEOUT_SECONDS = 30
+# an open trade with no message from either side for this long is cancelled
+TRADE_INACTIVITY_TIMEOUT_SECONDS = 10 * 60
+TRADE_WATCHDOG_INTERVAL_SECONDS = 30
+# sanity limits for values coming from the partner's client
+MAX_ITEM_AMOUNT = 100_000
+# max length of the data part of one MODIFY message; keeps the whole IRC
+# line (prefix + target + CTCP header + data) well under 512 bytes
+MODIFY_CHUNK_MAX_CHARS = 300
 
 ALLOWED_TRADE_ERROR_CODES = {
     "user_cancelled",
@@ -138,6 +148,115 @@ class TradeUseCase:
         return parts_string, upgrades_string, attachments_string
 
     @staticmethod
+    def _parse_amount(value) -> Optional[int]:
+        try:
+            amount = int(value)
+        except (TypeError, ValueError):
+            return None
+        if 1 <= amount <= MAX_ITEM_AMOUNT:
+            return amount
+        return None
+
+    @staticmethod
+    def _parse_condition(value) -> Optional[float]:
+        try:
+            condition = float(value)
+        except (TypeError, ValueError):
+            return None
+        if math.isfinite(condition) and 0.0 <= condition <= 1.0:
+            return condition
+        return None
+
+    @staticmethod
+    def _touch(session: TradeSession):
+        session.last_activity = datetime.now()
+
+    @staticmethod
+    def _visible_my_items(session: TradeSession) -> dict[str, TradeItem]:
+        """My items the partner has been told about (CHECK answered)."""
+        return {
+            ref_id: item
+            for ref_id, item in session.my_items.items()
+            if ref_id not in session.awaiting_partner_check
+        }
+
+    @classmethod
+    def _offer_hash(cls, session: TradeSession) -> str:
+        """
+        Fingerprint of the whole deal as both sides should see it. Sent with
+        ACCEPT and COMMIT, so an accept/commit that was made for an older
+        version of the offer (crossed with an add/remove) is never applied.
+        """
+
+        def canonical(items: dict[str, TradeItem]):
+            return sorted(
+                (
+                    item.ref_id,
+                    item.item_id,
+                    int(item.amount),
+                    repr(float(item.condition)),
+                    tuple(
+                        sorted(
+                            (sec, repr(float(cond)))
+                            for sec, cond in item.parts.items()
+                        )
+                    ),
+                    tuple(item.upgrades),
+                    tuple(sorted(item.attachments.items())),
+                )
+                for item in items.values()
+            )
+
+        mine = canonical(cls._visible_my_items(session))
+        theirs = canonical(session.partner_items)
+        initiator, responder = (
+            (mine, theirs) if session.is_initiator else (theirs, mine)
+        )
+        digest = hashlib.sha1(
+            repr((session.session_id, initiator, responder)).encode()
+        )
+        return digest.hexdigest()[:8].upper()
+
+    @staticmethod
+    def _offer_in_flight(session: TradeSession) -> bool:
+        """True while some item is still being checked or streamed."""
+        return bool(
+            session.partial_partner_items
+            or session.awaiting_detail_check
+            or session.awaiting_partner_check
+        )
+
+    @classmethod
+    def _reject_stale_acceptance(
+        cls,
+        session: TradeSession,
+        outgoing_queue: OutgoingQueue,
+        incoming_queue: Optional[IncomingQueue],
+        what: str,
+    ):
+        """
+        Partner accepted/committed a different version of the offer than we
+        have. Reset both sides (UNLOCK) so both players accept again.
+        """
+        logger.warning(
+            "Ignoring %s for trade %s: offer changed meanwhile",
+            what,
+            session.session_id,
+        )
+        cls._reset_acceptance(session)
+        cls._send_trade_ctcp(
+            outgoing_queue,
+            session.partner_nick,
+            SAICTrade.UNLOCK,
+            session.session_id,
+        )
+        if incoming_queue is not None:
+            cls._send_info(
+                incoming_queue,
+                "The offer changed while accepting. Both players need to accept again.",
+            )
+
+    @staticmethod
     def _reset_acceptance(session: TradeSession, notify_game: bool = True):
         """Resets offer acceptance flags for both parties when offer contents change."""
         session.my_accepted = False
@@ -165,10 +284,35 @@ class TradeUseCase:
             status=TradeStatus.ACTIVE,
             created_at=datetime.now(),
         )
+        # Only one trade at a time: other outgoing requests are void now, so a
+        # late ACCEPT_REQ for them gets a CANCEL instead of replacing this one.
+        state.pending_outgoing_trades.clear()
         send_trade_open_to_game(session_id, partner)
         cls._send_info(
             incoming_queue, f"Trade session started with {partner}."
         )
+        try:
+            asyncio.get_running_loop().create_task(
+                cls._watch_inactivity(session_id),
+                name=f"trade_watchdog_{session_id}",
+            )
+        except RuntimeError:
+            # no running loop (unit tests)
+            pass
+
+    @classmethod
+    @inject.autoparams()
+    async def _watch_inactivity(cls, session_id: str, state: State):
+        while True:
+            await asyncio.sleep(TRADE_WATCHDOG_INTERVAL_SECONDS)
+            session = state.trade
+            if session is None or session.session_id != session_id:
+                return
+            idle = (datetime.now() - session.last_activity).total_seconds()
+            if idle >= TRADE_INACTIVITY_TIMEOUT_SECONDS:
+                logger.info("Trade %s timed out after %ds", session_id, idle)
+                cls.abort_trade(reason="timeout")
+                return
 
     @staticmethod
     def _get_active_session_payload(
@@ -215,7 +359,7 @@ class TradeUseCase:
     def _is_valid_session(state: State, author: str, session_id: str) -> bool:
         if (
             state.trade is None
-            or state.trade.partner_nick != author
+            or state.trade.partner_nick.lower() != author.lower()
             or state.trade.session_id != session_id
         ):
             logger.debug(
@@ -414,29 +558,117 @@ class TradeUseCase:
         state.pending_incoming_trades.clear()
         state.pending_outgoing_trades.clear()
 
-        if state.trade:
-            session_id = state.trade.session_id
-            partner = state.trade.partner_nick
-            clean_reason = sanitize_trade_error_code(reason)
-            cls._send_trade_ctcp(
-                outgoing_queue,
-                partner,
-                SAICTrade.CANCEL,
-                session_id,
-                clean_reason,
-            )
-            send_trade_abort_to_game(session_id, clean_reason)
-            display_msg = SAFE_TRADE_ERROR_MESSAGES.get(
-                clean_reason, "Trade aborted."
-            )
-            cls._send_info(
-                incoming_queue, f"Trade with {partner} aborted: {display_msg}"
-            )
-            state.trade = None
-        else:
+        if not cls.abort_trade(
+            reason=reason,
+            state=state,
+            incoming_queue=incoming_queue,
+            outgoing_queue=outgoing_queue,
+        ):
             cls._send_info(
                 incoming_queue, "No active trade session to cancel."
             )
+
+    @classmethod
+    @inject.autoparams()
+    def abort_trade(
+        cls,
+        reason: str,
+        state: State,
+        incoming_queue: IncomingQueue,
+        outgoing_queue: OutgoingQueue,
+        notify_partner: bool = True,
+    ) -> bool:
+        """
+        Ends the active trade (if any): tells the partner, closes the game
+        window and informs the user. Returns False when there was no trade.
+        """
+        session = state.trade
+        if not session:
+            return False
+
+        clean_reason = sanitize_trade_error_code(reason)
+        if notify_partner:
+            cls._send_trade_ctcp(
+                outgoing_queue,
+                session.partner_nick,
+                SAICTrade.CANCEL,
+                session.session_id,
+                clean_reason,
+            )
+        send_trade_abort_to_game(session.session_id, clean_reason)
+        display_msg = SAFE_TRADE_ERROR_MESSAGES.get(
+            clean_reason, "Trade aborted."
+        )
+        cls._send_info(
+            incoming_queue,
+            f"Trade with {session.partner_nick} aborted: {display_msg}",
+        )
+        state.trade = None
+        return True
+
+    # -------------------------------------------------------------------------
+    # IRC / app lifecycle hooks
+    # -------------------------------------------------------------------------
+
+    @classmethod
+    @inject.autoparams()
+    def handle_user_left(cls, nick: str, state: State):
+        """Someone parted/quit: forget their requests, end our trade with them."""
+        lowered = nick.lower()
+        for pending in (
+            state.pending_incoming_trades,
+            state.pending_outgoing_trades,
+        ):
+            for key in [k for k in pending if k.lower() == lowered]:
+                pending.pop(key, None)
+
+        if state.trade and state.trade.partner_nick.lower() == lowered:
+            logger.info("Trade partner %s left, cancelling trade", nick)
+            cls.abort_trade(reason="connection_lost", state=state)
+
+    @staticmethod
+    @inject.autoparams()
+    def handle_user_renamed(old_nick: str, new_nick: str, state: State):
+        """Keep the trade (and pending requests) bound to the renamed user."""
+        lowered = old_nick.lower()
+        for pending in (
+            state.pending_incoming_trades,
+            state.pending_outgoing_trades,
+        ):
+            for key in [k for k in pending if k.lower() == lowered]:
+                pending[new_nick] = pending.pop(key)
+
+        if state.trade and state.trade.partner_nick.lower() == lowered:
+            logger.info("Trade partner renamed %s -> %s", old_nick, new_nick)
+            state.trade.partner_nick = new_nick
+
+    @classmethod
+    @inject.autoparams()
+    def handle_lost_server_connection(cls, state: State):
+        """We lost IRC: nothing can reach the partner, end the trade locally."""
+        state.pending_incoming_trades.clear()
+        state.pending_outgoing_trades.clear()
+        cls.abort_trade(
+            reason="connection_lost", state=state, notify_partner=False
+        )
+
+    @classmethod
+    @inject.autoparams()
+    def deliver_pending_items(cls, state: State):
+        """
+        Retry spawning items from a finished trade that could not be sent to
+        the game at the time (game socket closed / reconnecting).
+        """
+        if not state.pending_trade_deliveries:
+            return
+        still_pending = []
+        for delivery in state.pending_trade_deliveries:
+            if not add_item_to_inventory(**delivery):
+                still_pending.append(delivery)
+        delivered = len(state.pending_trade_deliveries) - len(still_pending)
+        state.pending_trade_deliveries = still_pending
+        if delivered:
+            logger.info("Delivered %d pending traded item(s)", delivered)
 
     # -------------------------------------------------------------------------
     # Incoming CTCP Routing (Partner -> PySAIC)
@@ -486,10 +718,10 @@ class TradeUseCase:
         if action not in (
             SAICTrade.REQ,
             SAICTrade.ACCEPT_REQ,
-            SAICTrade.CANCEL,
         ):
             if not cls._is_valid_session(state, author, session_id):
                 return
+            cls._touch(state.trade)
 
         logger.info(
             "handle_incoming_ctcp: action=%s, author=%s, session_id=%s, payload=%s",
@@ -525,6 +757,13 @@ class TradeUseCase:
                     session_id,
                     list(state.pending_outgoing_trades.keys()),
                 )
+                if (
+                    state.trade is not None
+                    and state.trade.session_id == session_id
+                ):
+                    logger.info("Duplicate ACCEPT_REQ for %s", session_id)
+                    return
+
                 matching_target = next(
                     (
                         k
@@ -533,35 +772,42 @@ class TradeUseCase:
                     ),
                     None,
                 )
-                if matching_target:
-                    stored_session, _ = state.pending_outgoing_trades.pop(
-                        matching_target
+                stored_session = (
+                    state.pending_outgoing_trades[matching_target][0]
+                    if matching_target
+                    else None
+                )
+                if state.trade is None and stored_session == session_id:
+                    state.pending_outgoing_trades.pop(matching_target)
+                    logger.info(
+                        "ACCEPT_REQ matched session %s for %s! Starting active session.",
+                        session_id,
+                        matching_target,
                     )
-                    if stored_session == session_id:
-                        logger.info(
-                            "ACCEPT_REQ matched session %s for %s! Starting active session.",
-                            session_id,
-                            matching_target,
-                        )
-                        cls._start_active_session(
-                            state,
-                            session_id,
-                            matching_target,
-                            True,
-                            incoming_queue,
-                        )
-                    else:
-                        logger.warning(
-                            "ACCEPT_REQ session mismatch for %s: got %s, stored %s",
-                            author,
-                            session_id,
-                            stored_session,
-                        )
+                    cls._start_active_session(
+                        state,
+                        session_id,
+                        matching_target,
+                        True,
+                        incoming_queue,
+                    )
                 else:
+                    # The partner already opened a trade window for this
+                    # session; tell them it won't happen (we're busy, the
+                    # request expired, or it was never ours).
                     logger.warning(
-                        "Received ACCEPT_REQ from %s, but no matching pending outgoing trade found (pending: %s)",
+                        "Rejecting ACCEPT_REQ from %s (session %s): busy=%s, pending=%s",
                         author,
+                        session_id,
+                        state.trade is not None,
                         list(state.pending_outgoing_trades.keys()),
+                    )
+                    cls._send_trade_ctcp(
+                        outgoing_queue,
+                        author,
+                        SAICTrade.CANCEL,
+                        session_id,
+                        "trade_aborted",
                     )
 
             case SAICTrade.CHECK:
@@ -584,12 +830,13 @@ class TradeUseCase:
             case SAICTrade.ADD:
                 if len(payload) >= 4:
                     ref_id, item_id, amount, condition = payload[:4]
-                    state.trade.partner_items[ref_id] = TradeItem(
-                        ref_id=ref_id,
-                        item_id=item_id,
-                        amount=int(amount),
-                        condition=float(condition),
+                    item = cls._make_partner_item(
+                        ref_id, item_id, amount, condition
                     )
+                    if item is None:
+                        cls._reject_partner_item(state, outgoing_queue, ref_id)
+                        return
+                    state.trade.partner_items[ref_id] = item
                     cls._reset_acceptance(state.trade)
                     send_trade_partner_add_to_game(
                         session_id=session_id,
@@ -602,17 +849,23 @@ class TradeUseCase:
             case SAICTrade.ADDCOMPLEX:
                 if len(payload) >= 4:
                     ref_id, item_id, amount, condition = payload[:4]
-                    state.trade.partial_partner_items[ref_id] = TradeItem(
-                        ref_id=ref_id,
-                        item_id=item_id,
-                        amount=int(amount),
-                        condition=float(condition),
+                    item = cls._make_partner_item(
+                        ref_id, item_id, amount, condition
                     )
+                    if item is None:
+                        cls._reject_partner_item(state, outgoing_queue, ref_id)
+                        return
+                    state.trade.partial_partner_items[ref_id] = item
+                    # the offer will change once it's done
+                    cls._reset_acceptance(state.trade)
 
             case SAICTrade.MODIFY:
                 if len(payload) >= 3:
                     ref_id, mod_type, data = payload[0], payload[1], payload[2]
-                    cls._handle_streamed_modify(ref_id, mod_type, data, state)
+                    if not cls._handle_streamed_modify(
+                        ref_id, mod_type, data, state
+                    ):
+                        cls._reject_partner_item(state, outgoing_queue, ref_id)
 
             case SAICTrade.ITEMDONE:
                 if len(payload) >= 1:
@@ -628,28 +881,55 @@ class TradeUseCase:
                     send_trade_partner_del_to_game(session_id, ref_id)
 
             case SAICTrade.ACCEPT:
-                state.trade.partner_accepted = True
+                session = state.trade
+                their_hash = payload[0] if payload else ""
+                if cls._offer_in_flight(session) or their_hash != (
+                    cls._offer_hash(session)
+                ):
+                    cls._reject_stale_acceptance(
+                        session, outgoing_queue, incoming_queue, "ACCEPT"
+                    )
+                    return
+                session.partner_accepted = True
                 send_trade_partner_accept_to_game(session_id)
                 cls._check_both_accepted(state)
 
+            case SAICTrade.UNLOCK:
+                # partner saw a different offer than the one we accepted
+                logger.info("Partner reset acceptance of %s", session_id)
+                cls._reset_acceptance(state.trade)
+                cls._send_info(
+                    incoming_queue,
+                    "The offer changed. Both players need to accept again.",
+                )
+
             case SAICTrade.COMMIT:
-                if state.trade and state.trade.session_id == session_id:
-                    state.trade.partner_finalized = True
-                    logger.info(
-                        "Partner finalized trade session %s", session_id
+                session = state.trade
+                their_hash = payload[0] if payload else ""
+                if (
+                    not (session.my_accepted and session.partner_accepted)
+                    or cls._offer_in_flight(session)
+                    or their_hash != cls._offer_hash(session)
+                ):
+                    cls._reject_stale_acceptance(
+                        session, outgoing_queue, incoming_queue, "COMMIT"
                     )
-                    send_trade_partner_finalize_to_game(session_id)
-                    if state.trade.my_finalized:
-                        cls._execute_trade_swap(state, incoming_queue)
-                    else:
-                        logger.info(
-                            "Partner finalized trade session %s; waiting for local finalization.",
-                            session_id,
-                        )
+                    return
+                session.partner_finalized = True
+                logger.info("Partner finalized trade session %s", session_id)
+                send_trade_partner_finalize_to_game(session_id)
+                if session.my_finalized:
+                    cls._execute_trade_swap(state, incoming_queue)
+                else:
+                    logger.info(
+                        "Partner finalized trade session %s; waiting for local finalization.",
+                        session_id,
+                    )
 
             case SAICTrade.CANCEL:
                 raw_reason = payload[0] if payload else "user_cancelled"
                 clean_reason = sanitize_trade_error_code(raw_reason)
+                # session validity (incl. author == partner) checked above
                 if state.trade and state.trade.session_id == session_id:
                     send_trade_abort_to_game(session_id, clean_reason)
                     display_msg = SAFE_TRADE_ERROR_MESSAGES.get(
@@ -677,6 +957,7 @@ class TradeUseCase:
         if not session or ref_id not in session.my_items:
             return
 
+        session.awaiting_partner_check.discard(ref_id)
         item = session.my_items[ref_id]
         if status != "1":
             logger.warning(
@@ -691,6 +972,9 @@ class TradeUseCase:
                 f"Target player's game does not recognize item: {item.item_id}",
             )
             return
+
+        # the partner is about to see a new item: earlier accepts are void
+        cls._reset_acceptance(session)
 
         is_complex = bool(item.parts or item.upgrades or item.attachments)
         if not is_complex:
@@ -710,19 +994,64 @@ class TradeUseCase:
             ref_id, item, session, outgoing_queue
         )
 
-    @staticmethod
-    def _handle_streamed_modify(
-        ref_id: str, mod_type: str, data: str, state: State
+    @classmethod
+    def _make_partner_item(
+        cls, ref_id: str, item_id: str, amount: str, condition: str
+    ) -> Optional[TradeItem]:
+        parsed_amount = cls._parse_amount(amount)
+        parsed_condition = cls._parse_condition(condition)
+        if not item_id or parsed_amount is None or parsed_condition is None:
+            logger.warning(
+                "Rejecting partner item %r: amount=%r condition=%r",
+                item_id,
+                amount,
+                condition,
+            )
+            return None
+        return TradeItem(
+            ref_id=ref_id,
+            item_id=item_id,
+            amount=parsed_amount,
+            condition=parsed_condition,
+        )
+
+    @classmethod
+    def _reject_partner_item(
+        cls, state: State, outgoing_queue: OutgoingQueue, ref_id: str
     ):
+        """Drop a malformed partner item; their side removes it from the offer."""
+        session = state.trade
+        session.partial_partner_items.pop(ref_id, None)
+        session.awaiting_detail_check.discard(ref_id)
+        if session.partner_items.pop(ref_id, None) is not None:
+            send_trade_partner_del_to_game(session.session_id, ref_id)
+        cls._send_trade_ctcp(
+            outgoing_queue,
+            session.partner_nick,
+            SAICTrade.CHECK_RESP,
+            session.session_id,
+            ref_id,
+            "0",
+        )
+
+    @classmethod
+    def _handle_streamed_modify(
+        cls, ref_id: str, mod_type: str, data: str, state: State
+    ) -> bool:
+        """Applies one MODIFY chunk. Returns False if the data is invalid."""
         item = state.trade.partial_partner_items.get(ref_id)
         if not item:
-            return
+            return True
 
         if mod_type == "parts":
             for part_entry in data.split(","):
                 if ":" in part_entry:
                     p_sec, p_cond = part_entry.split(":", 1)
-                    item.parts[p_sec] = float(p_cond)
+                    condition = cls._parse_condition(p_cond)
+                    if not p_sec or condition is None:
+                        logger.warning("Invalid part entry: %r", part_entry)
+                        return False
+                    item.parts[p_sec] = condition
                 else:
                     logger.warning(f"Invalid part entry: {part_entry}")
         elif mod_type == "upgrades":
@@ -738,6 +1067,7 @@ class TradeUseCase:
                     item.attachments[att_type] = att_sec
                 else:
                     logger.warning(f"Invalid attachment entry: {att_entry}")
+        return True
 
     @staticmethod
     def _item_detail_sections(item: TradeItem) -> list[str]:
@@ -854,11 +1184,12 @@ class TradeUseCase:
             session.partner_nick,
         )
 
+        undelivered = 0
         for item in session.partner_items.values():
             parts_string, upgrades_string, attachments_string = (
                 cls._serialize_item_details(item)
             )
-            add_item_to_inventory(
+            delivery = dict(
                 item_id=item.item_id,
                 amount=str(item.amount),
                 amount_type=item.amount_type,
@@ -867,13 +1198,44 @@ class TradeUseCase:
                 upgrades_string=upgrades_string,
                 attachments_string=attachments_string,
             )
+            if not add_item_to_inventory(**delivery):
+                # game socket is gone right now; don't lose the item, spawn
+                # it as soon as the game connects again
+                state.pending_trade_deliveries.append(delivery)
+                undelivered += 1
 
         send_trade_success_to_game(session.session_id)
         cls._send_info(
             incoming_queue,
             f"Trade Successful with {session.partner_nick}! Items swapped.",
         )
+        if undelivered:
+            logger.warning(
+                "%d traded item(s) queued until the game reconnects",
+                undelivered,
+            )
+            cls._send_info(
+                incoming_queue,
+                f"{undelivered} item(s) will be added once the game is connected again.",
+            )
         state.trade = None
+
+    @staticmethod
+    def _chunk_entries(
+        entries: list[str], max_chars: int = MODIFY_CHUNK_MAX_CHARS
+    ) -> list[str]:
+        """Joins entries with "," into strings no longer than max_chars."""
+        chunks, current = [], ""
+        for entry in entries:
+            candidate = f"{current},{entry}" if current else entry
+            if current and len(candidate) > max_chars:
+                chunks.append(current)
+                current = entry
+            else:
+                current = candidate
+        if current:
+            chunks.append(current)
+        return chunks
 
     @classmethod
     def _handle_check_response_complex(
@@ -893,43 +1255,29 @@ class TradeUseCase:
             item.amount,
             item.condition,
         )
-        if item.parts:
-            parts_str = ",".join(
-                f"{sec}:{cond}" for sec, cond in item.parts.items()
-            )
-            cls._send_trade_ctcp(
-                outgoing_queue,
-                session.partner_nick,
-                SAICTrade.MODIFY,
-                session.session_id,
-                ref_id,
-                "parts",
-                parts_str,
-            )
-        if item.upgrades:
-            cls._send_trade_ctcp(
-                outgoing_queue,
-                session.partner_nick,
-                SAICTrade.MODIFY,
-                session.session_id,
-                ref_id,
-                "upgrades",
-                ",".join(item.upgrades),
-            )
-        if item.attachments:
-            attach_str = ",".join(
-                f"{sec}:{att_type}"
-                for att_type, sec in item.attachments.items()
-            )
-            cls._send_trade_ctcp(
-                outgoing_queue,
-                session.partner_nick,
-                SAICTrade.MODIFY,
-                session.session_id,
-                ref_id,
+        streams = (
+            ("parts", [f"{sec}:{cond}" for sec, cond in item.parts.items()]),
+            ("upgrades", list(item.upgrades)),
+            (
                 "attach",
-                attach_str,
-            )
+                [
+                    f"{sec}:{att_type}"
+                    for att_type, sec in item.attachments.items()
+                ],
+            ),
+        )
+        for mod_type, entries in streams:
+            # the receiver appends, so long lists can go in several messages
+            for chunk in cls._chunk_entries(entries):
+                cls._send_trade_ctcp(
+                    outgoing_queue,
+                    session.partner_nick,
+                    SAICTrade.MODIFY,
+                    session.session_id,
+                    ref_id,
+                    mod_type,
+                    chunk,
+                )
         cls._send_trade_ctcp(
             outgoing_queue,
             session.partner_nick,
@@ -949,6 +1297,7 @@ class TradeUseCase:
         payload: str,
         state: State,
         outgoing_queue: OutgoingQueue,
+        incoming_queue: IncomingQueue,
     ):
         """
         Game notified us player put item in barter window:
@@ -959,6 +1308,19 @@ class TradeUseCase:
         )
         if not session:
             return
+
+        if session.my_finalized:
+            # the deal was already committed; changing it now could leave the
+            # two sides with different trades
+            logger.warning("Offer changed after finalizing, aborting trade")
+            cls.abort_trade(
+                reason="trade_aborted",
+                state=state,
+                incoming_queue=incoming_queue,
+                outgoing_queue=outgoing_queue,
+            )
+            return
+        cls._touch(session)
 
         session_id, ref_id, item_id, amount, amount_type, condition = fields[
             :6
@@ -976,6 +1338,8 @@ class TradeUseCase:
             attachments=attachments,
         )
         session.my_items[ref_id] = item
+        # hidden from the offer hash until the partner answers the CHECK
+        session.awaiting_partner_check.add(ref_id)
         cls._reset_acceptance(session, notify_game=False)
 
         # Attachments are spawned as separate items on the partner's side,
@@ -1000,6 +1364,7 @@ class TradeUseCase:
         payload: str,
         state: State,
         outgoing_queue: OutgoingQueue,
+        incoming_queue: IncomingQueue,
     ):
         """
         Game notified us player removed an item from barter window:
@@ -1011,8 +1376,20 @@ class TradeUseCase:
         if not session:
             return
 
+        if session.my_finalized:
+            logger.warning("Offer changed after finalizing, aborting trade")
+            cls.abort_trade(
+                reason="trade_aborted",
+                state=state,
+                incoming_queue=incoming_queue,
+                outgoing_queue=outgoing_queue,
+            )
+            return
+        cls._touch(session)
+
         ref_id = fields[1]
         session.my_items.pop(ref_id, None)
+        session.awaiting_partner_check.discard(ref_id)
         cls._reset_acceptance(session, notify_game=False)
 
         cls._send_trade_ctcp(
@@ -1040,6 +1417,7 @@ class TradeUseCase:
         )
         if not session:
             return
+        cls._touch(session)
 
         ref_id, status = fields[1], fields[2]
         if ref_id in session.awaiting_detail_check:
@@ -1065,6 +1443,7 @@ class TradeUseCase:
         payload: str,
         state: State,
         outgoing_queue: OutgoingQueue,
+        incoming_queue: IncomingQueue,
     ):
         """
         Local player clicked `Accept` in game:
@@ -1075,6 +1454,17 @@ class TradeUseCase:
         )
         if not session:
             return
+        cls._touch(session)
+
+        if cls._offer_in_flight(session):
+            # an item is still being checked/streamed; accepting now would
+            # accept an offer the other side doesn't see yet
+            cls._reset_acceptance(session)
+            cls._send_info(
+                incoming_queue,
+                "Wait until all items are loaded, then accept again.",
+            )
+            return
 
         session.my_accepted = True
         cls._send_trade_ctcp(
@@ -1082,6 +1472,7 @@ class TradeUseCase:
             session.partner_nick,
             SAICTrade.ACCEPT,
             session.session_id,
+            cls._offer_hash(session),
         )
         cls._check_both_accepted(state)
 
@@ -1104,14 +1495,23 @@ class TradeUseCase:
         if not session:
             return
 
+        cls._touch(session)
         status = fields[1] if len(fields) > 1 else "0"
         if status == "1":
+            if not (
+                session.my_accepted and session.partner_accepted
+            ) or cls._offer_in_flight(session):
+                cls._reject_stale_acceptance(
+                    session, outgoing_queue, incoming_queue, "finalize"
+                )
+                return
             session.my_finalized = True
             cls._send_trade_ctcp(
                 outgoing_queue,
                 session.partner_nick,
                 SAICTrade.COMMIT,
                 session.session_id,
+                cls._offer_hash(session),
             )
             if session.partner_finalized:
                 cls._execute_trade_swap(state, incoming_queue)
@@ -1125,17 +1525,29 @@ class TradeUseCase:
                 "Inventory verification failed for trade session %s",
                 session.session_id,
             )
-            cls.cancel_active_trade(reason="inventory_verification_failed")
+            cls.cancel_active_trade(
+                reason="inventory_verification_failed",
+                state=state,
+                incoming_queue=incoming_queue,
+                outgoing_queue=outgoing_queue,
+            )
 
     @classmethod
+    @inject.autoparams()
     def handle_game_cancel(
         cls,
         payload: str,
+        state: State,
     ):
         """
         Local player closed the trade window or pressed Esc in game:
         Payload: session_id/reason
         """
         fields = payload.strip().split("/")
+        session = state.trade
+        if session and fields[0] and fields[0] != session.session_id:
+            # a late cancel from an older trade window
+            logger.info("Ignoring TradeCancel for old session %r", fields[0])
+            return
         reason = fields[1] if len(fields) > 1 else "window_closed"
-        cls.cancel_active_trade(reason=reason)
+        cls.cancel_active_trade(reason=reason, state=state)

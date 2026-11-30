@@ -440,7 +440,8 @@ async def handle_mode(_conn, message, incoming_queue):
     )
 
 
-async def handle_kick(conn, message, config, incoming_queue):
+async def handle_kick(conn, message, config, incoming_queue, state=None):
+    kicked_nick = message.parameters[1]
     await incoming_queue.put(
         IncomingEvent(
             author=message.prefix.nick,
@@ -448,13 +449,22 @@ async def handle_kick(conn, message, config, incoming_queue):
             event=IrcEvent(
                 type=IrcEvents.KICK,
                 payload={
-                    "kicked_nick": message.parameters[1],
-                    "reason": message.parameters[2],
+                    "kicked_nick": kicked_nick,
+                    # the reason is optional in the KICK command
+                    "reason": (
+                        message.parameters[2]
+                        if len(message.parameters) > 2
+                        else ""
+                    ),
                 },
             ),
         )
     )
-    if message.parameters[1] == config.nick:
+    # we may be on a fallback nick (e.g. "nick_") when kicked
+    our_nicks = {config.nick.lower()}
+    if state is not None:
+        our_nicks.add(state.nick.lower())
+    if kicked_nick.lower() in our_nicks:
         await conn._send(f"JOIN {config.server.previous_channel}")
 
 

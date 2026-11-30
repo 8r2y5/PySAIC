@@ -40,6 +40,9 @@ pre-commit = "^4.6.0"
 requires = ["poetry-core"]
 build-backend = "poetry.core.masonry.api"
 
+[tool.pytest.ini_options]
+asyncio_default_fixture_loop_scope = "function"
+
 [tool.black]
 line-length = 79
 target-version = ["py311"]

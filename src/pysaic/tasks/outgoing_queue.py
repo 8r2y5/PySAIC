@@ -15,6 +15,7 @@ from pysaic.entities import (
 from pysaic.enums import GameEvents
 from pysaic.handlers import put_disconnected
 from pysaic.irc_protocol import PySaicIrcProtocol
+from pysaic.log.utils import mask_secrets
 from pysaic.state import State
 
 logger = logging.getLogger(__name__)
@@ -80,6 +81,28 @@ async def handle_outgoing_ctcp(event: OutgoingCTCP, irc: PySaicIrcProtocol):
     await irc.async_send(line)
 
 
+async def _wait_for_server_or_shutdown(state: State) -> bool:
+    """
+    Waits until the server welcomed us. Returns False if the app started
+    shutting down first, so closing the app while offline doesn't hang.
+    """
+    if state.got_server_welcome_message.is_set():
+        return True
+    if state.shutting_down.is_set():
+        return False
+
+    welcome = asyncio.ensure_future(state.got_server_welcome_message.wait())
+    shutdown = asyncio.ensure_future(state.shutting_down.wait())
+    try:
+        await asyncio.wait(
+            {welcome, shutdown}, return_when=asyncio.FIRST_COMPLETED
+        )
+    finally:
+        welcome.cancel()
+        shutdown.cancel()
+    return state.got_server_welcome_message.is_set()
+
+
 async def outgoing_queue_processing(
     irc: PySaicIrcProtocol,
     outgoing_queue: OutgoingQueue,
@@ -91,9 +114,10 @@ async def outgoing_queue_processing(
     last_time = loop.time()
     while True:
         event = await outgoing_queue.get()
-        logger.debug("Processing event: %r", event)
-        await state.got_server_welcome_message.wait()
         if event is None:
+            break
+        logger.debug("Processing event: %s", mask_secrets(repr(event)))
+        if not await _wait_for_server_or_shutdown(state):
             break
 
         now = loop.time()

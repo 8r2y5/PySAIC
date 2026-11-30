@@ -63,6 +63,11 @@ class TradeSession:
     # ref_ids of partner's complex items whose parts/upgrades/attachments
     # our game is currently verifying (after ITEMDONE, before showing them)
     awaiting_detail_check: set[str] = field(default_factory=set)
+    # ref_ids of my items sent in CHECK whose CHECK_RESP hasn't arrived yet
+    # (the partner doesn't see them yet, so they're not part of the deal)
+    awaiting_partner_check: set[str] = field(default_factory=set)
+    # last message/action in this trade; idle trades get cancelled
+    last_activity: datetime = field(default_factory=datetime.now)
     my_locked: bool = False
     partner_locked: bool = False
     my_accepted: bool = False
@@ -197,23 +202,10 @@ NETWORK_DESTRUCTION_MAP = {
 
 
 class StateInventory(UserList):
-    def __init__(self):
-        super().__init__()
-        self.lock = threading.RLock()
-
-    def clear(self) -> None:
-        self.lock.acquire(blocking=True, timeout=3)
-        self.data.clear()
-
+    # Filled between InventoryStart and InventoryEnd lines from the game.
+    # Everything runs on the asyncio loop thread, so no locking is needed.
     def append_item(self, item) -> None:
         self.data.append(item)
-
-    def release_lock(self):
-        self.lock.release()
-
-    def __iter__(self):
-        with self.lock:
-            return iter(self.data)
 
 
 class State:
@@ -292,6 +284,9 @@ class State:
         )
         self.config: Config = config
         self.got_server_welcome_message: asyncio.Event = asyncio.Event()
+        # set when the app is closing; lets tasks that wait for the server
+        # (e.g. the outgoing queue) stop even if we never got connected
+        self.shutting_down: asyncio.Event = asyncio.Event()
         self._game_location: Optional[Path] = None
         self.crc_input_path: Optional[Path] = None
         self._is_game_running: bool = False
@@ -318,6 +313,9 @@ class State:
         self.trade: Optional[TradeSession] = None
         self.pending_incoming_trades: Dict[str, tuple[str, datetime]] = {}
         self.pending_outgoing_trades: Dict[str, tuple[str, datetime]] = {}
+        # items from a finished trade the game couldn't receive yet
+        # (kwargs for add_item_to_inventory), retried when it reconnects
+        self.pending_trade_deliveries: list[dict[str, str]] = []
 
     def clean_expired_trades(self):
         now = datetime.now()

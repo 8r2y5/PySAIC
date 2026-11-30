@@ -168,7 +168,12 @@ def bind_incoming_queue(irc, incoming_queue, config, state, outgoing_queue):
     )
     irc.register(
         IrcEvents.KICK.value,
-        partial(handle_kick, config=config, incoming_queue=incoming_queue),
+        partial(
+            handle_kick,
+            config=config,
+            incoming_queue=incoming_queue,
+            state=state,
+        ),
     )
     irc.register(
         IrcEvents.NOT_IN_THE_CHANNEL.value,
@@ -356,10 +361,13 @@ def main():
 
         logger.info("Quitting irc")
         irc._quitting = True
-        future = loop.create_future()
-        quit_task = loop.create_task(irc._send("QUIT Safe"))
-        quit_task.add_done_callback(lambda _: future.set_result(None))
-        loop.run_until_complete(asyncio.wait_for(future, timeout=10))
+        if irc.connected:
+            try:
+                loop.run_until_complete(
+                    asyncio.wait_for(irc._send("QUIT Safe"), timeout=10)
+                )
+            except Exception:
+                logger.warning("Could not send QUIT to server", exc_info=True)
 
         loop.close()
 

@@ -1,5 +1,4 @@
 import asyncio
-import sys
 import threading
 from unittest.mock import Mock, patch
 
@@ -12,20 +11,23 @@ from pysaic.state import State
 from pysaic.ui.app import App
 
 
-@pytest.fixture(scope="session")
-def event_loop_policy():
-    if sys.platform == "win32":
-        return asyncio.WindowsSelectorEventLoopPolicy()
-    return asyncio.get_event_loop_policy()
-
-
-# This ensures the loop is properly initialized for thread-safe calls
-@pytest.fixture
-def event_loop(event_loop_policy):
-    loop = event_loop_policy.new_event_loop()
-    asyncio.set_event_loop(loop)
+@pytest.fixture()
+def fallback_loop():
+    """
+    Loop injected into code under test when the test itself is synchronous
+    (no running loop). Closed after the test so nothing leaks.
+    """
+    loop = asyncio.new_event_loop()
     yield loop
     loop.close()
+
+
+def _current_loop(fallback: asyncio.AbstractEventLoop):
+    # async tests: the loop pytest-asyncio is running the test in
+    try:
+        return asyncio.get_running_loop()
+    except RuntimeError:
+        return fallback
 
 
 @pytest.fixture()
@@ -92,7 +94,12 @@ def mock_config():
 
 @pytest.fixture(scope="function", autouse=True)
 def setup_injector(
-    mock_ui, mock_state, mock_incoming_queue, mock_outgoing_queue, mock_config
+    mock_ui,
+    mock_state,
+    mock_incoming_queue,
+    mock_outgoing_queue,
+    mock_config,
+    fallback_loop,
 ):
     def binder(binder):
         binder.bind(App, mock_ui)
@@ -101,7 +108,7 @@ def setup_injector(
         binder.bind(OutgoingQueue, mock_outgoing_queue)
         binder.bind(Config, mock_config)
         binder.bind_to_provider(
-            asyncio.AbstractEventLoop, asyncio.get_event_loop
+            asyncio.AbstractEventLoop, lambda: _current_loop(fallback_loop)
         )
 
     if inject.is_configured():

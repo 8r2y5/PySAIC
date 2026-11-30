@@ -36,6 +36,7 @@ from pysaic.tasks.afk import ensure_afk_tasks_are_running, stop_afk_tasks
 from pysaic.ui.utils import apply_style_to_tkinter
 from pysaic.use_cases.command import CommandUseCase
 from pysaic.use_cases.common import join_previous_channel
+from pysaic.use_cases.trade import TradeUseCase
 from pysaic.use_cases.ui.our_message import OurMessageUseCase
 from pysaic.use_cases.ui.utils import enable_disable, normalize_content
 
@@ -283,6 +284,7 @@ class AppEventRouter(Router):
         self.ui.disable_input()
         self.state.set_not_in_channel()
         self.state.is_author_authorized.clear()
+        TradeUseCase.handle_lost_server_connection()
         self._update_ui_user_list()
         self._update_crc_users_data()
 
@@ -357,6 +359,11 @@ class AppEventRouter(Router):
         self._change_afk_value(False)
 
     def _change_afk_value(self, value: bool):
+        if value is True and self.state.trade is not None:
+            # going AFK closes the game socket, which would drop trade
+            # messages (and traded items) on the floor
+            logger.debug("Not marking AFK while a trade is open")
+            return
         current_value = self.state.player.afk
         self.state.player.afk = value
         close_socket = False
@@ -495,8 +502,18 @@ class AppEventRouter(Router):
         logger.debug("Game transport created")
         self.state.game_transport = self.event.event.payload
         self._handle_user_state_according_to_game_process()
+        TradeUseCase.deliver_pending_items()
 
     def _handle_game_transport_deleted(self):
+        closed_transport = self.event.event.payload
+        if (
+            closed_transport is not None
+            and self.state.game_transport is not None
+            and closed_transport is not self.state.game_transport
+        ):
+            # an old connection closed after the game already reconnected
+            logger.debug("Old game transport closed, keeping the current one")
+            return
         logger.debug("Game transport deleted")
         self.state.game_transport = None
         self._handle_user_state_according_to_game_process()
@@ -504,6 +521,7 @@ class AppEventRouter(Router):
     def _handle_game_is_not_running(self):
         logger.debug("Game is not running, stopping AFK tasks")
         stop_afk_tasks()
+        TradeUseCase.abort_trade(reason="connection_lost")
         if not self.state.is_in_channel.is_set():
             ask_for_actor_status()
             self.state.is_currently_under_network_destruction = (

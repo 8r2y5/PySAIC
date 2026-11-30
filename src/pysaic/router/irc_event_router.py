@@ -23,6 +23,7 @@ from pysaic.irc_protocol import PySaicIrcProtocol
 from pysaic.router.router import Router
 from pysaic.state import State
 from pysaic.use_cases.hazard import handle_synced_hazards
+from pysaic.use_cases.trade import TradeUseCase
 from pysaic.use_cases.ui.mode_change import ModeChangeUseCase
 from pysaic.use_cases.ui.utils import enable_disable
 
@@ -93,6 +94,8 @@ class IrcEventRouter(Router):
         if self.event.author.nick == self.state.nick:
             return
 
+        TradeUseCase.handle_user_left(self.event.author.nick)
+
         if self.event.event.type == IrcEvents.PART:
             if self.event.event.payload:
                 self._add_information_text(
@@ -120,6 +123,8 @@ class IrcEventRouter(Router):
         logger.debug(
             "User nick change: %r -> %r", self.event.author.nick, new_nick
         )
+        if self.event.author.nick != self.state.nick:
+            TradeUseCase.handle_user_renamed(self.event.author.nick, new_nick)
 
         try:
             previous_chat_user = self.chat_users.pop(self.event.author.nick)
@@ -326,19 +331,19 @@ class IrcEventRouter(Router):
         self.ui.disable_input()
         self.state.set_not_in_channel()
         previous_user = self.state.chat_users.pop(self.nick, None)
-        self.state.player.nick = self.config.nick = random_name().replace(
-            " ", "_"
-        )
+        # state.nick is backed by player.name
+        self.state.nick = self.config.nick = random_name().replace(" ", "_")
         self.config.save_config()
 
         self._add_error_text(
             "Error in nickname - changing it to a random one. Please wait."
         )
         self.outgoing_queue.put_nowait(
-            OutgoingCommand(command=IrcEvents.NICK, args=self.nick)
+            OutgoingCommand.create_nick_command(self.nick)
         )
         if previous_user:
             remove_user_from_game(previous_user.name)
+            previous_user.name = self.nick
             self.chat_users.add_user(self.nick, previous_user)
             add_user_update_to_game(previous_user)
         irc.nick = self.nick
