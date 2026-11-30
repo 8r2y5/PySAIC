@@ -513,6 +513,11 @@ function parseTrade(body)
 			printf('[PySAIC] Checking existence of %s', item_id)
 			local exists = ini_sys:section_exist(item_id) and "1" or "0"
 			pysaic_io.send(string.format("TradeCheckResult/%s/%s/%s", session_id, ref_id, exists))
+			if exists == "0" and pysaic_trade and pysaic_trade.trade_window then
+				-- Tell the partner via DM (also shown in our own trade chat)
+				pysaic_trade.trade_window:SendDirectMessage(string.format(
+					"Sorry, my game does not understand item '%s'.", item_id))
+			end
 		end
 	elseif pysaic_trade and pysaic_trade.handle_trade_command then
 		pysaic_trade.handle_trade_command(body)

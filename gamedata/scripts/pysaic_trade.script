@@ -647,16 +647,40 @@ function TradeWindow:AddChatMessage(author, text)
     self.scroll_chat:ScrollToEnd()
 end
 
-function TradeWindow:SendChat()
-    local text = self.edit_chat:GetText()
-    if not text or text == "" then return end
-    self.edit_chat:SetText("")
+-- Local-only notice in the trade chat (not sent to the partner).
+function TradeWindow:AddSystemMessage(text)
+    self:AddChatMessage("[Trade]", text)
+end
 
+-- Partner's game does not know this item section; PySAIC already dropped
+-- it from the session, so drop it from our offer too and say why.
+function TradeWindow:OnCheckFailed(ref_id, item_id)
+    local itm = self.my_offered_items[ref_id]
+    local name = itm and itm.name or item_id
+    self.my_offered_items[ref_id] = nil
+    if self.selected_my_offer_ref == ref_id then
+        self.selected_my_offer_ref = nil
+    end
+    self:RenderBackpack()
+    self:RenderMyOffer()
+    self:AddSystemMessage(string.format(
+        "Partner's game doesn't have %s (%s), removed from your offer.", name, item_id))
+end
+
+-- Sends a private message to the trade partner and shows it in our chat.
+function TradeWindow:SendDirectMessage(text)
     -- Add to local trade chat view
     self:AddChatMessage("You", text)
 
     -- Send private message via PySAIC socket
     pysaic_io.send(string.format("Query/%s %s", self.partner_nick, text))
+end
+
+function TradeWindow:SendChat()
+    local text = self.edit_chat:GetText()
+    if not text or text == "" then return end
+    self.edit_chat:SetText("")
+    self:SendDirectMessage(text)
 end
 
 function TradeWindow:OnKeyboard(dik, keyboard_action)
@@ -713,6 +737,12 @@ function handle_trade_command(body)
         local session_id, ref_id = rest:match("([^/]+)/(.+)")
         if ref_id then
             trade_window:OnPartnerDel(ref_id)
+        end
+
+    elseif action == "CheckFailed" and trade_window then
+        local session_id, ref_id, item_id = rest:match("([^/]+)/([^/]+)/(.+)")
+        if ref_id and item_id then
+            trade_window:OnCheckFailed(ref_id, item_id)
         end
 
     elseif action == "PartnerAccept" and trade_window then
