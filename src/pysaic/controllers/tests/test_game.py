@@ -1,6 +1,11 @@
+from unittest.mock import patch
+
 import pytest
 
-from pysaic.controllers.game import _get_message_metadata
+from pysaic.controllers.game import (
+    _get_message_metadata,
+    send_trade_check_to_game,
+)
 from pysaic.entities import ChatUser
 from pysaic.enums import HistoryMessageEnum
 
@@ -48,3 +53,24 @@ def test__get_message_medatada_no_param(message_type, expected_result):
     chat_user = ChatUser(name="@test_nick")
 
     assert _get_message_metadata(message_type, chat_user) == expected_result
+
+
+@pytest.mark.parametrize(
+    ("extra_args,expected_line"),
+    (
+        ((), "Trade/Check/A7F2/1/wpn_ak74/none"),
+        (
+            ("wpn_sil_pbs,up_firsta_ak74",),
+            "Trade/Check/A7F2/1/wpn_ak74/wpn_sil_pbs,up_firsta_ak74",
+        ),
+    ),
+)
+@patch("pysaic.controllers.game.add_to_crc_input_file")
+def test_send_trade_check_to_game(
+    mock_add_to_file, mock_state, extra_args, expected_line
+):
+    mock_state.game_location = "l01_escape"
+
+    send_trade_check_to_game("A7F2", "1", "wpn_ak74", *extra_args)
+
+    mock_add_to_file.assert_called_once_with(expected_line)

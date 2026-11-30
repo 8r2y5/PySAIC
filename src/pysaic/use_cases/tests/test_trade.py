@@ -201,7 +201,8 @@ def test_handle_incoming_ctcp_check(
         outgoing_queue=mock_outgoing_queue,
     )
 
-    mock_check_game.assert_called_once_with("A7F2", "1", "beer")
+    # Older clients send no extra sections field -> defaults to "none"
+    mock_check_game.assert_called_once_with("A7F2", "1", "beer", "none")
 
 
 @patch("pysaic.use_cases.trade.send_trade_partner_add_to_game")
@@ -239,61 +240,303 @@ def test_handle_incoming_ctcp_add_simple_item(
     mock_reset.assert_called_once_with("A7F2")
 
 
+@patch("pysaic.use_cases.trade.send_trade_check_to_game")
 @patch("pysaic.use_cases.trade.send_trade_partner_add_to_game")
 def test_handle_incoming_ctcp_complex_streaming(
-    mock_add, trade_state, mock_incoming_queue, mock_outgoing_queue
+    mock_add, mock_check, trade_state, mock_incoming_queue, mock_outgoing_queue
 ):
-    trade_state.trade = TradeSession(
-        session_id="A7F2",
-        partner_nick="Actor_B",
-        is_initiator=True,
-        status=TradeStatus.ACTIVE,
-        created_at=datetime.now(),
-    )
+    trade_state.trade = _active_session()
 
     # 1. ADDCOMPLEX
-    TradeUseCase.handle_incoming_ctcp(
-        author="Actor_B",
-        content="SAICTRADE.ADDCOMPLEX 1/A7F2/1/wpn_ak74/1/0.85",
-        state=trade_state,
-        incoming_queue=mock_incoming_queue,
-        outgoing_queue=mock_outgoing_queue,
+    _ctcp(
+        "SAICTRADE.ADDCOMPLEX 1/A7F2/1/wpn_ak74/1/0.85",
+        trade_state,
+        mock_incoming_queue,
+        mock_outgoing_queue,
     )
     assert "1" in trade_state.trade.partial_partner_items
     assert mock_add.call_count == 0
 
     # 2. MODIFY parts
-    TradeUseCase.handle_incoming_ctcp(
-        author="Actor_B",
-        content="SAICTRADE.MODIFY 1/A7F2/1/parts/barrel:0.65,trigger:0.90",
-        state=trade_state,
-        incoming_queue=mock_incoming_queue,
-        outgoing_queue=mock_outgoing_queue,
+    _ctcp(
+        "SAICTRADE.MODIFY 1/A7F2/1/parts/barrel:0.65,trigger:0.90",
+        trade_state,
+        mock_incoming_queue,
+        mock_outgoing_queue,
     )
     partial_item = trade_state.trade.partial_partner_items["1"]
     assert partial_item.parts == {"barrel": 0.65, "trigger": 0.90}
 
     # 3. MODIFY upgrades
-    TradeUseCase.handle_incoming_ctcp(
-        author="Actor_B",
-        content="SAICTRADE.MODIFY 1/A7F2/1/upgrades/up_firsta_ak74",
-        state=trade_state,
-        incoming_queue=mock_incoming_queue,
-        outgoing_queue=mock_outgoing_queue,
+    _ctcp(
+        "SAICTRADE.MODIFY 1/A7F2/1/upgrades/up_firsta_ak74",
+        trade_state,
+        mock_incoming_queue,
+        mock_outgoing_queue,
     )
     assert partial_item.upgrades == ["up_firsta_ak74"]
 
-    # 4. ITEMDONE
-    TradeUseCase.handle_incoming_ctcp(
-        author="Actor_B",
-        content="SAICTRADE.ITEMDONE 1/A7F2/1",
+    # 4. ITEMDONE -> our game is asked to verify parts/upgrades first
+    _ctcp(
+        "SAICTRADE.ITEMDONE 1/A7F2/1",
+        trade_state,
+        mock_incoming_queue,
+        mock_outgoing_queue,
+    )
+    mock_check.assert_called_once_with(
+        "A7F2", "1", "wpn_ak74", "barrel,trigger,up_firsta_ak74"
+    )
+    assert "1" in trade_state.trade.awaiting_detail_check
+    assert "1" not in trade_state.trade.partner_items
+    assert mock_add.call_count == 0
+
+    # 5. Our game confirms every section exists -> item is shown
+    TradeUseCase.handle_game_check_result(
+        payload="A7F2/1/1",
         state=trade_state,
-        incoming_queue=mock_incoming_queue,
         outgoing_queue=mock_outgoing_queue,
     )
     assert "1" in trade_state.trade.partner_items
     assert "1" not in trade_state.trade.partial_partner_items
+    assert "1" not in trade_state.trade.awaiting_detail_check
     mock_add.assert_called_once()
+    # The detail check answer must not be forwarded to the partner
+    assert mock_outgoing_queue.put_nowait.call_count == 0
+
+
+def _active_session(**kwargs):
+    return TradeSession(
+        session_id="A7F2",
+        partner_nick="Actor_B",
+        is_initiator=True,
+        status=TradeStatus.ACTIVE,
+        created_at=datetime.now(),
+        **kwargs,
+    )
+
+
+def _ctcp(content, state, incoming_queue, outgoing_queue):
+    TradeUseCase.handle_incoming_ctcp(
+        author="Actor_B",
+        content=content,
+        state=state,
+        incoming_queue=incoming_queue,
+        outgoing_queue=outgoing_queue,
+    )
+
+
+def _sent_ctcp_contents(outgoing_queue):
+    """Sent CTCP payloads without the \\x01 CTCP delimiters."""
+    return [
+        c[0][0].content.strip("\x01")
+        for c in outgoing_queue.put_nowait.call_args_list
+    ]
+
+
+@patch("pysaic.use_cases.trade.send_trade_check_to_game")
+def test_handle_incoming_ctcp_check_passes_attachment_sections(
+    mock_check_game, trade_state, mock_incoming_queue, mock_outgoing_queue
+):
+    trade_state.trade = _active_session()
+
+    _ctcp(
+        "SAICTRADE.CHECK 1/A7F2/1/wpn_ak12_acog/1/1.00/"
+        "wpn_sil_tgp-a,wpn_addon_grenade_launcher",
+        trade_state,
+        mock_incoming_queue,
+        mock_outgoing_queue,
+    )
+
+    mock_check_game.assert_called_once_with(
+        "A7F2",
+        "1",
+        "wpn_ak12_acog",
+        "wpn_sil_tgp-a,wpn_addon_grenade_launcher",
+    )
+
+
+def test_handle_game_add_item_sends_attachments_in_check(
+    trade_state, mock_outgoing_queue
+):
+    trade_state.trade = _active_session()
+
+    TradeUseCase.handle_game_add_item(
+        payload=(
+            "A7F2/1/wpn_ak12_acog/1/single/1.00/none/none/"
+            "sn:wpn_sil_tgp-a|gl:wpn_addon_grenade_launcher"
+        ),
+        state=trade_state,
+        outgoing_queue=mock_outgoing_queue,
+    )
+
+    item = trade_state.trade.my_items["1"]
+    assert item.attachments == {
+        "sn": "wpn_sil_tgp-a",
+        "gl": "wpn_addon_grenade_launcher",
+    }
+    assert _sent_ctcp_contents(mock_outgoing_queue) == [
+        "SAICTRADE.CHECK 1/A7F2/1/wpn_ak12_acog/1/1.00/"
+        "wpn_sil_tgp-a,wpn_addon_grenade_launcher"
+    ]
+
+
+def test_handle_game_add_item_without_attachments_sends_none(
+    trade_state, mock_outgoing_queue
+):
+    trade_state.trade = _active_session()
+
+    TradeUseCase.handle_game_add_item(
+        payload="A7F2/1/wpn_ump45_custom_ac10632/1/single/1.00/"
+        "prt_w_bolt_16:99/up_fourta_ump45/none",
+        state=trade_state,
+        outgoing_queue=mock_outgoing_queue,
+    )
+
+    # Parts and upgrades are NOT part of CHECK (IRC 512-byte limit)
+    assert _sent_ctcp_contents(mock_outgoing_queue) == [
+        "SAICTRADE.CHECK 1/A7F2/1/wpn_ump45_custom_ac10632/1/1.00/none"
+    ]
+
+
+def test_handle_game_check_result_forwards_regular_check(
+    trade_state, mock_outgoing_queue
+):
+    trade_state.trade = _active_session()
+
+    TradeUseCase.handle_game_check_result(
+        payload="A7F2/3/0",
+        state=trade_state,
+        outgoing_queue=mock_outgoing_queue,
+    )
+
+    assert _sent_ctcp_contents(mock_outgoing_queue) == [
+        "SAICTRADE.CHECK_RESP 1/A7F2/3/0"
+    ]
+
+
+@patch("pysaic.use_cases.trade.send_trade_check_to_game")
+@patch("pysaic.use_cases.trade.send_trade_partner_add_to_game")
+def test_itemdone_detail_check_failure_rejects_item(
+    mock_add, mock_check, trade_state, mock_incoming_queue, mock_outgoing_queue
+):
+    trade_state.trade = _active_session(
+        partial_partner_items={
+            "1": TradeItem(
+                ref_id="1",
+                item_id="wpn_ak74",
+                parts={"prt_w_barrel_1": 0.9},
+                upgrades=["up_unknown_modpack_upgrade"],
+                attachments={"sn": "wpn_sil_pbs"},
+            )
+        }
+    )
+
+    _ctcp(
+        "SAICTRADE.ITEMDONE 1/A7F2/1",
+        trade_state,
+        mock_incoming_queue,
+        mock_outgoing_queue,
+    )
+    mock_check.assert_called_once_with(
+        "A7F2",
+        "1",
+        "wpn_ak74",
+        "prt_w_barrel_1,up_unknown_modpack_upgrade,wpn_sil_pbs",
+    )
+
+    # Our game is missing one of the sections
+    TradeUseCase.handle_game_check_result(
+        payload="A7F2/1/0",
+        state=trade_state,
+        outgoing_queue=mock_outgoing_queue,
+    )
+
+    mock_add.assert_not_called()
+    assert "1" not in trade_state.trade.partner_items
+    assert "1" not in trade_state.trade.partial_partner_items
+    assert "1" not in trade_state.trade.awaiting_detail_check
+    # Partner is told to drop it, same as a failed CHECK
+    assert _sent_ctcp_contents(mock_outgoing_queue) == [
+        "SAICTRADE.CHECK_RESP 1/A7F2/1/0"
+    ]
+
+
+@patch("pysaic.use_cases.trade.send_trade_check_to_game")
+@patch("pysaic.use_cases.trade.send_trade_partner_add_to_game")
+def test_itemdone_without_details_skips_detail_check(
+    mock_add, mock_check, trade_state, mock_incoming_queue, mock_outgoing_queue
+):
+    # Only the item itself listed as a part (Anomaly does this) -> nothing
+    # extra to verify, item_id was already covered by CHECK
+    trade_state.trade = _active_session(
+        partial_partner_items={
+            "1": TradeItem(
+                ref_id="1",
+                item_id="wpn_pm",
+                parts={"wpn_pm": 1.0},
+            )
+        }
+    )
+
+    _ctcp(
+        "SAICTRADE.ITEMDONE 1/A7F2/1",
+        trade_state,
+        mock_incoming_queue,
+        mock_outgoing_queue,
+    )
+
+    mock_check.assert_not_called()
+    mock_add.assert_called_once()
+    assert "1" in trade_state.trade.partner_items
+
+
+@patch("pysaic.use_cases.trade.send_trade_partner_del_to_game")
+@patch("pysaic.use_cases.trade.send_trade_check_to_game")
+@patch("pysaic.use_cases.trade.send_trade_partner_add_to_game")
+def test_del_during_detail_check_ignores_late_result(
+    mock_add,
+    mock_check,
+    mock_del,
+    trade_state,
+    mock_incoming_queue,
+    mock_outgoing_queue,
+):
+    trade_state.trade = _active_session(
+        partial_partner_items={
+            "1": TradeItem(
+                ref_id="1", item_id="wpn_ak74", upgrades=["up_firsta_ak74"]
+            )
+        }
+    )
+    _ctcp(
+        "SAICTRADE.ITEMDONE 1/A7F2/1",
+        trade_state,
+        mock_incoming_queue,
+        mock_outgoing_queue,
+    )
+    assert "1" in trade_state.trade.awaiting_detail_check
+
+    # Partner removes the item before our game answered
+    _ctcp(
+        "SAICTRADE.DEL 1/A7F2/1",
+        trade_state,
+        mock_incoming_queue,
+        mock_outgoing_queue,
+    )
+    assert "1" not in trade_state.trade.awaiting_detail_check
+    assert "1" not in trade_state.trade.partial_partner_items
+
+    mock_outgoing_queue.put_nowait.reset_mock()
+    TradeUseCase.handle_game_check_result(
+        payload="A7F2/1/1",
+        state=trade_state,
+        outgoing_queue=mock_outgoing_queue,
+    )
+
+    # Late OK is forwarded as a normal CHECK_RESP; the partner ignores it
+    # because the ref is no longer in their offer. Nothing is shown here.
+    mock_add.assert_not_called()
+    assert "1" not in trade_state.trade.partner_items
 
 
 @patch("pysaic.use_cases.trade.add_item_to_inventory")
