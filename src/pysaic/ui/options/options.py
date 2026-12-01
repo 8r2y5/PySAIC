@@ -14,9 +14,10 @@ from pysaic.ui.avatar_options import AvatarOptions
 from pysaic.ui.colors import ColorsOptions
 from pysaic.ui.constants import WM_DELETE_WINDOW
 from pysaic.ui.font import FontOptions
-from pysaic.ui.options.client_tab import ClientTab
-from pysaic.ui.options.display_tab import DisplayTab
-from pysaic.ui.options.general_tab import GeneralTab
+from pysaic.ui.options.appearance_tab import AppearanceTab
+from pysaic.ui.options.gameplay_tab import GameplayTab
+from pysaic.ui.options.notifications_tab import NotificationsTab
+from pysaic.ui.options.profile_tab import ProfileTab
 from pysaic.ui.theme_options import ThemeOptions
 from pysaic.ui.utils import apply_style_to_tkinter, update_style
 
@@ -81,17 +82,17 @@ class Options:
         notebook = Notebook(main_frame)
         notebook.grid(row=0, column=0, sticky="nsew")
 
-        # General Tab
-        self.general_tab = GeneralTab(notebook, self)
-        notebook.add(self.general_tab, text="General")
+        self.profile_tab = ProfileTab(notebook, self)
+        notebook.add(self.profile_tab, text="Profile")
 
-        # Client Tab
-        self.client_tab = ClientTab(notebook, self)
-        notebook.add(self.client_tab, text="Client")
+        self.gameplay_tab = GameplayTab(notebook, self)
+        notebook.add(self.gameplay_tab, text="Gameplay")
 
-        # Display Tab
-        self.display_tab = DisplayTab(notebook, self)
-        notebook.add(self.display_tab, text="Display")
+        self.notifications_tab = NotificationsTab(notebook, self)
+        notebook.add(self.notifications_tab, text="Notifications")
+
+        self.appearance_tab = AppearanceTab(notebook, self)
+        notebook.add(self.appearance_tab, text="Appearance")
 
         # Buttons
         self._create_buttons(main_frame, 1)
@@ -127,9 +128,6 @@ class Options:
         frame.grid(row=row, column=0, columnspan=2, sticky="we", pady=5)
 
         frame.grid_columnconfigure(0, weight=1)
-        frame.grid_columnconfigure(1, weight=0)
-        frame.grid_columnconfigure(2, weight=0)
-        frame.grid_columnconfigure(3, weight=0)
 
         Button(
             frame,
@@ -140,16 +138,6 @@ class Options:
             font=self.font_normal_size,
         ).grid(row=0, column=0, sticky="w")
 
-        self._avatar_button = Button(
-            frame,
-            text="Avatar Creator",
-            command=self._spawn_avatar_options,
-            background=self.background_color,
-            foreground=self.text_color,
-            font=self.font_normal_size,
-        )
-        self._avatar_button.grid(row=0, column=1, sticky="n", padx=5)
-
         Button(
             frame,
             text="Save",
@@ -157,7 +145,7 @@ class Options:
             background=self.background_color,
             foreground=self.text_color,
             font=self.font_normal_size,
-        ).grid(row=0, column=2, sticky="e", padx=5)
+        ).grid(row=0, column=1, sticky="e", padx=5)
 
         Button(
             frame,
@@ -166,7 +154,7 @@ class Options:
             background=self.background_color,
             foreground=self.text_color,
             font=self.font_normal_size,
-        ).grid(row=0, column=3, sticky="e", padx=(5, 0))
+        ).grid(row=0, column=2, sticky="e", padx=(5, 0))
 
     @inject.autoparams()
     def save_options(self, incoming_queue: IncomingQueue):

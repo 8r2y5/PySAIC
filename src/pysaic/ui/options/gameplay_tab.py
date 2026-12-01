@@ -1,0 +1,162 @@
+import logging
+from tkinter import DISABLED, NORMAL, BooleanVar, StringVar
+
+from pysaic.enums import (
+    DeathReportTypeEnum,
+    DisconnectOnNetworkDestructionSetting,
+)
+from pysaic.ui.options.base_tab import OptionsTab, read_int
+
+logger = logging.getLogger(__name__)
+
+DISCONNECT_VALUES = [
+    record.value
+    for record in (
+        DisconnectOnNetworkDestructionSetting.Never,
+        DisconnectOnNetworkDestructionSetting.MalformSignalOnly,
+        DisconnectOnNetworkDestructionSetting.Always,
+        DisconnectOnNetworkDestructionSetting.Random,
+        DisconnectOnNetworkDestructionSetting.Weights,
+    )
+]
+
+
+class GameplayTab(OptionsTab):
+    def _setup_ui(self):
+        self.section("Network")
+        self._create_network()
+        self.section("Hazards")
+        self._create_hazards()
+        self.section("Trading")
+        self._create_trading()
+        self.section("Death reports")
+        self._create_death_reports()
+
+    def _create_network(self):
+        self._disconnect_when_emission_var = StringVar(
+            value=self.config.disconnect_when_emission
+        )
+        self._disconnect_when_underground_var = StringVar(
+            value=self.config.disconnect_when_underground
+        )
+        self.add_option_menu(
+            "Disconnect during emission",
+            self._disconnect_when_emission_var,
+            DISCONNECT_VALUES,
+            20,
+        )
+        self.add_option_menu(
+            "Disconnect underground",
+            self._disconnect_when_underground_var,
+            DISCONNECT_VALUES,
+            20,
+        )
+
+        @self.options.add_save_callback
+        def save_network_settings():
+            logger.debug(
+                "disconnect_when_emission: %r",
+                self._disconnect_when_emission_var.get(),
+            )
+            self.config.disconnect_when_emission = (
+                DisconnectOnNetworkDestructionSetting(
+                    self._disconnect_when_emission_var.get()
+                )
+            )
+            logger.debug(
+                "disconnect_when_underground: %r",
+                self._disconnect_when_underground_var.get(),
+            )
+            self.config.disconnect_when_underground = (
+                DisconnectOnNetworkDestructionSetting(
+                    self._disconnect_when_underground_var.get()
+                )
+            )
+
+    def _create_hazards(self):
+        self.sync_hazards_var = BooleanVar(value=self.config.sync_hazards)
+        self.add_check(
+            "Sync emissions and psy-storms from other players",
+            self.sync_hazards_var,
+            command=self._toggle_hazard_cooldown,
+        )
+        self.sync_hazards_cooldown_spinbox = self.add_spinbox(
+            "Cooldown between synced hazards (minutes)",
+            from_=1,
+            to=1440,
+            increment=5,
+            value=self.config.sync_hazards_cooldown,
+        )
+        self._toggle_hazard_cooldown()
+
+        @self.options.add_save_callback
+        def save_sync_hazards_settings():
+            logger.debug("sync_hazards: %r", self.sync_hazards_var.get())
+            self.config.sync_hazards = self.sync_hazards_var.get()
+            self.config.sync_hazards_cooldown = read_int(
+                self.sync_hazards_cooldown_spinbox,
+                self.config.sync_hazards_cooldown,
+                logger,
+                "sync hazard cooldown",
+            )
+
+    def _toggle_hazard_cooldown(self):
+        self.sync_hazards_cooldown_spinbox.config(
+            state=(NORMAL if self.sync_hazards_var.get() else DISABLED)
+        )
+
+    def _create_trading(self):
+        self.block_money_transfer_var = BooleanVar(
+            value=self.config.block_money_transfer
+        )
+        self.add_check("Block money transfers", self.block_money_transfer_var)
+
+        @self.options.add_save_callback
+        def save_money_transfer():
+            logger.debug(
+                "block_money_transfer: %r", self.block_money_transfer_var.get()
+            )
+            self.config.block_money_transfer = (
+                self.block_money_transfer_var.get()
+            )
+
+    def _create_death_reports(self):
+        self.report_death_var = BooleanVar(value=self.config.death_reports)
+        self.death_report_type_var = StringVar(
+            self, value=self.config.death_report_type
+        )
+
+        row = self.next_row()
+        self.checkbox(
+            self,
+            "Report my death",
+            self.report_death_var,
+            command=self._toggle_death_report_type,
+        ).grid(row=row, column=0, sticky="w")
+        self.death_report_type_option = self.options._create_option_menu(
+            self,
+            self.death_report_type_var,
+            [enum.value for enum in DeathReportTypeEnum],
+            18,
+        )
+        self.death_report_type_option.grid(
+            row=row, column=1, sticky="e", pady=2, padx=(5, 0)
+        )
+        self._toggle_death_report_type()
+
+        @self.options.add_save_callback
+        def save_death_report():
+            logger.debug(
+                "report death? %s, death_report_type: %r",
+                self.report_death_var.get(),
+                self.death_report_type_var.get(),
+            )
+            self.config.death_report_type = DeathReportTypeEnum(
+                self.death_report_type_var.get()
+            )
+            self.config.death_reports = self.report_death_var.get()
+
+    def _toggle_death_report_type(self):
+        self.death_report_type_option.config(
+            state=(NORMAL if self.report_death_var.get() else DISABLED)
+        )
