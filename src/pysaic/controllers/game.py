@@ -240,12 +240,51 @@ def _show_region_in_game() -> bool:
         return False
 
 
+# Short map names that the first-letters rule would get wrong or make clash
+SHORT_MAP_NAMES = {
+    "l04u_labx18": "X18",
+    "l08u_brainlab": "X16",
+    "labx8": "X8",
+    "promzona": "PZ",
+    "l12u_sarcofag": "CN",
+}
+SHORT_MAP_MAX_CHARS = 3
+
+
+def short_map_name(location) -> str:
+    """
+    Short English map name shown before the region in the game's user list:
+    first letters of the capitalised words ("Army Warehouses" -> "AW",
+    "South of the CNPP" -> "SC"), or the first two letters of a one-word name
+    ("Cordon" -> "Co").
+    """
+    if location.name in SHORT_MAP_NAMES:
+        return SHORT_MAP_NAMES[location.name]
+    words = [
+        word for word in str(location.value).split() if word[:1].isalnum()
+    ]
+    if not words:
+        return ""
+    if len(words) == 1:
+        return words[0][:2]
+    initials = "".join(
+        word[0] for word in words if word[0].isupper() or word[0].isdigit()
+    )
+    return (initials or words[0][:2])[:SHORT_MAP_MAX_CHARS]
+
+
 def _get_chat_user_location(chat_user: ChatUser) -> str:
     if not chat_user.in_game:
         return str(chat_user.in_game)
-    # "<map>:<region>" only when the player wants regions in the game list
+    # "<map>:<region>:<short map name>" only when the player wants regions in
+    # the game list. The short name has no ":" (map names come from locations.yml)
     if chat_user.region and _show_region_in_game():
-        return f"{chat_user.location.name}:{chat_user.region}"
+        short_name = (
+            short_map_name(chat_user.location)
+            .replace(":", "")
+            .replace("/", "")
+        )
+        return f"{chat_user.location.name}:{chat_user.region}:{short_name}"
     return chat_user.location.name
 
 

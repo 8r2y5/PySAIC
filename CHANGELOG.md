@@ -15,7 +15,7 @@
    - Maps from map mods are now called by their name instead of "somewhere in the Zone".
    - Places PySAIC doesn't know a name for (e.g. from map mods) can be named by you, and your names are kept when you update PySAIC.
  - **User list:**
-   - New option `Options` -> `Appearance` -> **Show map region instead of map**: the in-game user list shows where on the map other players are (e.g. "Rookie Village") instead of just the map. Off by default.
+   - New option `Options` -> `Appearance` -> **Show map region instead of map**: the in-game user list shows where on the map other players are with a short map name in front, e.g. "(Co) Rookie Village" or "(AW) Freedom Base", instead of just the map. Off by default.
    - Hovering over a player in the app's user list shows their map and region.
 ### What changed:
  - **Options window:**

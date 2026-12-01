@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from pysaic.controllers.game import serialize_chat_user
+from pysaic.controllers.game import serialize_chat_user, short_map_name
 from pysaic.entities import ChatUser, IncomingEvent, IncomingMessage, IrcUser
 from pysaic.enums import GameEvents, LocationEnum
 from pysaic.router.game_event_router import GameEventRouter
@@ -210,8 +210,32 @@ def test_other_player_map_change_forgets_region(ctcp, chat_users):
 
 
 @pytest.mark.parametrize(
+    "map_id,expected",
+    [
+        ("l01_escape", "Co"),
+        ("l07_military", "AW"),
+        ("l05_bar", "Ro"),
+        ("l12_stancia", "SC"),
+        ("l12u_control_monolith", "MCC"),
+        ("jupiter_underground", "JU"),
+        ("l04u_labx18", "X18"),
+        ("promzona", "PZ"),
+    ],
+)
+def test_short_map_name(map_id, expected):
+    assert short_map_name(LocationEnum[map_id]) == expected
+
+
+def test_short_map_names_do_not_clash():
+    names = [
+        short_map_name(loc) for loc in LocationEnum if loc.name != "unknown"
+    ]
+    assert len(names) == len(set(names))
+
+
+@pytest.mark.parametrize(
     "show_region,expected",
-    [(True, f"l01_escape:{ROOKIE_VILLAGE}"), (False, "l01_escape")],
+    [(True, f"l01_escape:{ROOKIE_VILLAGE}:Co"), (False, "l01_escape")],
 )
 def test_game_user_list_gets_region_only_when_turned_on(
     mock_state, show_region, expected

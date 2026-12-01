@@ -25,13 +25,29 @@ function set_pysaic_compact(xml_init, data, user_static)
 	xml_init:InitStatic("pysaic_compact:reputation", user_static):TextControl():SetText(tostring(data.reputation))
 end
 
--- The location line under a nick fits about this many characters.
-local REGION_MAX_CHARS = 16
+-- The location line under a nick fits about this many characters,
+-- "(AW) " included.
+local LOCATION_MAX_CHARS = 26
 
--- Location comes as "<map id>" or "<map id>:<region id>". The region is only
--- there when the player turned on showing regions in PySAIC's options.
+-- The game's region names start with the map: "Cordon. Rookie Village", and
+-- in some mods "Dark Valley - Northern Factory". Keep the place only.
+local function strip_map_from_region(region, map_name)
+    if map_name and map_name ~= "" and region:sub(1, #map_name) == map_name then
+        local place = region:sub(#map_name + 1):gsub("^[%s%.%-:,]+", "")
+        if place ~= "" then
+            return place
+        end
+    end
+    return region:match("^[^%.]+%.%s+(.+)$")
+        or region:match("^.-%s+%-%s+(.+)$")
+        or region
+end
+
+-- Location comes as "<map id>" or "<map id>:<region id>:<short map name>".
+-- The region is only there when the player turned on showing regions in
+-- PySAIC's options. Shown as "(AW) Freedom Base".
 local function location_text(location)
-    local level_id, region_id = location:match("^([^:]+):(.+)$")
+    local level_id, region_id, short_name = location:match("^([^:]+):([^:]+):?(.*)$")
     if not level_id then
         return game.translate_string(location)
     end
@@ -40,10 +56,12 @@ local function location_text(location)
     if not region or region == "" or region == key then
         return game.translate_string(level_id)
     end
-    -- the game's names look like "Cordon. Rookie Village": keep the place only
-    region = region:match("^[^%.]+%.%s+(.+)$") or region
-    if #region > REGION_MAX_CHARS then
-        region = region:sub(1, REGION_MAX_CHARS - 2) .. ".."
+    region = strip_map_from_region(region, game.translate_string(level_id))
+    if short_name and short_name ~= "" then
+        region = "(" .. short_name .. ") " .. region
+    end
+    if #region > LOCATION_MAX_CHARS then
+        region = region:sub(1, LOCATION_MAX_CHARS - 2) .. ".."
     end
     return region
 end
