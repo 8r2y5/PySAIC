@@ -2,15 +2,36 @@
 
 ## `0.3.0b17` - 2026-12
 ### What's new:
- -
+ - **Drag-and-drop trade window:**
+   - New trade window that looks like your inventory: just drag items from your backpack into your offer.
+   - Each item you offer changes colour: orange while it is being checked with the other player, green when it is ready to trade.
+   - A line at the bottom tells you what the trade is waiting for.
+ - **Trade window:**
+   - Search box to quickly find items in your backpack.
+   - You can now sort your items.
+   - The item you clicked is now highlighted in gold, so you always know what you selected.
 ### What changed:
- -
+ - **Options window:**
+   - Settings are now split into four easier to find tabs: `Profile`, `Gameplay`, `Notifications` and `Appearance`.
+     - Emission, Underground and **Sync Emissions** settings, which used to be in `Client`, are now in `Gameplay`.
+     - `Avatar Creator` is now in the `Profile` tab.
+     - All your settings stay as they were, you don't need to set anything again.
+   - The **Sync Emissions** waiting time can't be changed while **Sync Emissions** is turned off, so it's clear it has no effect.
+ - **Trade:**
+   - Trade messages now show only in the trade chat, so they no longer fill up your main chat.
+   - Safer trading with weapon upgrades and attachments.
+     - If the other player's game doesn't have an upgrade or attachment you offer (e.g. they use different mods), they get a message and that item is taken out of the offer, the rest of the trade still works.
+   - Both players now agree on exactly the same offer before items change hands, so nobody can swap something at the last second.
+   - The trade is cancelled automatically when the other player leaves or stops responding.
 ### What fixed:
  - Fix incorrect icon avatar in some cases.
  - Fix order of your items in backpack during trade.
    - Now it is alphabetical.
+ - Fix trade window jumping back to the top all the time, it now stays where you scrolled.
  - Fix missing message during Psy Storm when losing connection.
  - Fix bug that prevented **Sync Emissions** from happening
+   - It now also works when another player loses connection because of an emission or psy storm.
+ - Fix spelling mistakes in the Options window.
 ---
 
 ## `0.3.0b16` - 2026-11-27
