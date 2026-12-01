@@ -35,7 +35,7 @@ async def handle_part(
             part_command += f" :{event.content}"
 
         state.set_not_in_channel()
-        await put_disconnected(event.content)
+        await put_disconnected(event.reason)
         await irc.async_send(part_command)
     else:
         logger.debug(

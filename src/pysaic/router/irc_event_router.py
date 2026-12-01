@@ -86,6 +86,18 @@ class IrcEventRouter(Router):
         self._add_information_text(f"{nick} has logged in.")
 
     def _handle_part_or_quit(self):
+        is_part = (
+            self.event.event.type == IrcEvents.PART
+            and self.event.event.payload
+        )
+        if is_part and self.event.author.nick != self.state.nick:
+            # before removing the user, so the hazard sync can still
+            # check if they are in game / AFK
+            handle_synced_hazards(
+                self.event.event.payload["destroy_reason"],
+                self.event.author.nick,
+            )
+
         remove_user_from_game(self.event.author.nick)
         with suppress(KeyError):
             self.chat_users.remove_user(self.event.author.nick)
@@ -107,15 +119,6 @@ class IrcEventRouter(Router):
                 )
         else:
             self._add_information_text(f"{self.event.author.nick} has quit.")
-
-        if (
-            self.event.event.type == IrcEvents.PART
-            and self.event.event.payload
-        ):
-            handle_synced_hazards(
-                self.event.event.payload.get("raw_reason"),
-                self.event.author.nick,
-            )
 
     def _user_nick_change(self):
         remove_user_from_game(self.event.author.nick)

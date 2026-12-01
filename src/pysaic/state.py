@@ -228,10 +228,7 @@ class State:
     def is_game_running(self, value: bool):
         self.player.in_game = self._is_game_running = value
         if not value:
-            self.is_currently_under_network_destruction = (
-                NetworkDestroyReasonEnum.none
-            )
-            self.network_destruction_handler = None
+            self.network_destruction_reason = NetworkDestroyReasonEnum.none
 
     @property
     def game_location(self) -> Optional[Path]:
@@ -248,20 +245,16 @@ class State:
         self._game_location = value
 
     @property
-    def is_currently_under_network_destruction(
-        self,
-    ) -> NetworkDestroyReasonEnum:
-        return self._is_currently_under_network_destruction
+    def network_destruction_reason(self) -> NetworkDestroyReasonEnum:
+        return self._network_destruction_reason
 
-    @is_currently_under_network_destruction.setter
-    def is_currently_under_network_destruction(
-        self, value: NetworkDestroyReasonEnum
-    ):
-        self._is_currently_under_network_destruction = value
-        if value in (
-            NetworkDestroyReasonEnum.surge,
-            NetworkDestroyReasonEnum.psy_storm,
-        ):
+    @network_destruction_reason.setter
+    def network_destruction_reason(self, value: NetworkDestroyReasonEnum):
+        # raises ValueError for anything that isn't a valid reason,
+        # instead of silently storing a stray string
+        value = NetworkDestroyReasonEnum(value)
+        self._network_destruction_reason = value
+        if value.is_hazard:
             config_value = self.config.disconnect_when_emission
         elif value == NetworkDestroyReasonEnum.underground:
             config_value = self.config.disconnect_when_underground
@@ -272,6 +265,10 @@ class State:
         self.network_destruction_handler = NETWORK_DESTRUCTION_MAP[
             config_value
         ]()
+
+    @property
+    def is_under_network_destruction(self) -> bool:
+        return self._network_destruction_reason.is_active
 
     def __init__(self, config: Config):
         self.inventory = StateInventory()
@@ -301,9 +298,9 @@ class State:
         ] = deque(maxlen=50)
         self.player_update_task: Optional[asyncio.Future] = None
         self.player_changed_values_queue: asyncio.Queue = asyncio.Queue()
-        self._is_currently_under_network_destruction: (
-            NetworkDestroyReasonEnum
-        ) = NetworkDestroyReasonEnum.none
+        self._network_destruction_reason: NetworkDestroyReasonEnum = (
+            NetworkDestroyReasonEnum.none
+        )
         self.network_destruction_handler: Optional[
             NetworkDestructionStrategy
         ] = None
@@ -383,16 +380,8 @@ class State:
             return False
         return self.network_destruction_handler.should_disconnect()
 
-    def get_player_state(self):
-        match self.is_currently_under_network_destruction:
-            case NetworkDestroyReasonEnum.surge:
-                return SAICStateEnum.emission
-            case NetworkDestroyReasonEnum.psy_storm:
-                return SAICStateEnum.psy_storm
-            case NetworkDestroyReasonEnum.underground:
-                return SAICStateEnum.underground
-            case _:
-                return SAICStateEnum.ok
+    def get_player_state(self) -> SAICStateEnum:
+        return self.network_destruction_reason.saic_state
 
     def close_socket(self):
         if self.game_transport:

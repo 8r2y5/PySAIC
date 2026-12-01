@@ -13,6 +13,7 @@ from pysaic.enums import (
     InformationType,
     IrcEvents,
     LocationEnum,
+    NetworkDestroyReasonEnum,
     RankEnum,
     ReputationEnum,
     SAICStateEnum,
@@ -68,8 +69,13 @@ class OutgoingJoin:
 @dataclass
 class OutgoingPart:
     channel: str
-    content: str = ""
+    reason: NetworkDestroyReasonEnum = NetworkDestroyReasonEnum.none
     created_at: datetime = field(default_factory=datetime.now)
+
+    @property
+    def content(self) -> str:
+        """PART reason text sent to IRC."""
+        return self.reason.part_reason
 
 
 @dataclass

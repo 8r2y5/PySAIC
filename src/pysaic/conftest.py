@@ -51,6 +51,7 @@ def mock_state(chat_users):
     mock_state.game_location = None
     mock_state.player_update_task = None
     mock_state.last_synced_hazard = None
+    mock_state.is_under_network_destruction = False
     mock_state.state_lock = threading.Lock()
     mock_state.player.in_game = True
     mock_state.player.afk = False

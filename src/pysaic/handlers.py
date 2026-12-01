@@ -18,7 +18,7 @@ from pysaic.entities import (
     OutgoingMessage,
     OutgoingQueue,
 )
-from pysaic.enums import AppEventEnum, IrcEvents
+from pysaic.enums import AppEventEnum, IrcEvents, NetworkDestroyReasonEnum
 from pysaic.log.utils import escape_stand_and_end
 from pysaic.router.incoming_router import IncomingRouter
 from pysaic.state import State
@@ -28,7 +28,9 @@ logger = logging.getLogger(__name__)
 
 
 @inject.autoparams()
-async def put_disconnected(payload, incoming_queue: IncomingQueue):
+async def put_disconnected(
+    payload: NetworkDestroyReasonEnum, incoming_queue: IncomingQueue
+):
     await incoming_queue.put(
         IncomingEvent(
             author="",
@@ -295,15 +297,11 @@ async def handle_notice_from_NickServ(
 
 
 async def handle_part_event(conn, message, incoming_queue):
-    reasons = {
-        "Surge": "caught in emission.",
-        "PsyStorm": "caught in psy storm.",
-        "Underground": "went underground.",
-    }
     try:
         left_type = message.parameters[1]
     except IndexError:
         left_type = None
+    destroy_reason = NetworkDestroyReasonEnum.from_part_reason(left_type)
     await incoming_queue.put(
         IncomingEvent(
             author=IrcUser.from_prefix(message.prefix),
@@ -311,9 +309,9 @@ async def handle_part_event(conn, message, incoming_queue):
             event=IrcEvent(
                 type=IrcEvents.PART,
                 payload={
-                    "reason": reasons.get(left_type, "has left the channel."),
+                    "reason": destroy_reason.left_message,
                     "target": message.parameters[0],
-                    "raw_reason": left_type,
+                    "destroy_reason": destroy_reason,
                 },
             ),
         )

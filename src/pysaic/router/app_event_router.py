@@ -134,7 +134,8 @@ class AppEventRouter(Router):
         self._send_amogus_message()
 
     def _handle_disconnected_from_channel(self):
-        if self.event.event.payload in ("Surge", "Underground", "PsyStorm"):
+        reason: NetworkDestroyReasonEnum = self.event.event.payload
+        if reason.is_active:
             self._add_error_text("Lost connection to the network.")
         self.ui.disable_input()
         self.state.set_not_in_channel()
@@ -524,7 +525,7 @@ class AppEventRouter(Router):
         TradeUseCase.abort_trade(reason="connection_lost")
         if not self.state.is_in_channel.is_set():
             ask_for_actor_status()
-            self.state.is_currently_under_network_destruction = (
+            self.state.network_destruction_reason = (
                 NetworkDestroyReasonEnum.none
             )
             logger.debug("Joining previous channel")

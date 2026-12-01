@@ -224,11 +224,7 @@ class GameChannelMessageUseCase:
             await self.outgoing_queue.put(
                 OutgoingPart(
                     channel=self.config.server.previous_channel,
-                    content=(
-                        state.is_currently_under_network_destruction.title()
-                        if state.is_currently_under_network_destruction
-                        else "None"
-                    ),
+                    reason=state.network_destruction_reason,
                 )
             )
             return
@@ -332,17 +328,15 @@ class ConnectionLostUseCase:
         ):
             logger.info("No reason for reconnect, ignoring")
             add_signal_state(str(state.fake_disconnect))
-            state.is_currently_under_network_destruction = (
-                NetworkDestroyReasonEnum.none
-            )
+            state.network_destruction_reason = NetworkDestroyReasonEnum.none
             return
 
-        if state.is_currently_under_network_destruction == self.entity.reason:
+        if state.network_destruction_reason == self.entity.reason:
             # noinspection argument-list
             self._check_if_already_in_desired_state()
             return
 
-        state.is_currently_under_network_destruction = self.entity.reason
+        state.network_destruction_reason = self.entity.reason
         # noinspection argument-list
         self._handle_network_destruction()
 
@@ -352,11 +346,8 @@ class ConnectionLostUseCase:
             logger.debug("Already faking disconnect, ignoring")
             return
 
-        async def _task(reason):
-            if reason in (
-                NetworkDestroyReasonEnum.surge,
-                NetworkDestroyReasonEnum.psy_storm,
-            ):
+        async def _task(reason: NetworkDestroyReasonEnum):
+            if reason.is_hazard:
                 logger.debug(
                     "Waiting for %d seconds before disconnecting",
                     SLEEP_TIME_BEFORE_DISCONNECT,
@@ -367,7 +358,7 @@ class ConnectionLostUseCase:
             await self.outgoing_queue.put(
                 OutgoingPart(
                     channel=self.config.server.previous_channel,
-                    content=reason.title().replace("_", ""),
+                    reason=reason,
                 )
             )
 
@@ -386,13 +377,14 @@ class ConnectionLostUseCase:
     def _do_only_malform_messages(self, state: State, loop: AbstractEventLoop):
         logger.debug("Only malforming messages on connection lost")
 
-        async def _task(reason):
-            if reason in (NetworkDestroyReasonEnum.surge, "Surge"):
-                content = "[PySAIC SYSTEM] // Regional communications grid disrupted. Seek shelter immediately."
-            elif reason in (NetworkDestroyReasonEnum.psy_storm, "Psy_Storm"):
-                content = "[PySAIC SYSTEM] // Regional psy-field disrupted. Seek shelter immediately."
-            else:
-                content = "[PySAIC SYSTEM] // Signal reception detected. Communications may be unreliable."
+        async def _task(reason: NetworkDestroyReasonEnum):
+            match reason:
+                case NetworkDestroyReasonEnum.surge:
+                    content = "[PySAIC SYSTEM] // Regional communications grid disrupted. Seek shelter immediately."
+                case NetworkDestroyReasonEnum.psy_storm:
+                    content = "[PySAIC SYSTEM] // Regional psy-field disrupted. Seek shelter immediately."
+                case _:
+                    content = "[PySAIC SYSTEM] // Signal reception detected. Communications may be unreliable."
 
             await asyncio.sleep(SLEEP_TIME_BEFORE_DISCONNECT)
             self.incoming_queue.create_error_event(content)

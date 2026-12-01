@@ -15,9 +15,16 @@ from pysaic.state import State
 logger = logging.getLogger(__name__)
 
 
+# reason -> (name shown in chat, Hazard/<type> command for the game)
+SYNCED_HAZARDS: dict[NetworkDestroyReasonEnum, tuple[str, str]] = {
+    NetworkDestroyReasonEnum.surge: ("Blowout", "Surge"),
+    NetworkDestroyReasonEnum.psy_storm: ("Psy Storm", "Psy_Storm"),
+}
+
+
 @inject.autoparams()
 def handle_synced_hazards(
-    raw_reason: str | None,
+    reason: NetworkDestroyReasonEnum,
     nick: str,
     loop: asyncio.AbstractEventLoop,
     config: Config,
@@ -32,10 +39,7 @@ def handle_synced_hazards(
         logger.debug("First handshake not received, skipping")
         return
 
-    if (
-        state.is_currently_under_network_destruction
-        != NetworkDestroyReasonEnum.none
-    ):
+    if state.is_under_network_destruction:
         logger.debug("Currently under network destruction, skipping")
         return
 
@@ -57,20 +61,10 @@ def handle_synced_hazards(
         logger.debug("We are AFK, skipping")
         return
 
-    if not raw_reason:
-        logger.debug("Reason is empty")
+    if reason not in SYNCED_HAZARDS:
+        logger.debug("Not a synced hazard: %r", reason)
         return
-
-    normalized = raw_reason.strip()
-    if normalized.lower() == "emission":
-        hazard_name = "Blowout"
-        hazard_type = "Surge"
-    elif normalized.lower() == "psy_storm":
-        hazard_name = "Psy Storm"
-        hazard_type = "Psy_Storm"
-    else:
-        logger.debug("Unhandled hazard reason: %r", normalized)
-        return
+    hazard_name, hazard_type = SYNCED_HAZARDS[reason]
 
     now = datetime.now()
     cooldown_seconds = config.sync_hazards_cooldown * 60

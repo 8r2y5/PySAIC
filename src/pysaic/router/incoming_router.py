@@ -23,6 +23,7 @@ from pysaic.enums import (
     FactionsEnum,
     HistoryMessageEnum,
     LocationEnum,
+    NetworkDestroyReasonEnum,
     RankEnum,
     ReputationEnum,
     SAICCTCPEnum,
@@ -437,7 +438,9 @@ class IncomingRouter(Router):
             should_update = True
             user.state = state
             logger.debug("Triggering hazard state validation")
-            handle_synced_hazards(str(state.name), user.name)
+            handle_synced_hazards(
+                NetworkDestroyReasonEnum.from_saic_state(state), user.name
+            )
 
         if not should_update:
             return
@@ -621,4 +624,6 @@ class IncomingRouter(Router):
         current_state = user.state if user else SAICStateEnum.ok
         logger.debug("Validating %r previous state", nick)
         if prev_state != current_state:
-            handle_synced_hazards(str(current_state.name), nick)
+            handle_synced_hazards(
+                NetworkDestroyReasonEnum.from_saic_state(current_state), nick
+            )

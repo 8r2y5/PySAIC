@@ -271,10 +271,91 @@ class SAICStateEnum(StrEnum):
 
 
 class NetworkDestroyReasonEnum(StrEnum):
+    """Why our PDA network is down. The single source of truth for it.
+
+    Every other representation (PART reason on IRC, SAICSTATE value,
+    chat text) is derived from it via the tables below, never built
+    from strings by hand.
+    """
+
     psy_storm = auto()
     none = auto()
     surge = auto()
     underground = auto()
+
+    @property
+    def is_active(self) -> bool:
+        return self is not NetworkDestroyReasonEnum.none
+
+    @property
+    def is_hazard(self) -> bool:
+        """Emission-like event (uses the "disconnect when emission"
+        setting, and can be synced to other players)."""
+        return self in (
+            NetworkDestroyReasonEnum.surge,
+            NetworkDestroyReasonEnum.psy_storm,
+        )
+
+    @property
+    def part_reason(self) -> str:
+        """Text sent as the IRC PART reason."""
+        return _PART_REASONS[self]
+
+    @classmethod
+    def from_part_reason(cls, text: str | None) -> "NetworkDestroyReasonEnum":
+        """Parse a PART reason; anything unknown means a normal leave."""
+        if not text:
+            return cls.none
+        text = text.strip()
+        for reason, part_reason in _PART_REASONS.items():
+            if part_reason and part_reason == text:
+                return reason
+        return _LEGACY_PART_REASONS.get(text, cls.none)
+
+    @property
+    def left_message(self) -> str:
+        """Chat text shown when someone parts with this reason."""
+        return _LEFT_MESSAGES[self]
+
+    @property
+    def saic_state(self) -> "SAICStateEnum":
+        return _SAIC_STATES[self]
+
+    @classmethod
+    def from_saic_state(
+        cls, state: "SAICStateEnum"
+    ) -> "NetworkDestroyReasonEnum":
+        for reason, saic_state in _SAIC_STATES.items():
+            if saic_state == state:
+                return reason
+        return cls.none
+
+
+_PART_REASONS: dict[NetworkDestroyReasonEnum, str] = {
+    NetworkDestroyReasonEnum.none: "",
+    NetworkDestroyReasonEnum.surge: "Surge",
+    NetworkDestroyReasonEnum.psy_storm: "PsyStorm",
+    NetworkDestroyReasonEnum.underground: "Underground",
+}
+
+# sent by older clients when typing during a fake disconnect
+_LEGACY_PART_REASONS: dict[str, NetworkDestroyReasonEnum] = {
+    "Psy_Storm": NetworkDestroyReasonEnum.psy_storm,
+}
+
+_LEFT_MESSAGES: dict[NetworkDestroyReasonEnum, str] = {
+    NetworkDestroyReasonEnum.none: "has left the channel.",
+    NetworkDestroyReasonEnum.surge: "caught in emission.",
+    NetworkDestroyReasonEnum.psy_storm: "caught in psy storm.",
+    NetworkDestroyReasonEnum.underground: "went underground.",
+}
+
+_SAIC_STATES: dict[NetworkDestroyReasonEnum, SAICStateEnum] = {
+    NetworkDestroyReasonEnum.none: SAICStateEnum.ok,
+    NetworkDestroyReasonEnum.surge: SAICStateEnum.emission,
+    NetworkDestroyReasonEnum.psy_storm: SAICStateEnum.psy_storm,
+    NetworkDestroyReasonEnum.underground: SAICStateEnum.underground,
+}
 
 
 class UserListDisplayModeEnum(StrEnum):
