@@ -10,16 +10,7 @@ from random import randint
 import inject
 
 from pysaic.config import Config
-from pysaic.controllers.game import (
-    add_faction_colored_nicks,
-    add_message_history,
-    add_setting_to_game,
-    add_signal_state,
-    add_users_list_to_game,
-    ask_for_actor_status,
-    set_ingame_display_setting,
-    set_ingame_display_setting_order_setting,
-)
+from pysaic.controllers.game import add_signal_state, ask_for_actor_status
 from pysaic.crc_strings.use_case import DeathMessageUseCase
 from pysaic.entities import (
     AppEvent,
@@ -46,6 +37,7 @@ from pysaic.script_reader.entities import (
     Reputation,
 )
 from pysaic.state import State
+from pysaic.use_cases.game_sync import sync_game
 from pysaic.use_cases.text import make_content_malformed
 
 logger = logging.getLogger(__name__)
@@ -160,7 +152,11 @@ class GameHandshakeUseCase:
                 ),
             )
         )
-        self._send_settings_to_game()
+        if self._is_repeated_answer():
+            logger.debug("Game already synced on this connection")
+            return
+
+        sync_game(self.state, self.config)
         ask_for_actor_status()
         await self.incoming_queue.put(
             IncomingEvent(
@@ -170,37 +166,19 @@ class GameHandshakeUseCase:
             )
         )
 
-    def _send_settings_to_game(self):
-        add_setting_to_game("NewsDuration", str(self.config.news_duration))
-        add_setting_to_game("ChatKey", self.config.chat_key.upper())
-        add_setting_to_game(
-            "NickAutoCompleteKey",
-            self.config.nick_auto_complete_key.upper(),
+    def _is_repeated_answer(self) -> bool:
+        """
+        The game answers every handshake request, and the app asks again for
+        each line the game sends before the first answer, so one reconnect
+        can bring several identical answers. Only the first one on a
+        connection syncs; "startup"/"reconnect" mean the game script started
+        over, so those always sync.
+        """
+        return (
+            self.handshake.handshake_id == self.state.id
+            and self.state.game_transport is not None
+            and self.state.synced_transport is self.state.game_transport
         )
-        add_setting_to_game("NewsSound", str(self.config.news_sound).title())
-        add_setting_to_game("CloseChat", str(self.config.close_chat).title())
-        add_setting_to_game(
-            "DisconnectWhenBlowoutOrUnderground",
-            str(True).title(),
-        )
-        add_setting_to_game(
-            "CurrentChannel", self.config.server.previous_channel
-        )
-        add_setting_to_game(
-            "Channels",
-            ",".join(
-                f"{channel.name} = {channel.description}"
-                for channel in self.config.server.channels
-            ),
-        )
-        set_ingame_display_setting(self.config.in_game_users_display.name)
-        set_ingame_display_setting_order_setting(
-            self.config.in_game_users_display_order.name
-        )
-        add_signal_state(str(self.state.fake_disconnect))
-        add_faction_colored_nicks(self.config.faction_colored_nicks)
-        add_message_history(tuple(self.state.last_messages))
-        add_users_list_to_game(self.state.chat_users.values())
 
 
 class GameChannelMessageUseCase:

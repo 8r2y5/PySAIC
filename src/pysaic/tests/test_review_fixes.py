@@ -108,7 +108,11 @@ def _transport_router(current_transport, closed_transport):
     from pysaic.router.app_event_router import AppEventRouter
 
     router = AppEventRouter.__new__(AppEventRouter)
-    router.state = SimpleNamespace(game_transport=current_transport)
+    router.state = SimpleNamespace(
+        game_transport=current_transport,
+        is_game_running=False,
+        mark_game_away=Mock(),
+    )
     router.event = SimpleNamespace(
         event=SimpleNamespace(payload=closed_transport)
     )

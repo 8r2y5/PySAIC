@@ -6,7 +6,7 @@ import inject
 
 from pysaic.entities import ChatUser
 from pysaic.enums import FactionsEnum, HistoryMessageEnum
-from pysaic.state import State
+from pysaic.state import HistoryEntry, State
 from pysaic.use_cases.irc_mode_to_user_type import parsed_mode_to_name
 
 logger = logging.getLogger(__name__)
@@ -38,12 +38,13 @@ def add_channel_message_to_game(
     highlight: str,
     user_type: str,
     content: str,
+    message_time: str | None = None,
 ):
-    add_to_crc_input_file(
+    return add_to_crc_input_file(
         "/".join(
             (
                 "Message",
-                time_now(),
+                message_time or time_now(),
                 faction_actor,
                 author,
                 icon_id,
@@ -67,12 +68,13 @@ def add_dm_message_to_game(
     rank_author: str,
     receiver: str,
     content: str,
+    message_time: str | None = None,
 ):
-    add_to_crc_input_file(
+    return add_to_crc_input_file(
         "/".join(
             (
                 "Query",
-                time_now(),
+                message_time or time_now(),
                 author_faction_actor,
                 user_type,
                 author,
@@ -104,7 +106,7 @@ def set_ingame_display_setting_order_setting(value: str):
 
 @ensure_game_is_running
 def add_information_message_to_game(content: str):
-    add_to_crc_input_file(f"Information/{time_now()}/{content}")
+    return add_to_crc_input_file(f"Information/{time_now()}/{content}")
 
 
 @ensure_game_is_running
@@ -190,16 +192,20 @@ def _get_message_metadata(
 
 
 @ensure_game_is_running
-def add_message_history(
-    history: Iterable[tuple[str, HistoryMessageEnum, ChatUser, ChatUser, str]]
-):
-    add_to_crc_input_file("HistoryClear")
-    for message_time, message_type, source, me, message_content in history:
+def add_message_history(history: Iterable[HistoryEntry], clear: bool = True):
+    """
+    Silent history lines (PDA / chat box log, no news popup).
+    clear=True first empties the game's log.
+    """
+    if clear:
+        add_to_crc_input_file("HistoryClear")
+    for entry in history:
+        source, me, message_content = entry.source, entry.me, entry.content
         add_to_crc_input_file(
             "/".join(
                 (
                     "History",
-                    message_time,
+                    entry.time,
                     str(_get_chat_user_faction(source.faction)),
                     _get_clear_nick(source),
                     str(source.avatar),
@@ -207,11 +213,58 @@ def add_message_history(
                     str(source.rank),
                     str(me.name in message_content),
                     parsed_mode_to_name(source.irc_mode),
-                    _get_message_metadata(message_type, me, message_content),
+                    _get_message_metadata(
+                        entry.message_type, me, message_content
+                    ),
                     message_content,
                 )
             )
         )
+
+
+@ensure_game_is_running
+def replay_message_as_new(entry: HistoryEntry) -> bool:
+    """
+    Shows a message the game missed as a normal new one (news popup and
+    sound), with the time it was originally received.
+    """
+    source = entry.source
+    faction = str(_get_chat_user_faction(source.faction))
+    nick = _get_clear_nick(source)
+    user_type = parsed_mode_to_name(source.irc_mode)
+    if entry.message_type == HistoryMessageEnum.dm_from:
+        return add_to_crc_input_file(
+            "/".join(
+                (
+                    "Query",
+                    entry.time,
+                    faction,
+                    user_type,
+                    nick,
+                    str(source.avatar),
+                    source.reputation.value.title(),
+                    str(source.rank),
+                    _get_clear_nick(entry.me),
+                    entry.content,
+                )
+            )
+        )
+    return add_to_crc_input_file(
+        "/".join(
+            (
+                "Message",
+                entry.time,
+                faction,
+                nick,
+                str(source.avatar),
+                source.reputation.value.title(),
+                str(source.rank),
+                str(entry.me.name in entry.content),
+                user_type,
+                entry.content,
+            )
+        )
+    )
 
 
 # noinspection PyTypeHints
@@ -464,9 +517,25 @@ def send_trade_abort_to_game(session_id: str, reason: str = "cancelled"):
     add_to_crc_input_file(f"Trade/Abort/{session_id}/{reason}")
 
 
-@inject.autoparams()
+# chat lines the game can't show while it's away (loading a save or changing
+# map); they are replayed from State.last_messages on the next sync instead.
+# Money, items, trade and settings still go through.
+CHAT_LINE_TYPES = frozenset(
+    ("Message", "Query", "Information", "Error", "History", "HistoryClear")
+)
+
+
+def _is_chat_line(content: str) -> bool:
+    return content.split("/", 1)[0] in CHAT_LINE_TYPES
+
+
+@inject.autoparams("state")
 def add_to_crc_input_file(content: str, state: State) -> bool:
     """Sends one line to the game. Returns True if it was written."""
+    if state.game_away_since is not None and _is_chat_line(content):
+        logger.debug("Game is away, keeping chat line for later: %r", content)
+        return False
+
     content = (
         content.encode("utf-8", errors="replace")
         .decode("utf-8")

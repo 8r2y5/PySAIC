@@ -8,7 +8,7 @@ from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
 from random import choice, choices
-from typing import Dict, List, Optional, Self
+from typing import Dict, List, NamedTuple, Optional, Self
 
 from pysaic.config import Config
 from pysaic.entities import ChatUser, ChatUsers, TravelInfo
@@ -22,10 +22,24 @@ from pysaic.enums import (
     ReputationEnum,
     SAICStateEnum,
 )
+from pysaic.settings import MAX_MESSAGE_LOG_LENGTH
 from pysaic.use_cases.avatar import calculate_icon_based_on_faction_and_name
 from pysaic.use_cases.game_client import PySAICTransportProxy
 
 logger = logging.getLogger(__name__)
+
+
+class HistoryEntry(NamedTuple):
+    """One chat line kept so it can be shown again in the game."""
+
+    time: str  # "HH:MM" shown in the game
+    message_type: HistoryMessageEnum
+    source: ChatUser
+    me: ChatUser
+    content: str
+    # when the app got it; compared with State.game_away_since to find
+    # messages the game never showed
+    received_at: datetime
 
 
 class TradeStatus(StrEnum):
@@ -295,9 +309,16 @@ class State:
         self.player: Player = Player.create_from_config(config)
         self.last_death: Optional[datetime] = None
         self.last_synced_hazard: Optional[datetime] = None
-        self.last_messages: deque[
-            tuple[str, HistoryMessageEnum, ChatUser, ChatUser, str]
-        ] = deque(maxlen=50)
+        self.last_messages: deque[HistoryEntry] = deque(
+            maxlen=MAX_MESSAGE_LOG_LENGTH
+        )
+        # when the game stopped showing chat (AFK, lost connection, loading
+        # a save or changing map); None while it's showing chat normally.
+        # Messages received after this are shown as new on the next sync.
+        self.game_away_since: Optional[datetime] = None
+        # game connection that already got settings, history and users, so
+        # repeated handshake answers on it don't send everything again
+        self.synced_transport: Optional[object] = None
         self.player_update_task: Optional[asyncio.Future] = None
         self.player_changed_values_queue: asyncio.Queue = asyncio.Queue()
         self._network_destruction_reason: NetworkDestroyReasonEnum = (
@@ -348,15 +369,36 @@ class State:
     def add_message(
         self, message_type: HistoryMessageEnum, user: ChatUser, message: str
     ):
+        now = datetime.now()
         self.last_messages.append(
-            (
-                datetime.now().strftime("%H:%M"),
+            HistoryEntry(
+                now.strftime("%H:%M"),
                 message_type,
                 user.copy(),
                 self.player.create_chat_user(),
                 message,
+                now,
             )
         )
+
+    def mark_game_away(self, reason: str):
+        """
+        The game stopped showing chat. Keeps the earliest time, so a socket
+        dropping after "Away" doesn't move the start of the gap.
+        """
+        if self.game_away_since is None:
+            self.game_away_since = datetime.now()
+            self.logger.info("Game is away (%s)", reason)
+        self.synced_transport = None
+
+    def missed_messages_since_away(self) -> List[HistoryEntry]:
+        if self.game_away_since is None:
+            return []
+        return [
+            entry
+            for entry in self.last_messages
+            if entry.received_at >= self.game_away_since
+        ]
 
     def set_not_in_channel(self):
         self.logger.info("Setting not in channel")

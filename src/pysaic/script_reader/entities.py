@@ -239,6 +239,12 @@ class Rank(NamedTuple):
         return cls(value=line)
 
 
+class Away(NamedTuple):
+    """The game is unloading the player (loading a save or changing map)."""
+
+    in_file_id = "Away"
+
+
 class AFK(NamedTuple):
     value: str
     in_file_id = "AFK"

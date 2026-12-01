@@ -1,0 +1,305 @@
+"""
+Game sync after AFK / loading a save / changing map: history, messages the
+game missed shown as new ones, and one sync per game connection.
+"""
+
+from datetime import datetime, timedelta
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock, patch
+
+import inject
+import pytest
+
+from pysaic.config import Config
+from pysaic.controllers.game import add_to_crc_input_file
+from pysaic.entities import ChatUser, IncomingQueue, OutgoingQueue
+from pysaic.enums import HistoryMessageEnum
+from pysaic.script_reader.entities import Handshake
+from pysaic.script_reader.handlers import _handle_away
+from pysaic.settings import MISSED_MESSAGES_POPUP_LIMIT
+from pysaic.state import State
+from pysaic.ui.app import App
+from pysaic.use_cases.game import GameHandshakeUseCase
+from pysaic.use_cases.game_sync import send_history_to_game, sync_game
+
+
+@pytest.fixture
+def state():
+    config = Mock()
+    config.nick = "me"
+    config.current_avatar = "1"
+    state = State(config)
+    state.game_location = Path("game")
+    state.game_transport = _transport()
+    return state
+
+
+@pytest.fixture(autouse=True)
+def bind_real_state(state, mock_ui, mock_config):
+    def binder(binder):
+        binder.bind(App, mock_ui)
+        binder.bind(State, state)
+        binder.bind(IncomingQueue, Mock())
+        binder.bind(OutgoingQueue, Mock())
+        binder.bind(Config, mock_config)
+
+    inject.clear_and_configure(binder)
+    yield
+    inject.clear()
+
+
+def _transport():
+    transport = Mock()
+    transport.is_closing.return_value = False
+    return transport
+
+
+def _lines(state) -> list[str]:
+    return [
+        call.args[0].decode().rstrip("\n")
+        for call in state.game_transport.write.call_args_list
+    ]
+
+
+def _types(lines):
+    return [line.split("/", 1)[0] for line in lines]
+
+
+def _add(state, kind, nick, text, when):
+    with patch("pysaic.state.datetime") as fake_datetime:
+        fake_datetime.now.return_value = when
+        state.add_message(kind, ChatUser(nick), text)
+
+
+T0 = datetime(2026, 12, 1, 14, 0)
+
+
+def test_without_gap_everything_goes_to_history(state):
+    _add(state, HistoryMessageEnum.channel, "bob", "hi", T0)
+    _add(state, HistoryMessageEnum.dm_from, "ann", "psst", T0)
+
+    send_history_to_game(state)
+
+    assert _types(_lines(state)) == ["HistoryClear", "History", "History"]
+
+
+def test_other_peoples_messages_from_the_gap_are_shown_as_new(state):
+    _add(state, HistoryMessageEnum.channel, "bob", "before", T0)
+    state.game_away_since = T0 + timedelta(minutes=1)
+    _add(
+        state,
+        HistoryMessageEnum.channel,
+        "bob",
+        "missed",
+        T0 + timedelta(minutes=2),
+    )
+    _add(
+        state,
+        HistoryMessageEnum.dm_from,
+        "ann",
+        "dm",
+        T0 + timedelta(minutes=3),
+    )
+    # ours and money stay silent; money must never be credited twice
+    _add(
+        state,
+        HistoryMessageEnum.channel,
+        "me",
+        "mine",
+        T0 + timedelta(minutes=4),
+    )
+    _add(
+        state,
+        HistoryMessageEnum.money_recv,
+        "ann",
+        "500",
+        T0 + timedelta(minutes=5),
+    )
+
+    send_history_to_game(state)
+
+    lines = _lines(state)
+    assert _types(lines) == [
+        "HistoryClear",
+        "History",
+        "Message",
+        "Query",
+        "History",
+        "History",
+    ]
+    # original time, not the time of the replay
+    assert lines[2].startswith("Message/14:02/")
+    assert lines[2].endswith("/missed")
+    assert lines[3].startswith("Query/14:03/")
+    assert "/ann/" in lines[3] and lines[3].endswith("/me/dm")
+    assert state.game_away_since is None
+
+
+def test_only_the_newest_missed_pop_up_with_a_count_line(state):
+    state.game_away_since = T0
+    total = MISSED_MESSAGES_POPUP_LIMIT + 4
+    for number in range(total):
+        _add(
+            state,
+            HistoryMessageEnum.channel,
+            "bob",
+            f"m{number}",
+            T0 + timedelta(seconds=number),
+        )
+
+    send_history_to_game(state)
+
+    lines = _lines(state)
+    types = _types(lines)
+    assert types.count("Message") == MISSED_MESSAGES_POPUP_LIMIT
+    assert types.count("History") == 4
+    info = types.index("Information")
+    assert info == types.index("Message") - 1
+    assert "4 more messages arrived while you were away" in lines[info]
+    assert lines[-1].endswith("/m%d" % (total - 1))
+
+
+def test_chat_lines_wait_while_the_game_is_away(state):
+    state.game_away_since = T0
+
+    assert add_to_crc_input_file("Message/x") is False
+    assert add_to_crc_input_file("History/x") is False
+    # money, items, trade and settings still go through
+    assert add_to_crc_input_file("MoneyRecv/x") is True
+    assert add_to_crc_input_file("Item/add/x") is True
+    assert add_to_crc_input_file("Setting/Handshake/1") is True
+
+
+def test_away_keeps_the_earliest_time_and_forgets_the_sync(state):
+    state.synced_transport = state.game_transport
+    state.mark_game_away("first")
+    first = state.game_away_since
+    state.mark_game_away("second")
+
+    assert state.game_away_since == first
+    assert state.synced_transport is None
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"game_transport": None},
+        {"game_location": None},
+    ],
+)
+def test_sync_waits_until_the_game_can_take_it(state, change):
+    for name, value in change.items():
+        setattr(state, name, value)
+
+    assert sync_game(state, _config()) is False
+    assert state.synced_transport is None
+
+
+def test_sync_waits_while_afk(state):
+    state.player.afk = True
+
+    assert sync_game(state, _config()) is False
+    assert state.game_transport.write.call_count == 0
+
+
+def _config():
+    config = Mock()
+    config.server.channels = []
+    return config
+
+
+async def _handshake(state, handshake_id):
+    queue = Mock()
+    queue.put = AsyncMock()
+    await GameHandshakeUseCase(
+        state, _config(), Handshake(20, handshake_id), queue
+    ).execute()
+
+
+def _sync_count(state):
+    return _types(_lines(state)).count("HistoryClear")
+
+
+@pytest.mark.asyncio
+async def test_repeated_handshake_answers_sync_once(state):
+    await _handshake(state, "reconnect")
+    await _handshake(state, state.id)
+    await _handshake(state, state.id)
+
+    assert _sync_count(state) == 1
+
+
+@pytest.mark.asyncio
+async def test_game_script_restart_on_same_connection_syncs_again(state):
+    await _handshake(state, state.id)
+    await _handshake(state, "startup")
+
+    assert _sync_count(state) == 2
+
+
+@pytest.mark.asyncio
+async def test_new_connection_syncs_again(state):
+    await _handshake(state, state.id)
+    state.game_transport = _transport()
+    await _handshake(state, state.id)
+
+    assert _sync_count(state) == 1
+
+
+@pytest.mark.asyncio
+async def test_handshake_while_afk_leaves_sync_for_later(state):
+    state.player.afk = True
+    await _handshake(state, "reconnect")
+
+    assert state.synced_transport is None
+
+
+@pytest.mark.asyncio
+async def test_game_unloading_marks_it_away(state):
+    await _handle_away("null", Mock(), Mock(), Mock(), state)
+
+    assert state.game_away_since is not None
+
+
+def _app_router(state, payload=None):
+    from pysaic.router.app_event_router import AppEventRouter
+
+    router = AppEventRouter.__new__(AppEventRouter)
+    router.state = state
+    router.config = _config()
+    router.event = SimpleNamespace(event=SimpleNamespace(payload=payload))
+    router._handle_user_state_according_to_game_process = Mock()
+    router._add_information_text = Mock()
+    router._update_ui_user_list = Mock()
+    return router
+
+
+def test_lost_game_connection_marks_game_away(state):
+    state.is_game_running = True
+    router = _app_router(state, payload=state.game_transport)
+
+    router._handle_game_transport_deleted()
+
+    assert state.game_away_since is not None
+
+
+def test_going_afk_marks_game_away_and_coming_back_syncs(state):
+    router = _app_router(state)
+
+    router._change_afk_value(True)
+    assert state.game_away_since is not None
+
+    state.game_transport = _transport()
+    _add(
+        state,
+        HistoryMessageEnum.channel,
+        "bob",
+        "while afk",
+        datetime.now() + timedelta(seconds=1),
+    )
+    router._change_afk_value(False)
+
+    assert state.synced_transport is state.game_transport
+    assert any(line.endswith("/while afk") for line in _lines(state))
+    assert "Message" in _types(_lines(state))

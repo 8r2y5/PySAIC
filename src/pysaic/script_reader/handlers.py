@@ -193,6 +193,18 @@ async def _handle_afk(
     await afk_use_case(AFK.from_line(rest), incoming_queue)
 
 
+async def _handle_away(
+    _rest: str,
+    _config: Config,
+    _incoming_queue: IncomingQueue,
+    _outgoing_queue: OutgoingQueue,
+    state: State,
+):
+    # until the game says hello again, chat lines would be lost while it
+    # loads; they are shown as new after the next handshake instead
+    state.mark_game_away("game is loading")
+
+
 class Inventory:
     logger = logger.getChild("Inventory")
 

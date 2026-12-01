@@ -8,7 +8,6 @@ import inject
 
 from pysaic.controllers.game import (
     add_faction_colored_nicks,
-    add_message_history,
     ask_for_actor_status,
     ask_for_handshake,
     set_ingame_display_setting,
@@ -36,6 +35,7 @@ from pysaic.tasks.afk import ensure_afk_tasks_are_running, stop_afk_tasks
 from pysaic.ui.utils import apply_style_to_tkinter
 from pysaic.use_cases.command import CommandUseCase
 from pysaic.use_cases.common import join_previous_channel
+from pysaic.use_cases.game_sync import sync_game
 from pysaic.use_cases.trade import TradeUseCase
 from pysaic.use_cases.ui.our_message import OurMessageUseCase
 from pysaic.use_cases.ui.utils import enable_disable, normalize_content
@@ -121,6 +121,10 @@ class AppEventRouter(Router):
             self.state.player.reset()
             self.state.sent_achievements.clear()
             self.state.got_first_handshake.clear()
+            # game closed: a fresh start gets the history, not a replay of
+            # everything said since it was closed
+            self.state.game_away_since = None
+            self.state.synced_transport = None
 
         self.chat_users.set_user(
             self.state.nick, self.state.player.create_chat_user()
@@ -369,9 +373,11 @@ class AppEventRouter(Router):
         self.state.player.afk = value
         close_socket = False
         if current_value is True and value is False:
-            add_message_history(tuple(self.state.last_messages))
+            # the handshake of the reconnected game was skipped while AFK
+            sync_game(self.state, self.config)
         elif current_value is False and value is True:
             close_socket = True
+            self.state.mark_game_away("AFK")
 
         if value is True and not current_value:
             self._add_information_text("You are now marked as AFK.")
@@ -517,6 +523,8 @@ class AppEventRouter(Router):
             return
         logger.debug("Game transport deleted")
         self.state.game_transport = None
+        if self.state.is_game_running:
+            self.state.mark_game_away("game connection lost")
         self._handle_user_state_according_to_game_process()
 
     def _handle_game_is_not_running(self):

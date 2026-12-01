@@ -18,6 +18,9 @@
    - Messages about players moving to another map now come in many more varieties, e.g. "brzys left Rookie Village behind and just showed up in Garbage."
    - They can now say where the player arrived on the new map and where they left from on the old one.
    - New option `Options` -> `Gameplay` -> **Announce my map change once in (map changes)**: how often other players hear about your travels. It can't be set lower than 20 so the chat doesn't get flooded when many players are online. 40 by default.
+ - **Missed messages:**
+   - Messages sent while you were AFK, loading a save or changing maps now pop up in game like normal new messages when you're back, with the time they were sent. Before, you could only find them in the chat history.
+   - Up to 15 of the newest ones pop up; if you missed more, one message tells you how many more are waiting in the chat history.
  - **User list:**
    - New option `Options` -> `Appearance` -> **Show map region instead of map**: the in-game user list shows where on the map other players are with a short map name in front, e.g. "(Co) Rookie Village" or "(AW) Freedom Base", instead of just the map. Off by default.
    - Hovering over a player in the app's user list shows their map and region.
@@ -28,6 +31,8 @@
      - `Avatar Creator` is now in the `Profile` tab.
      - All your settings stay as they were, you don't need to set anything again.
    - The **Sync Emissions** waiting time can't be changed while **Sync Emissions** is turned off, so it's clear it has no effect.
+ - **Chat:**
+   - Much less stutter when you come back from AFK, load a save or change maps while chat is busy.
  - **Trade:**
    - Trade messages now show only in the trade chat, so they no longer fill up your main chat.
    - Safer trading with weapon upgrades and attachments.

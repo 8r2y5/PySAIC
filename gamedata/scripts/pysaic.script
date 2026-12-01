@@ -634,19 +634,54 @@ function sendActorStatus()
 	pysaic_io.send("DEBUG/%s", DEV_DEBUG)
 end
 
+local function parseLine(line)
+	if line == "" then return end
+	local type, body = line:match("^([^/]+)/(.*)$")
+	if type and body then
+		local action = inputActions[type]
+		if action then
+			action(body)
+		else
+			printf("No callback for '%s'", type)
+		end
+	end
+end
+
 function parseInput(receiveQueue)
 	for _, line in ipairs(receiveQueue) do
-        if line == "" then goto continue end
-		local type, body = line:match("^([^/]+)/(.*)$")
-		if type and body then
-            local action = inputActions[type]
-            if action then
-                action(body)
-            else
-                printf("No callback for '%s'", type)
-            end
-        end
-        ::continue::
+		parseLine(line)
+	end
+end
+
+-- Lines received from PySAIC but not handled yet. A sync after loading or
+-- coming back from AFK sends many lines at once; handling at most
+-- MAX_LINES_PER_FRAME of them per frame spreads the work so the game
+-- doesn't stutter.
+-- (explicit first/last indexes: the # operator is unreliable once handled
+-- lines are cleared from the front of the table)
+local pendingLines = {}
+local pendingFirst = 1
+local pendingLast = 0
+
+local function queueLines(lines)
+	for _, line in ipairs(lines) do
+		pendingLast = pendingLast + 1
+		pendingLines[pendingLast] = line
+	end
+end
+
+local function parsePendingLines()
+	local last = math.min(pendingLast, pendingFirst + pysaic_config.MAX_LINES_PER_FRAME - 1)
+	while pendingFirst <= last do
+		local line = pendingLines[pendingFirst]
+		pendingLines[pendingFirst] = nil
+		pendingFirst = pendingFirst + 1
+		parseLine(line)
+	end
+	if pendingFirst > pendingLast then
+		pendingLines = {}
+		pendingFirst = 1
+		pendingLast = 0
 	end
 end
 
@@ -663,15 +698,19 @@ local function update()
         Register_UI("ChatBox", "chernobyl_relay_chat")
     end
 
-    if not db.actor or time_global() < lastUpdate + pysaic_config.UPDATE_INTERVAL then
+    if not db.actor then
         return
     end
-    lastUpdate = time_global()
 
-    local messages = pysaic_io.update()
-    if messages then
-        parseInput(messages)
+    if time_global() >= lastUpdate + pysaic_config.UPDATE_INTERVAL then
+        lastUpdate = time_global()
+        local messages = pysaic_io.update()
+        if messages then
+            queueLines(messages)
+        end
     end
+
+    parsePendingLines()
 end
 
 -- Death reports name the map region (smart terrain) the player died in.
@@ -992,6 +1031,9 @@ function load_state(m_data)
 end
 
 function actor_on_net_destroy()
+	-- loading a save or changing map: chat sent from now on can't be shown,
+	-- PySAIC shows it as new messages once the game is back
+	pysaic_io.send("Away/null")
 	if chatBox and pysaic_config.option.disconnectWhenBlowoutOrUnderground then
 		pysaic_chatbox.ChatBox:Cancel()
 	end

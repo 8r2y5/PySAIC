@@ -9,12 +9,20 @@ START_OF_ACTOR_CHARACTER = "☻"
 END_OF_ACTOR_CHARACTER = "☺"
 VERSION = "0.3.0b16"
 CURRENT_VERSION = Version(VERSION)
-SUPPORTED_SCRIPT_VERSION = (19,)
+SUPPORTED_SCRIPT_VERSION = (19, 20)
 APP_IDENTITY = f"PySAIC {VERSION}"
 AFK_GAME_PING_TASK = "afk_game_ping_task"
 AFK_SET_TASK = "afk_set_task"
 AFK_TASK_SLEEP_SECONDS = 60
 AFK_NO_RESPONSE_TIMEDELTA = timedelta(minutes=3)
+
+# chat history kept for the game; keep equal to MAX_MESSAGE_LOG_LENGTH in
+# gamedata/scripts/pysaic_config.script
+MAX_MESSAGE_LOG_LENGTH = 50
+# messages that arrived while the game was away (AFK, loading a save,
+# changing map) are shown again as new ones, at most this many; the older
+# ones only go to the history
+MISSED_MESSAGES_POPUP_LIMIT = 15
 
 # logs
 MAX_BYTES = 2 * 1024 * 1024  # 2 mb
