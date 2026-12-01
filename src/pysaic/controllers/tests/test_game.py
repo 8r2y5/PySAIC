@@ -5,6 +5,9 @@ import pytest
 from pysaic.controllers.game import (
     _get_message_metadata,
     send_trade_check_to_game,
+    send_trade_item_state_to_game,
+    send_trade_notice_to_game,
+    send_trade_partner_pending_to_game,
 )
 from pysaic.entities import ChatUser
 from pysaic.enums import HistoryMessageEnum
@@ -74,3 +77,47 @@ def test_send_trade_check_to_game(
     send_trade_check_to_game("A7F2", "1", "wpn_ak74", *extra_args)
 
     mock_add_to_file.assert_called_once_with(expected_line)
+
+
+@pytest.mark.parametrize(
+    ("args,expected_line"),
+    (
+        (("A7F2", "1", "done"), "Trade/ItemState/A7F2/1/done"),
+        (
+            ("A7F2", "1", "sending", "2/5"),
+            "Trade/ItemState/A7F2/1/sending/2/5",
+        ),
+    ),
+)
+@patch("pysaic.controllers.game.add_to_crc_input_file")
+def test_send_trade_item_state_to_game(
+    mock_add_to_file, mock_state, args, expected_line
+):
+    mock_state.game_location = "l01_escape"
+
+    send_trade_item_state_to_game(*args)
+
+    mock_add_to_file.assert_called_once_with(expected_line)
+
+
+@patch("pysaic.controllers.game.add_to_crc_input_file")
+def test_send_trade_partner_pending_to_game(mock_add_to_file, mock_state):
+    mock_state.game_location = "l01_escape"
+
+    send_trade_partner_pending_to_game("A7F2", "1", "wpn_ak74", "1", "0.85")
+
+    mock_add_to_file.assert_called_once_with(
+        "Trade/PartnerPending/A7F2/1/wpn_ak74/1/0.85"
+    )
+
+
+@patch("pysaic.controllers.game.time_now", return_value="08:15")
+@patch("pysaic.controllers.game.add_to_crc_input_file")
+def test_send_trade_notice_to_game(mock_add_to_file, _time, mock_state):
+    mock_state.game_location = "l01_escape"
+
+    send_trade_notice_to_game("Waiting for partner/verification")
+
+    mock_add_to_file.assert_called_once_with(
+        "Trade/Notice/08:15/Waiting for partner/verification"
+    )

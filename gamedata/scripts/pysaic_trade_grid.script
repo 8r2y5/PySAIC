@@ -61,6 +61,7 @@ function TradeGridWindow:InitControls()
     self.xml:InitStatic("lbl_trade_hint", self)
     self.lbl_my_status = self.xml:InitStatic("lbl_my_status", self)
     self.lbl_partner_status = self.xml:InitStatic("lbl_partner_status", self)
+    self.lbl_sync = self.xml:InitStatic("lbl_sync", self)
 
     self.edit_search = self.xml:InitEditBox("edit_search", self)
 
@@ -72,6 +73,7 @@ function TradeGridWindow:InitControls()
 
     self.CC["backpack"].can_select = true
     self.CC["my_offer"].can_select = true
+    self.CC["my_offer"].disable_stack = true -- one cell per offered item (own state colour)
 
     local partner = self.CC["partner"]
     partner.showcase = true       -- cells from section names, no game objects
@@ -341,6 +343,25 @@ local function decorate_virtual_cell(ci, itm)
     end
 end
 
+-- Item handshake colours: cell background tint (the cell's own texture
+-- draws behind its icon) and the status line text.
+local TINT = {
+    busy = GetARGB(70, 255, 140, 0),
+    done = GetARGB(50, 60, 200, 60),
+    none = GetARGB(0, 0, 0, 0),
+}
+local SYNC_BUSY_COLOR = GetARGB(255, 255, 170, 60)
+local SYNC_DONE_COLOR = GetARGB(255, 120, 220, 120)
+
+local function set_cell_tint(ci, kind)
+    if not ci.pysaic_tint then
+        ci.cell:InitTexture("ui_inGame2_white_rect")
+        ci.cell:SetStretchTexture(true)
+        ci.pysaic_tint = true
+    end
+    ci.cell:SetTextureColor(TINT[kind] or TINT.none)
+end
+
 -------------------------------------------------------------------------------
 -- Backpack
 -------------------------------------------------------------------------------
@@ -471,11 +492,14 @@ function TradeGridWindow:AddObjToOffer(obj)
         parts_str = parts_str,
         upg_str = upg_str,
         att_str = att_str,
+        state = "checking", -- checking -> sending -> done (Trade/ItemState)
+        progress = nil,
     }
     self.offered_by_gid[obj:id()] = ref_id
 
     self.CC["backpack"]:RemoveItem(obj)
     self.CC["my_offer"]:AddItem(obj)
+    self:RefreshItemStates()
 
     self:ResetAcceptance()
     pysaic_io.send(string.format("TradeAddItem/%s/%s/%s/%s/%s/%s/%s/%s/%s",
@@ -504,9 +528,76 @@ function TradeGridWindow:DropFromOffer(ref_id, notify)
     end
 
     self:ResetAcceptance()
+    self:RefreshItemStates()
     if notify then
         pysaic_io.send(string.format("TradeDelItem/%s/%s", self.session_id, ref_id))
     end
+end
+
+-- PySAIC tells how far one of our items got in the handshake.
+function TradeGridWindow:OnItemState(ref_id, state, progress)
+    local itm = self.my_offered_items[ref_id]
+    if not itm then
+        return
+    end
+    itm.state = state
+    itm.progress = (progress ~= "" and progress) or nil
+    self:RefreshItemStates()
+end
+
+function TradeGridWindow:RefreshMyOfferTints()
+    for _, ci in pairs(self.CC["my_offer"].cell) do
+        local ref_id = ci.ID and self.offered_by_gid[ci.ID]
+        local itm = ref_id and self.my_offered_items[ref_id]
+        if itm then
+            set_cell_tint(ci, itm.state == "done" and "done" or "busy")
+        elseif ci.pysaic_tint then
+            set_cell_tint(ci, "none")
+        end
+    end
+end
+
+-- Status line next to the title: what is still being checked/sent/received.
+function TradeGridWindow:UpdateSyncStatus()
+    local busy = {}
+    local total = 0
+    for _, itm in pairs(self.my_offered_items) do
+        total = total + 1
+        if itm.state ~= "done" then
+            if itm.state == "sending" then
+                busy[#busy + 1] = string.format("Sending %s%s", itm.name,
+                    itm.progress and (" (" .. itm.progress .. ")") or "")
+            else
+                busy[#busy + 1] = "Checking " .. itm.name
+            end
+        end
+    end
+    for _, itm in pairs(self.partner_offered_items) do
+        total = total + 1
+        if itm.pending then
+            busy[#busy + 1] = "Receiving " .. itm.name
+        end
+    end
+
+    local tc = self.lbl_sync:TextControl()
+    if #busy > 0 then
+        local text = busy[1] .. "..."
+        if #busy > 1 then
+            text = string.format("%s (+%d more)", text, #busy - 1)
+        end
+        tc:SetText(text)
+        tc:SetTextColor(SYNC_BUSY_COLOR)
+    elseif total > 0 then
+        tc:SetText("All items synced")
+        tc:SetTextColor(SYNC_DONE_COLOR)
+    else
+        tc:SetText("")
+    end
+end
+
+function TradeGridWindow:RefreshItemStates()
+    self:RefreshMyOfferTints()
+    self:UpdateSyncStatus()
 end
 
 function TradeGridWindow:RemoveObjFromOffer(obj)
@@ -520,7 +611,14 @@ end
 -- Partner offer
 -------------------------------------------------------------------------------
 
-function TradeGridWindow:OnPartnerAdd(ref_id, item_id, amount, condition, parts_string, upgrades_string, attachments_string)
+-- Partner started streaming a complex item: show it right away (orange)
+-- with what we know so far; PartnerAdd replaces it once it's complete.
+function TradeGridWindow:OnPartnerPending(ref_id, item_id, amount, condition)
+    self:OnPartnerAdd(ref_id, item_id, amount, condition, "none", "none", "none", true)
+end
+
+function TradeGridWindow:OnPartnerAdd(ref_id, item_id, amount, condition, parts_string, upgrades_string, attachments_string, pending)
+    local known = self.partner_offered_items[ref_id]
     local cond_num = tonumber(condition) or 1.0
     local cls_id = ini_sys:section_exist(item_id) and section_clsid(item_id)
     local amount_type = "single"
@@ -545,8 +643,9 @@ function TradeGridWindow:OnPartnerAdd(ref_id, item_id, amount, condition, parts_
         upgrades = split_list(upgrades_string),
         attachments = parse_attachments(attachments_string),
         drawable = drawable,
+        pending = pending and true or false,
     }
-    if not drawable then
+    if not drawable and not known then
         self:AddSystemMessage(string.format("Partner offered %s, which your game can't show.", item_id))
     end
 
@@ -581,13 +680,16 @@ function TradeGridWindow:RenderPartnerOffer()
         local ci = idx and cc.cell[idx]
         if ci then
             self.partner_cells[idx] = ref_id
-            decorate_virtual_cell(ci, self.partner_offered_items[ref_id])
+            local itm = self.partner_offered_items[ref_id]
+            decorate_virtual_cell(ci, itm)
+            set_cell_tint(ci, itm.pending and "busy" or "done")
         end
     end
     cc.ignore_scroll = false
     cc:Scroll_Reinit()
     cc:Scroll_SetPos(pos, true)
     self.item_info.section = nil -- force tooltip refresh
+    self:UpdateSyncStatus()
 end
 
 -------------------------------------------------------------------------------

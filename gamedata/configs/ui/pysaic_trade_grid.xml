@@ -12,6 +12,11 @@
 		<text font="letterica18" color="ui_1" vert_align="c">PySAIC Secure Trade Barter</text>
 	</title_bar>
 
+	<!-- Item handshake status (Checking/Sending/Receiving.../All items synced) -->
+	<lbl_sync x="560" y="25" width="424" height="30">
+		<text font="letterica16" color="ui_5" align="r" vert_align="c"/>
+	</lbl_sync>
+
 	<!-- LEFT PANEL: Local Player's Backpack (cell grid) -->
 	<panel_player x="40" y="60" width="300" height="635" stretch="1">
 		<texture r="0" g="0" b="0" a="120">ui_icons_PDA_tooltips</texture>

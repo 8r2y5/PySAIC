@@ -376,6 +376,37 @@ def send_trade_success_to_game(session_id: str):
 
 
 @ensure_game_is_running
+def send_trade_notice_to_game(text: str):
+    """Trade notice for the trade window's chat (news popup if it's closed)."""
+    add_to_crc_input_file(f"Trade/Notice/{time_now()}/{text}")
+
+
+@ensure_game_is_running
+def send_trade_item_state_to_game(
+    session_id: str, ref_id: str, item_state: str, progress: str = ""
+):
+    """
+    Handshake state of one of our offered items:
+    sending (partner's game knows the section, details are being streamed;
+    progress "<sent>/<total>") or done (everything left the send queue).
+    """
+    suffix = f"/{progress}" if progress else ""
+    add_to_crc_input_file(
+        f"Trade/ItemState/{session_id}/{ref_id}/{item_state}{suffix}"
+    )
+
+
+@ensure_game_is_running
+def send_trade_partner_pending_to_game(
+    session_id: str, ref_id: str, item_id: str, amount: str, condition: str
+):
+    """Partner started streaming a complex item (ADDCOMPLEX)."""
+    add_to_crc_input_file(
+        f"Trade/PartnerPending/{session_id}/{ref_id}/{item_id}/{amount}/{condition}"
+    )
+
+
+@ensure_game_is_running
 def send_trade_abort_to_game(session_id: str, reason: str = "cancelled"):
     logger.debug("Sending trade abort to game: %s", reason)
     add_to_crc_input_file(f"Trade/Abort/{session_id}/{reason}")

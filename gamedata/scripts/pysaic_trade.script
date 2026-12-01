@@ -754,6 +754,30 @@ function handle_trade_command(body)
             trade_window:OnPartnerAdd(ref_id, item_id, amount, cond, parts, upgs, atts)
         end
 
+    elseif action == "PartnerPending" and trade_window then
+        local session_id, ref_id, item_id, amount, cond =
+            rest:match("([^/]+)/([^/]+)/([^/]+)/([^/]+)/(.+)")
+        if ref_id and item_id and session_id == trade_window.session_id and trade_window.OnPartnerPending then
+            trade_window:OnPartnerPending(ref_id, item_id, amount, cond)
+        end
+
+    elseif action == "ItemState" and trade_window then
+        -- progress is optional and contains a slash ("2/5")
+        local session_id, ref_id, state, progress = rest:match("([^/]+)/([^/]+)/([^/]+)/?(.*)")
+        if ref_id and session_id == trade_window.session_id and trade_window.OnItemState then
+            trade_window:OnItemState(ref_id, state, progress or "")
+        end
+
+    elseif action == "Notice" then
+        -- Trade notices from PySAIC: trade chat while the window is open,
+        -- normal news popup otherwise (rest = "<time>/<text>")
+        local _, text = rest:match("([^/]+)/(.*)")
+        if trade_window and trade_window.AddSystemMessage and text then
+            trade_window:AddSystemMessage(text)
+        elseif pysaic and pysaic.addInformationMessage then
+            pysaic.addInformationMessage(rest)
+        end
+
     elseif action == "PartnerDel" and trade_window then
         local session_id, ref_id = rest:match("([^/]+)/(.+)")
         if ref_id then

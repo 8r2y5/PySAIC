@@ -13,11 +13,14 @@ from pysaic.controllers.game import (
     send_trade_abort_to_game,
     send_trade_check_failed_to_game,
     send_trade_check_to_game,
+    send_trade_item_state_to_game,
+    send_trade_notice_to_game,
     send_trade_open_to_game,
     send_trade_partner_accept_to_game,
     send_trade_partner_add_to_game,
     send_trade_partner_del_to_game,
     send_trade_partner_finalize_to_game,
+    send_trade_partner_pending_to_game,
     send_trade_reset_accept_to_game,
     send_trade_success_to_game,
 )
@@ -84,8 +87,15 @@ class TradeUseCase:
 
     @staticmethod
     def _send_info(incoming_queue: IncomingQueue, text: str):
-        """Pushes an information message to the user UI/chat."""
-        incoming_queue.put_nowait(IncomingEvent.create_information_event(text))
+        """
+        Shows a trade notice in the PySAIC chat and sends it to the game as
+        Trade/Notice, so the in-game trade window can show it in its own
+        chat (a plain Information line would pop up under the window).
+        """
+        incoming_queue.put_nowait(
+            IncomingEvent.create_information_event(text, target="only_chat")
+        )
+        send_trade_notice_to_game(text)
 
     @staticmethod
     def _send_trade_ctcp(
@@ -95,6 +105,7 @@ class TradeUseCase:
         session_id: str,
         *payload_parts: object,
         send_as: IrcEvents = IrcEvents.PRIVMSG,
+        on_sent=None,
     ):
         """Constructs and queues a standardized SAICTRADE CTCP message."""
         suffix = (
@@ -118,6 +129,7 @@ class TradeUseCase:
                 target=target,
                 content=content,
                 send_as=send_as,
+                on_sent=on_sent,
             )
         )
 
@@ -870,6 +882,10 @@ class TradeUseCase:
                     state.trade.partial_partner_items[ref_id] = item
                     # the offer will change once it's done
                     cls._reset_acceptance(state.trade)
+                    # show it as "receiving" until ITEMDONE + detail check
+                    send_trade_partner_pending_to_game(
+                        session_id, ref_id, item_id, amount, condition
+                    )
 
             case SAICTrade.MODIFY:
                 if len(payload) >= 3:
@@ -999,6 +1015,9 @@ class TradeUseCase:
                 item.item_id,
                 item.amount,
                 item.condition,
+                on_sent=cls._item_state_callback(
+                    session.session_id, ref_id, "done"
+                ),
             )
             return
 
@@ -1033,9 +1052,11 @@ class TradeUseCase:
     ):
         """Drop a malformed partner item; their side removes it from the offer."""
         session = state.trade
-        session.partial_partner_items.pop(ref_id, None)
+        was_pending = session.partial_partner_items.pop(ref_id, None)
         session.awaiting_detail_check.discard(ref_id)
-        if session.partner_items.pop(ref_id, None) is not None:
+        was_shown = session.partner_items.pop(ref_id, None)
+        if was_pending is not None or was_shown is not None:
+            # the game shows pending items too
             send_trade_partner_del_to_game(session.session_id, ref_id)
         cls._send_trade_ctcp(
             outgoing_queue,
@@ -1138,6 +1159,8 @@ class TradeUseCase:
             "Our game is missing a part/upgrade/attachment of %r; rejecting",
             item.item_id,
         )
+        # drop the pending (orange) cell
+        send_trade_partner_del_to_game(session.session_id, ref_id)
         # Same rejection the partner gets for a failed CHECK: their side
         # drops the item from the offer. The game already DM'd them which
         # sections are missing.
@@ -1257,16 +1280,7 @@ class TradeUseCase:
         session: TradeSession,
         outgoing_queue: OutgoingQueue,
     ):
-        cls._send_trade_ctcp(
-            outgoing_queue,
-            session.partner_nick,
-            SAICTrade.ADDCOMPLEX,
-            session.session_id,
-            ref_id,
-            item.item_id,
-            item.amount,
-            item.condition,
-        )
+        sid = session.session_id
         streams = (
             ("parts", [f"{sec}:{cond}" for sec, cond in item.parts.items()]),
             ("upgrades", list(item.upgrades)),
@@ -1278,25 +1292,63 @@ class TradeUseCase:
                 ],
             ),
         )
-        for mod_type, entries in streams:
-            # the receiver appends, so long lists can go in several messages
-            for chunk in cls._chunk_entries(entries):
-                cls._send_trade_ctcp(
-                    outgoing_queue,
-                    session.partner_nick,
-                    SAICTrade.MODIFY,
-                    session.session_id,
-                    ref_id,
-                    mod_type,
-                    chunk,
-                )
+        # the receiver appends, so long lists can go in several messages
+        modifies = [
+            (mod_type, chunk)
+            for mod_type, entries in streams
+            for chunk in cls._chunk_entries(entries)
+        ]
+        # ADDCOMPLEX + MODIFYs + ITEMDONE; the game shows "<sent>/<total>"
+        total = len(modifies) + 2
+        send_trade_item_state_to_game(sid, ref_id, "sending", f"0/{total}")
+
+        cls._send_trade_ctcp(
+            outgoing_queue,
+            session.partner_nick,
+            SAICTrade.ADDCOMPLEX,
+            sid,
+            ref_id,
+            item.item_id,
+            item.amount,
+            item.condition,
+            on_sent=cls._item_state_callback(
+                sid, ref_id, "sending", f"1/{total}"
+            ),
+        )
+        for index, (mod_type, chunk) in enumerate(modifies, start=2):
+            cls._send_trade_ctcp(
+                outgoing_queue,
+                session.partner_nick,
+                SAICTrade.MODIFY,
+                sid,
+                ref_id,
+                mod_type,
+                chunk,
+                on_sent=cls._item_state_callback(
+                    sid, ref_id, "sending", f"{index}/{total}"
+                ),
+            )
         cls._send_trade_ctcp(
             outgoing_queue,
             session.partner_nick,
             SAICTrade.ITEMDONE,
-            session.session_id,
+            sid,
             ref_id,
+            on_sent=cls._item_state_callback(sid, ref_id, "done"),
         )
+
+    @staticmethod
+    def _item_state_callback(
+        session_id: str, ref_id: str, item_state: str, progress: str = ""
+    ):
+        """on_sent hook: tells the game how far an offered item got."""
+
+        def callback():
+            send_trade_item_state_to_game(
+                session_id, ref_id, item_state, progress
+            )
+
+        return callback
 
     # -------------------------------------------------------------------------
     # Game Socket IPC Handlers (Game -> PySAIC)

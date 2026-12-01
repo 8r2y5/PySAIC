@@ -114,26 +114,8 @@ function historyToPrivateHandler(time, message, highlight, name, faction, icon_i
 	add_message_to_history(icon, title, text, reputation, rank, name, time)
 end
 
--- While a trade window is open it covers the news popups, so info/error
--- notices go to its private chat instead (still kept in the PDA history).
-local function show_in_trade_window(icon, title, text, time)
-	local tw = pysaic_trade and pysaic_trade.trade_window
-	if not (tw and tw.AddSystemMessage and text) then
-		return false
-	end
-	tw:AddSystemMessage(text)
-	add_message_to_history(icon, title, text, nil, nil, "pysaic", time)
-	if chatBox then
-		chatBox:UpdateMessages()
-	end
-	return true
-end
-
 function addInformationMessage(body)
 	local time, message = body:match("([^/]+)/(.+)")
-	if show_in_trade_window(pysaic_icons.info, pysaic_utils.gt("crc_info"), message, time) then
-		return
-	end
 	addMessage(
 		pysaic_icons.info,
 		pysaic_utils.gt("crc_info"),
@@ -147,9 +129,6 @@ end
 
 function addErrorMessage(body)
 	local time, message = body:match("([^/]+)/(.+)")
-	if message and show_in_trade_window(pysaic_icons.error, pysaic_utils.gt("crc_error"), pysaic_config.ERROR_COLOR .. message, time) then
-		return
-	end
 	addMessage(
 		pysaic_icons.error,
 		pysaic_utils.gt("crc_error"),

@@ -2,7 +2,7 @@ import logging
 from asyncio import Queue
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Iterable, Optional, Union
+from typing import Any, Callable, Iterable, Optional, Union
 
 from irclib.parser import Prefix
 
@@ -42,6 +42,10 @@ class OutgoingCTCP:
     content: str
     created_at: datetime = field(default_factory=datetime.now)
     send_as: IrcEvents = IrcEvents.NOTICE
+    # Called after the line actually left the (rate limited) queue.
+    on_sent: Optional[Callable[[], Any]] = field(
+        default=None, compare=False, repr=False
+    )
 
     def __post_init__(self):
         self.content = f"\x01{self.content}\x01".replace("\n", "")

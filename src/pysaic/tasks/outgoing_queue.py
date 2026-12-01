@@ -79,6 +79,11 @@ async def handle_outgoing_ctcp(event: OutgoingCTCP, irc: PySaicIrcProtocol):
     line = f"{event.send_as} {event.target} :{event.content}"
     logger.debug("outgoing_queue: sending CTCP line: %r", line)
     await irc.async_send(line)
+    if event.on_sent is not None:
+        try:
+            event.on_sent()
+        except Exception:
+            logger.exception("on_sent callback failed for %r", line)
 
 
 async def _wait_for_server_or_shutdown(state: State) -> bool:
