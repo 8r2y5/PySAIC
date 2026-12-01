@@ -287,6 +287,7 @@ def _app_router(state, payload=None):
     router._handle_user_state_according_to_game_process = Mock()
     router._add_information_text = Mock()
     router._update_ui_user_list = Mock()
+    router.ui = Mock()
     return router
 
 
@@ -318,3 +319,40 @@ def test_going_afk_marks_game_away_and_coming_back_syncs(state):
     assert state.synced_transport is state.game_transport
     assert any(line.endswith("/while afk") for line in _lines(state))
     assert "Message" in _types(_lines(state))
+
+
+def test_coming_back_from_afk_sends_us_as_not_afk_to_the_game(state):
+    state.chat_users["me"] = ChatUser("me")
+    state.is_in_channel.set()
+    router = _app_router(state)
+
+    router._change_afk_value(True)
+    state.game_transport = _transport()
+    router._change_afk_value(False)
+
+    users = [line for line in _lines(state) if line.startswith("Users/")]
+    assert users, "user list not sent"
+    me = next(
+        part for part in users[-1].split("/")[1:] if part.startswith("me,")
+    )
+    # name,faction,rank,reputation,afk,...
+    assert me.split(",")[4] == "0"
+    assert state.chat_users["me"].afk is False
+
+
+def test_afk_change_is_told_to_other_players(state):
+    state.chat_users["me"] = ChatUser("me")
+    state.is_in_channel.set()
+    router = _app_router(state)
+
+    router._change_afk_value(True)
+    router._change_afk_value(False)
+
+    sent = [
+        call.args[0].content
+        for call in router.ui.outgoing_queue.put_nowait.call_args_list
+    ]
+    assert [c.strip("\x01") for c in sent if "SAICAFK" in c] == [
+        "SAICAFK 1/1",
+        "SAICAFK 1/0",
+    ]

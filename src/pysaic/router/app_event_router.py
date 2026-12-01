@@ -371,35 +371,26 @@ class AppEventRouter(Router):
             return
         current_value = self.state.player.afk
         self.state.player.afk = value
-        close_socket = False
-        if current_value is True and value is False:
-            # the handshake of the reconnected game was skipped while AFK
-            sync_game(self.state, self.config)
-        elif current_value is False and value is True:
-            close_socket = True
+        changed = current_value != value
+        # our own entry first: the sync below sends the user list to the game
+        in_channel = self.state.nick in self.chat_users
+        if in_channel:
+            self.chat_users[self.state.nick].afk = value
+        # (not in the channel: everything is brought up to date on joining)
+
+        if changed and value is True:
             self.state.mark_game_away("AFK")
-
-        if value is True and not current_value:
             self._add_information_text("You are now marked as AFK.")
-        elif value is False and current_value:
-            self._add_information_text("You are no longer marked as AFK.")
-
-        if close_socket:
             logger.debug("Closing socket because user is now marked as AFK")
             self.state.close_socket()
+        elif changed:
+            # the handshake of the reconnected game was skipped while AFK
+            sync_game(self.state, self.config)
+            self._add_information_text("You are no longer marked as AFK.")
 
-        prev_value = self.state.player.afk
-        self.state.player.afk = value
-        try:
-            self.chat_users[self.state.nick].afk = value
-        except KeyError:
-            # it happens when user is not in connected to the channel
-            # upon connection everything will be made up to date
-            pass
-        else:
-            if prev_value != value:
-                send_saic_afk(self.state, self.outgoing_queue, self.config)
-                self._update_ui_user_list()
+        if changed and in_channel:
+            send_saic_afk(self.state, self.outgoing_queue, self.config)
+            self._update_ui_user_list()
 
     def _handle_toggle_afk(self):
         self._change_afk_value(not self.state.player.afk)
