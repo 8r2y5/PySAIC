@@ -109,4 +109,9 @@
 			<text font="letterica16" color="ui_1"/>
 		</msg_text>
 	</chat_entry>
+
+	<!-- Continuation line for wrapped chat messages -->
+	<chat_line x="0" y="0" width="295" height="16" stretch="1">
+		<text x="2" font="letterica16" color="ui_1" complex_mode="1"/>
+	</chat_line>
 </window>

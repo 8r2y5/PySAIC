@@ -767,12 +767,48 @@ end
 -- Chat
 -------------------------------------------------------------------------------
 
+-- Splits text into lines of at most `width` characters at spaces. A leading
+-- %c[a,r,g,b] colour code is repeated on every line.
+local function wrap_text(text, width)
+    local color, body = text:match("^(%%c%[[%d,]+%])(.*)$")
+    body = body or text
+    local lines, line = {}, ""
+    for word in body:gmatch("%S+") do
+        if line == "" then
+            line = word
+        elseif #line + 1 + #word <= width then
+            line = line .. " " .. word
+        else
+            lines[#lines + 1] = line
+            line = word
+        end
+    end
+    if line ~= "" or #lines == 0 then
+        lines[#lines + 1] = line
+    end
+    if color then
+        for i = 1, #lines do
+            lines[i] = color .. lines[i]
+        end
+    end
+    return lines
+end
+
+local CHAT_LINE_CHARS = 46
+
 function TradeGridWindow:AddChatMessage(author, text)
+    local lines = wrap_text(text or "", CHAT_LINE_CHARS)
     local entry = self.xml:InitStatic("chat_entry", nil)
     self.xml:InitStatic("chat_entry:author", entry):TextControl():SetText(author .. ":")
-    self.xml:InitStatic("chat_entry:msg_text", entry):TextControl():SetText(text)
+    self.xml:InitStatic("chat_entry:msg_text", entry):TextControl():SetText(lines[1])
     self.scroll_chat:AddWindow(entry, true)
     entry:SetAutoDelete(true)
+    for i = 2, #lines do
+        local line = self.xml:InitStatic("chat_line", nil)
+        line:TextControl():SetText(lines[i])
+        self.scroll_chat:AddWindow(line, true)
+        line:SetAutoDelete(true)
+    end
     self.scroll_chat:ScrollToEnd()
 end
 
