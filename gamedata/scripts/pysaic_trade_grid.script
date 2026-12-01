@@ -649,7 +649,11 @@ function TradeGridWindow:OnPartnerAdd(ref_id, item_id, amount, condition, parts_
         self:AddSystemMessage(string.format("Partner offered %s, which your game can't show.", item_id))
     end
 
-    self:ResetAcceptance()
+    -- a pending item is not part of the offer yet; PySAIC resets acceptance
+    -- (ResetAccept) once it really is
+    if not pending then
+        self:ResetAcceptance()
+    end
     self:RenderPartnerOffer()
 end
 

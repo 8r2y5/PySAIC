@@ -843,6 +843,12 @@ class TradeUseCase:
                     send_trade_check_to_game(
                         session_id, ref_id, item_id, extra_sections
                     )
+                    # every item (simple or complex) starts with CHECK, so
+                    # show it as "receiving" until PartnerAdd arrives
+                    if len(payload) >= 4:
+                        send_trade_partner_pending_to_game(
+                            session_id, ref_id, item_id, payload[2], payload[3]
+                        )
 
             case SAICTrade.CHECK_RESP:
                 if len(payload) >= 2:
@@ -1491,6 +1497,9 @@ class TradeUseCase:
             )
             return
 
+        if status != "1":
+            # our game can't show this item: drop the pending cell
+            send_trade_partner_del_to_game(session.session_id, ref_id)
         cls._send_trade_ctcp(
             outgoing_queue,
             session.partner_nick,

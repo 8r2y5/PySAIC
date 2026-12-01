@@ -199,3 +199,52 @@ def test_on_sent_does_not_affect_equality():
     a = OutgoingCTCP(target="B", content="X", on_sent=Mock())
     b = OutgoingCTCP(target="B", content="X", created_at=a.created_at)
     assert a == b
+
+
+@patch("pysaic.use_cases.trade.send_trade_partner_pending_to_game")
+@patch("pysaic.use_cases.trade.send_trade_check_to_game")
+def test_check_shows_simple_item_as_pending(
+    mock_check,
+    mock_pending,
+    trade_state,
+    mock_incoming_queue,
+    mock_outgoing_queue,
+):
+    _ctcp(
+        "SAICTRADE.CHECK 1/A7F2/2/matches/1/1.00/none",
+        trade_state,
+        mock_incoming_queue,
+        mock_outgoing_queue,
+    )
+
+    mock_check.assert_called_once_with("A7F2", "2", "matches", "none")
+    mock_pending.assert_called_once_with("A7F2", "2", "matches", "1", "1.00")
+
+
+@patch("pysaic.use_cases.trade.send_trade_partner_del_to_game")
+def test_failed_check_removes_pending_item(
+    mock_del, trade_state, mock_outgoing_queue
+):
+    TradeUseCase.handle_game_check_result(
+        payload="A7F2/2/0",
+        state=trade_state,
+        outgoing_queue=mock_outgoing_queue,
+    )
+
+    mock_del.assert_called_once_with("A7F2", "2")
+    assert "SAICTRADE.CHECK_RESP 1/A7F2/2/0" in (
+        _queued(mock_outgoing_queue)[0].content
+    )
+
+
+@patch("pysaic.use_cases.trade.send_trade_partner_del_to_game")
+def test_passed_check_keeps_pending_item(
+    mock_del, trade_state, mock_outgoing_queue
+):
+    TradeUseCase.handle_game_check_result(
+        payload="A7F2/2/1",
+        state=trade_state,
+        outgoing_queue=mock_outgoing_queue,
+    )
+
+    mock_del.assert_not_called()
