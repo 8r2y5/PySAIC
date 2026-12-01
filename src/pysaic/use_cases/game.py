@@ -269,6 +269,7 @@ class GameChannelMessageUseCase:
                 author=IrcUser(self.channel_message.sender.name),
                 target=self.config.server.previous_channel,
                 content=content,
+                from_game=True,
             )
         )
         # we should only send message if it wasn't a command because it could

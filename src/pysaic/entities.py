@@ -115,6 +115,9 @@ class IncomingMessage:
     content: str
     created_at: datetime = field(default_factory=datetime.now)
     service: bool = False
+    # True only for lines the local player typed in the game chat. Only
+    # those may run "/" commands; anything from IRC is just text.
+    from_game: bool = False
 
 
 @dataclass

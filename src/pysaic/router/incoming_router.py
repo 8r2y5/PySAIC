@@ -159,7 +159,9 @@ class IncomingRouter(Router):
             )
             return
 
-        if event.content.startswith("/"):
+        # Commands only come from our own game chat. A message from another
+        # IRC user that starts with "/" must never run a command here.
+        if event.from_game and event.content.startswith("/"):
             command, *params = event.content[1:].split(" ")
             logger.debug(
                 "Handling command: %r, args: %r from %s",

@@ -263,11 +263,14 @@ class IrcEventRouter(Router):
                 )
             )
         )
-        remove_user_from_game(self.event.event.payload["kicked_nick"])
-        self.state.chat_users.remove_user(
-            self.event.event.payload["kicked_nick"]
-        )
+        kicked_nick = self.event.event.payload["kicked_nick"]
+        remove_user_from_game(kicked_nick)
+        with suppress(KeyError):
+            self.state.chat_users.remove_user(kicked_nick)
         self._update_ui_user_list()
+        if kicked_nick != self.state.nick:
+            # same as PART/QUIT: a kicked partner can't finish the trade
+            TradeUseCase.handle_user_left(kicked_nick)
 
     def _add_names(self, names, single=False):
         for name in names:
