@@ -131,8 +131,10 @@ class GameHandshakeUseCase:
     async def execute(self):
         logger.info("Game handshake: %r", self.handshake)
 
+        opened_now = False
         if self.state.id == self.handshake.handshake_id:
             if not self.state.got_first_handshake.is_set():
+                opened_now = True
                 self.state.got_first_handshake.set()
                 self.incoming_queue.put_nowait(
                     IncomingEvent.create_information_event(
@@ -154,6 +156,11 @@ class GameHandshakeUseCase:
         )
         if self._is_repeated_answer():
             logger.debug("Game already synced on this connection")
+            if opened_now:
+                # the game's status (map, region, rank...) answered the
+                # sync's request before this answer opened the gate, so it
+                # was dropped: ask for it again
+                ask_for_actor_status()
             return
 
         sync_game(self.state, self.config)

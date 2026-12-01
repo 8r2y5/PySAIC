@@ -66,6 +66,8 @@ class SaicSyncEntity:
     afk: None | str = None
     state: None | str = None
     rest: None | str = None
+    # only version 3 carries it; None means "not sent", "" means "no region"
+    region: None | str = None
 
 
 def parse_saic_sync_v1(line) -> SaicSyncEntity:
@@ -92,7 +94,8 @@ def parse_saic_sync_v2(line) -> SaicSyncEntity:
 
 
 def parse_saic_sync_v3(line) -> SaicSyncEntity:
-    location, avatar, rank, reputation, afk, state, _ = line.split("/", 6)
+    # version 2 plus the map region (smart terrain id, may be empty)
+    location, avatar, rank, reputation, afk, state, region = line.split("/", 6)
     return SaicSyncEntity(
         location=location,
         avatar=avatar,
@@ -100,6 +103,22 @@ def parse_saic_sync_v3(line) -> SaicSyncEntity:
         reputation=reputation,
         afk=afk,
         state=state,
+        region=region,
+    )
+
+
+def parse_saic_sync_v4(line) -> SaicSyncEntity:
+    location, avatar, rank, reputation, afk, state, region, _ = line.split(
+        "/", 7
+    )
+    return SaicSyncEntity(
+        location=location,
+        avatar=avatar,
+        rank=rank,
+        reputation=reputation,
+        afk=afk,
+        state=state,
+        region=region,
     )
 
 
@@ -372,15 +391,18 @@ class IncomingRouter(Router):
             logger.exception("Error parsing SAICSYNC message: %r", content)
             return
         try:
-            if version == "1":
-                saic_sync = parse_saic_sync_v1(params)
-            elif version == "2":
-                saic_sync = parse_saic_sync_v2(params)
-            elif version == "3":
-                saic_sync = parse_saic_sync_v3(params)
-            else:
-                logger.error("Unsupported SAICSYNC version: %r", version)
-                return
+            match version:
+                case "1":
+                    saic_sync = parse_saic_sync_v1(params)
+                case "2":
+                    saic_sync = parse_saic_sync_v2(params)
+                case "3":
+                    saic_sync = parse_saic_sync_v3(params)
+                case "4":
+                    saic_sync = parse_saic_sync_v3(params)
+                case _:
+                    logger.error("Unsupported SAICSYNC version: %r", version)
+                    return
         except Exception:
             logger.exception("Error parsing SAICSYNC params: %r", params)
             return
@@ -423,6 +445,17 @@ class IncomingRouter(Router):
             should_update = True
             user.location = location
             user.region = ""
+
+        if saic_sync.region is not None:
+            if not is_valid_region_id(saic_sync.region):
+                logger.warning(
+                    "Invalid region in SAICSYNC from %s: %r",
+                    author,
+                    saic_sync.region,
+                )
+            elif user.region != saic_sync.region:
+                should_update = True
+                user.region = saic_sync.region
 
         if rank != user.rank:
             should_update = True

@@ -231,6 +231,21 @@ async def test_repeated_handshake_answers_sync_once(state):
 
 
 @pytest.mark.asyncio
+async def test_first_matching_answer_after_reconnect_asks_for_status_again(
+    state,
+):
+    # the status asked for by the "reconnect" sync was dropped while the
+    # app still waited for its own handshake answer
+    await _handshake(state, "reconnect")
+    with patch("pysaic.use_cases.game.ask_for_actor_status") as ask:
+        await _handshake(state, state.id)
+        await _handshake(state, state.id)
+
+    assert ask.call_count == 1
+    assert _sync_count(state) == 1
+
+
+@pytest.mark.asyncio
 async def test_game_script_restart_on_same_connection_syncs_again(state):
     await _handshake(state, state.id)
     await _handshake(state, "startup")

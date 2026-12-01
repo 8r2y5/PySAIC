@@ -142,7 +142,7 @@ def test_same_map_keeps_region(game_router, mock_state, chat_users):
     assert chat_users["test nick"].region == ROOKIE_VILLAGE
 
 
-def test_full_sync_also_sends_region(
+def test_full_sync_carries_region(
     game_router, mock_state, mock_ui, chat_users
 ):
     mock_state.player.get_avatar.return_value = "crc_icon_stalker_1"
@@ -152,18 +152,66 @@ def test_full_sync_also_sends_region(
         GameEvents.PLAYER_REGION, ROOKIE_VILLAGE
     )._send_saicsync_message()
     sent = _sent_contents(mock_ui)
-    assert sent[0].startswith("SAICSYNC 2/")
-    assert sent[1] == f"SAICREGION 1/{ROOKIE_VILLAGE}"
+    assert len(sent) == 1
+    assert sent[0].startswith("SAICSYNC 3/")
+    assert sent[0].endswith(f"/0/{ROOKIE_VILLAGE}")
 
 
 def test_full_sync_without_region(game_router, mock_state, mock_ui):
     mock_state.player.get_avatar.return_value = "crc_icon_stalker_1"
     mock_state.get_player_state.return_value = "0"
     game_router(GameEvents.PLAYER_REGION, "")._send_saicsync_message()
-    assert len(_sent_contents(mock_ui)) == 1
+    sent = _sent_contents(mock_ui)
+    assert len(sent) == 1
+    assert sent[0].startswith("SAICSYNC 3/")
+    assert sent[0].endswith("/0/")
 
 
 # --- from other players -----------------------------------------------------
+
+
+def test_saicsync_v3_sets_region(ctcp, chat_users):
+    ctcp(
+        "Other",
+        f"SAICSYNC 3/l01_escape/random/veteran/Good/0/0/{ROOKIE_VILLAGE}",
+    )
+    assert chat_users["Other"].location == LocationEnum.l01_escape
+    assert chat_users["Other"].region == ROOKIE_VILLAGE
+    # same map, region left
+    ctcp("Other", "SAICSYNC 3/l01_escape/random/veteran/Good/0/0/")
+    assert chat_users["Other"].region == ""
+
+
+def test_saicsync_v3_new_map_replaces_region(ctcp, chat_users):
+    chat_users["Other"] = ChatUser(
+        "Other",
+        in_game=True,
+        location=LocationEnum.l01_escape,
+        region=ROOKIE_VILLAGE,
+    )
+    ctcp(
+        "Other",
+        "SAICSYNC 3/l02_garbage/random/veteran/Good/0/0/gar_smart_terrain_3_5",
+    )
+    assert chat_users["Other"].location == LocationEnum.l02_garbage
+    assert chat_users["Other"].region == "gar_smart_terrain_3_5"
+
+
+def test_saicsync_v3_bad_region_keeps_rest(ctcp, chat_users):
+    ctcp("Other", "SAICSYNC 3/l02_garbage/random/veteran/Good/0/0/bad id!")
+    assert chat_users["Other"].location == LocationEnum.l02_garbage
+    assert chat_users["Other"].region == ""
+
+
+def test_saicsync_v2_keeps_region(ctcp, chat_users):
+    chat_users["Other"] = ChatUser(
+        "Other",
+        in_game=True,
+        location=LocationEnum.l01_escape,
+        region=ROOKIE_VILLAGE,
+    )
+    ctcp("Other", "SAICSYNC 2/l01_escape/random/veteran/Good/0/0")
+    assert chat_users["Other"].region == ROOKIE_VILLAGE
 
 
 def test_other_player_region(ctcp, chat_users):

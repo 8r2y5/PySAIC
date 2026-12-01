@@ -24,7 +24,6 @@ from pysaic.enums import (
     FactionsEnum,
     HistoryMessageEnum,
     InformationType,
-    SAICCTCPEnum,
 )
 from pysaic.router.utils import send_saic_avatar
 from pysaic.settings import END_OF_ACTOR_CHARACTER
@@ -259,17 +258,19 @@ class Router:
     def _send_saicsync_message(self):
         # SAIC: 1/location/avatar/rank/reputation/away<1/0>
         # SAIC: 2/location/avatar/rank/reputation/away<1/0>/state<d>
+        # SAIC: 3/location/avatar/rank/reputation/away<1/0>/state<d>/region
         logger.info('Sending "SAICSYNC" message')
         user = self.chat_users[self.state.nick]
         saic_message = "/".join(
             (
-                "2",  # version
+                "3",  # version
                 user.location.name,
                 self.state.player.get_avatar(),
                 user.rank,
                 str(user.reputation),
                 "1" if self.state.player.afk else "0",
                 self.state.get_player_state(),
+                user.region,
             )
         )
         self.outgoing_queue.put_nowait(
@@ -278,14 +279,6 @@ class Router:
                 content=f"SAICSYNC {saic_message}",
             )
         )
-        # SAICSYNC has no room for the region, older clients would choke on it
-        if user.region:
-            self.outgoing_queue.put_nowait(
-                OutgoingCTCP(
-                    target=self.config.server.previous_channel,
-                    content=f"{SAICCTCPEnum.SAICREGION} 1/{user.region}",
-                )
-            )
 
     def _update_crc_users_data(self):
         add_users_list_to_game(self.chat_users.values())
