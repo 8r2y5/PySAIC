@@ -12,7 +12,7 @@ from typing import Optional, Union
 
 import inject
 
-from pysaic.entities import DeathTimestamped
+from pysaic.entities import DeathTimestamped, TravelInfo
 from pysaic.enums import DeathReportTypeEnum, FactionsEnum, LocationEnum
 from pysaic.script_reader.entities import Death
 from pysaic.settings import (
@@ -362,33 +362,58 @@ def _load_flat(filename: str) -> list[str]:
     ]
 
 
+TRAVEL_FORMATS_FILE = "travel_formats.xml"
+TRAVEL_TAG_REGEX = re.compile(r"\$(\w+)")
+# death_levels.xml phrases start with a word like "in" or "around";
+# without it the phrase is a bare map name ("in the Garbage" -> "the Garbage")
+LEADING_PREPOSITION_REGEX = re.compile(
+    r"^(?:in|at|around|near|inside|outside|on|under|by)\s+(?=\S)",
+    re.IGNORECASE,
+)
+FALLBACK_TRAVEL_FORMAT = "$name $arrived $to."
+
+
+def _location_enum(location: str) -> LocationEnum:
+    try:
+        return LocationEnum[location]
+    except KeyError:
+        return LocationEnum.unknown
+
+
 class TravelMessageUseCase(StringsController):
-    def __init__(self, state, config, nick, location):
+    """
+    Chat line about a player who changed maps. A random template from
+    travel_formats.xml is filled with the maps and, when the game told us,
+    the places (regions) the player left and arrived at.
+    """
+
+    def __init__(self, state, config, nick, travel: TravelInfo):
         self.state = state
-        self.nick = nick
-        try:
-            self.location = LocationEnum[location]
-        except ValueError:
-            logger.warning(
-                "Could not translate location %r, using default %s",
-                location,
-                LocationEnum.unknown.value,
-            )
-            self.location = LocationEnum.unknown
         self.config = config
+        self.nick = nick
+        self.travel = travel
+        self.to_location = _location_enum(travel.to_location)
+        self.from_location = _location_enum(travel.from_location)
+        if self.to_location == LocationEnum.unknown:
+            logger.warning(
+                "Could not translate location %r", travel.to_location
+            )
 
     def execute(self) -> Union[str, None]:
-        if self.location == LocationEnum.unknown:
-            logger.warning(
-                "Could not translate location %r, using default message",
-                self.location,
-            )
+        if self.to_location == LocationEnum.unknown:
             return None
 
-        i_saw = self._load_i_saw()
-        location_translated = self._load_location()
-        random_time = self._load_random_time()
-        message = f"{i_saw} {self.nick} {random_time} {location_translated}."
+        values = self._tag_values()
+        formats = [
+            text
+            for text in self._load_formats()
+            if set(TRAVEL_TAG_REGEX.findall(text)) <= values.keys()
+        ] or [FALLBACK_TRAVEL_FORMAT]
+        message = TRAVEL_TAG_REGEX.sub(
+            lambda match: values[match.group(1)], choice(formats)
+        ).strip()
+        if not message.startswith(self.nick):  # nicks keep their case
+            message = message[0].upper() + message[1:]
         if randint(0, 8) == 0:
             message += f" {self._load_random_comment()}"
 
@@ -399,29 +424,63 @@ class TravelMessageUseCase(StringsController):
             f"{message}"
         )
 
-    # def _get_crcr_actor(self, reporter_actor):
-    #     return (
-    #         f"{START_OF_ACTOR_CHARACTER}"
-    #         f"info {reporter_actor}"
-    #         f"{END_OF_ACTOR_CHARACTER}"
-    #     )
+    def _tag_values(self) -> dict[str, str]:
+        values = {
+            "name": self.nick,
+            "saw": self._load_i_saw(),
+            "to": self._load_location(),
+            "to_name": self._load_map_name(self.to_location),
+            "arrived": choice(_load_flat("travel_arrived.xml")),
+            "moving": choice(_load_flat("travel_moving.xml")),
+        }
+        if self.from_location not in (LocationEnum.unknown, self.to_location):
+            values["from"] = self._load_map_name(self.from_location)
+        region = region_name(self.travel.to_region, quiet=True)
+        if region:
+            values["region"] = region
+        left = region_name(self.travel.from_region, quiet=True)
+        if left and self.from_location != LocationEnum.unknown:
+            values["left"] = left
+        return values
+
+    @staticmethod
+    def _load_formats() -> list[str]:
+        return [
+            text.strip()
+            for text in _load_flat(TRAVEL_FORMATS_FILE)
+            if text and text.strip()
+        ]
 
     @staticmethod
     def _load_random_comment() -> str:
         return choice(_load_flat("travel_remarks.xml"))
 
-    def _load_location(self) -> str:
+    @staticmethod
+    def _load_phrases(location: LocationEnum) -> list[str]:
         try:
-            return choice(load_by_key("death_levels.xml", self.location.name))
+            return load_by_key("death_levels.xml", location.name)
         except StopIteration:
-            logger.warning('Could not load levels for "%r"', self.location)
-            return f"somewhere in the Zone ({self.location.value})"
+            return []
+
+    def _load_location(self) -> str:
+        phrases = self._load_phrases(self.to_location)
+        if not phrases:
+            logger.info(
+                'No phrases for "%s", using map name', self.to_location
+            )
+            return f"in {self.to_location.value}"
+        return choice(phrases)
+
+    def _load_map_name(self, location: LocationEnum) -> str:
+        names = [
+            LEADING_PREPOSITION_REGEX.sub("", phrase)
+            for phrase in self._load_phrases(location)
+            if LEADING_PREPOSITION_REGEX.match(phrase)
+        ]
+        return choice(names) if names else location.value
 
     def _load_i_saw(self) -> str:
         return choice(_load_flat("location_remarks.xml"))
-
-    def _load_random_time(self):
-        return choice(_load_flat("travel_time.xml"))
 
 
 if __name__ == "__main__":
@@ -465,6 +524,9 @@ if __name__ == "__main__":
     print(use_case.execute())
 
     travel_use_case = TravelMessageUseCase(
-        state, config, "Balon", "l10_limansk"
+        state,
+        config,
+        "Balon",
+        TravelInfo("l01_escape", "l02_garbage", "esc_smart_terrain_2_12"),
     )
     print(travel_use_case.execute())

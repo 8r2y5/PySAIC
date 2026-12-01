@@ -55,6 +55,7 @@ def mock_state(chat_users):
     mock_state.state_lock = threading.Lock()
     mock_state.player.in_game = True
     mock_state.player.afk = False
+    mock_state.pending_travel = None
     return mock_state
 
 

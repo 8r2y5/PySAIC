@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Fits before a map like "in Garbage" or "near the Flea Market". -->
+<root>
+	<eng>
+		<string>just showed up</string>
+		<string>turned up</string>
+		<string>was spotted</string>
+		<string>is now</string>
+		<string>has been seen</string>
+		<string>just arrived</string>
+		<string>finally made it</string>
+		<string>barely made it</string>
+		<string>is camping</string>
+		<string>is laying low</string>
+		<string>is taking a breather</string>
+		<string>is hiding out</string>
+		<string>is lurking</string>
+		<string>is wandering</string>
+		<string>is scavenging</string>
+		<string>was seen looting corpses</string>
+		<string>was seen dodging anomalies</string>
+		<string>is warming up by a fire</string>
+		<string>is knocking back vodka</string>
+		<string>is counting loot</string>
+		<string>set up camp</string>
+		<string>is holding position</string>
+		<string>is sitting tight</string>
+		<string>is asking for a bullet</string>
+		<string>is playing sitting duck</string>
+		<string>is anomaly bait</string>
+		<string>was caught on optics</string>
+		<string>pinged the network</string>
+		<string>left a trail of empty brass</string>
+	</eng>
+</root>

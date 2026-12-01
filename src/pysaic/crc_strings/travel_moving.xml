@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Fits before "toward Garbage". -->
+<root>
+	<eng>
+		<string>heading</string>
+		<string>moving</string>
+		<string>making tracks</string>
+		<string>hurrying</string>
+		<string>sneaking</string>
+		<string>limping</string>
+		<string>marching</string>
+		<string>trekking</string>
+		<string>pushing on</string>
+		<string>running</string>
+	</eng>
+</root>

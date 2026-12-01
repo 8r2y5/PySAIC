@@ -14,6 +14,10 @@
    - Death reports now say where on the map you died, e.g. "in Cordon near Rookie Village", not just the map.
    - Maps from map mods are now called by their name instead of "somewhere in the Zone".
    - Places PySAIC doesn't know a name for (e.g. from map mods) can be named by you, and your names are kept when you update PySAIC.
+ - **Travel messages:**
+   - Messages about players moving to another map now come in many more varieties, e.g. "brzys left Rookie Village behind and just showed up in Garbage."
+   - They can now say where the player arrived on the new map and where they left from on the old one.
+   - New option `Options` -> `Gameplay` -> **Announce my map change once in (map changes)**: how often other players hear about your travels. It can't be set lower than 15 so the chat doesn't get flooded when many players are online. 40 by default.
  - **User list:**
    - New option `Options` -> `Appearance` -> **Show map region instead of map**: the in-game user list shows where on the map other players are with a short map name in front, e.g. "(Co) Rookie Village" or "(AW) Freedom Base", instead of just the map. Off by default.
    - Hovering over a player in the app's user list shows their map and region.
@@ -34,6 +38,7 @@
  - Fix death reports blaming radiation or an anomaly when a mutant or NPC killed you.
    - If a mutant or NPC hurt you in the last few seconds before you died (or the last minute if you bled out), they get the blame.
  - Fix deaths from some modded mutants not being reported at all.
+ - Fix travel messages with broken wording, like "just rolled into in Cordon".
  - Fix incorrect icon avatar in some cases.
  - Fix order of your items in backpack during trade.
    - Now it is alphabetical.

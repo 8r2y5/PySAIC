@@ -31,6 +31,19 @@ logger = logging.getLogger(__name__)
 
 NOT_SET = object()
 
+# Travel messages are sent on 1 in N map changes. With many players online a
+# small N would flood the chat, so N can't go below this.
+TRAVEL_MESSAGE_MIN_CHANCE = 20
+TRAVEL_MESSAGE_DEFAULT_CHANCE = 40
+
+
+def clamp_travel_message_chance(value) -> int:
+    try:
+        value = int(value)
+    except (TypeError, ValueError):
+        return TRAVEL_MESSAGE_DEFAULT_CHANCE
+    return max(TRAVEL_MESSAGE_MIN_CHANCE, value)
+
 
 class ConfigFileNames(Enum):
     config = auto()
@@ -411,6 +424,11 @@ class Config:
         default=DeathReportTypeEnum.OnlineFactions,
     )
     death_reports: bool = BoolField(default=True)
+    # tell the chat about my map changes on 1 in N of them
+    travel_message_chance: int = ConfigField(
+        default=TRAVEL_MESSAGE_DEFAULT_CHANCE,
+        loading=clamp_travel_message_chance,
+    )
     pop_up_on_ping: bool = BoolField(default=False)
     pop_up_sound: bool = BoolField(default=True)
     font: FontConfig = NestedObjectFiled(FontConfig)

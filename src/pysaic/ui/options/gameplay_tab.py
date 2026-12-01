@@ -1,6 +1,10 @@
 import logging
 from tkinter import DISABLED, NORMAL, BooleanVar, StringVar
 
+from pysaic.config import (
+    TRAVEL_MESSAGE_MIN_CHANCE,
+    clamp_travel_message_chance,
+)
 from pysaic.enums import (
     DeathReportTypeEnum,
     DisconnectOnNetworkDestructionSetting,
@@ -31,6 +35,8 @@ class GameplayTab(OptionsTab):
         self._create_trading()
         self.section("Death reports")
         self._create_death_reports()
+        self.section("Travel messages")
+        self._create_travel_messages()
 
     def _create_network(self):
         self._disconnect_when_emission_var = StringVar(
@@ -160,3 +166,28 @@ class GameplayTab(OptionsTab):
         self.death_report_type_option.config(
             state=(NORMAL if self.report_death_var.get() else DISABLED)
         )
+
+    def _create_travel_messages(self):
+        self.travel_message_chance_spinbox = self.add_spinbox(
+            "Announce my map change once in (map changes)",
+            from_=TRAVEL_MESSAGE_MIN_CHANCE,
+            to=1000,
+            increment=5,
+            value=self.config.travel_message_chance,
+        )
+
+        @self.options.add_save_callback
+        def save_travel_message_chance():
+            chance = clamp_travel_message_chance(
+                read_int(
+                    self.travel_message_chance_spinbox,
+                    self.config.travel_message_chance,
+                    logger,
+                    "travel message chance",
+                )
+            )
+            logger.debug("travel_message_chance: %r", chance)
+            self.config.travel_message_chance = chance
+            # show the value actually used (typed values below the minimum)
+            self.travel_message_chance_spinbox.delete(0, "end")
+            self.travel_message_chance_spinbox.insert(0, str(chance))

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+	Travel messages: one is picked at random when a player changes maps.
+	Tags:
+		$name     the player
+		$saw      an opening like "Word is" (location_remarks.xml)
+		$to       the new map with a word before it, like "in Garbage" (death_levels.xml)
+		$to_name  the new map alone, like "the Garbage"
+		$from     the map the player came from, like "Cordon"
+		$region   the place on the new map, like "Rookie Village" (death_regions.xml)
+		$left     the place the player left on the old map
+		$arrived  words like "just showed up" that fit before $to (travel_arrived.xml)
+		$moving   words like "heading" that fit before "toward" (travel_moving.xml)
+	A message with $region or $left is only used when that place is known.
+-->
+<root>
+	<eng>
+		<string>$saw $name $arrived $to.</string>
+		<string>$name $arrived $to.</string>
+		<string>$name left $from and $arrived $to.</string>
+		<string>$name was seen leaving $from, $moving toward $to_name.</string>
+		<string>Fresh tracks $to, $name came in from $from.</string>
+		<string>$to_name has a new visitor: $name, fresh from $from.</string>
+		<string>$name made it from $from to $to_name.</string>
+		<string>$saw $name $arrived $to, near $region.</string>
+		<string>$name $arrived $to, near $region.</string>
+		<string>Heads up, $name $arrived near $region, $to.</string>
+		<string>$name came in from $from. Last seen near $region.</string>
+		<string>$name made it from $from to $to_name, now near $region.</string>
+		<string>News from $region: $name just got there from $from.</string>
+		<string>$name was seen leaving $left, $moving toward $to_name.</string>
+		<string>$name left $left behind and $arrived $to.</string>
+		<string>$name walked out of $left. Now $to_name has to deal with them.</string>
+	</eng>
+</root>

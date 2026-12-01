@@ -11,7 +11,7 @@ from random import choice, choices
 from typing import Dict, List, Optional, Self
 
 from pysaic.config import Config
-from pysaic.entities import ChatUser, ChatUsers
+from pysaic.entities import ChatUser, ChatUsers, TravelInfo
 from pysaic.enums import (
     AvatarEnum,
     DisconnectOnNetworkDestructionSetting,
@@ -315,6 +315,8 @@ class State:
         # items from a finished trade the game couldn't receive yet
         # (kwargs for add_item_to_inventory), retried when it reconnects
         self.pending_trade_deliveries: list[dict[str, str]] = []
+        # travel message waiting for the region of the new map
+        self.pending_travel: Optional[TravelInfo] = None
 
     def clean_expired_trades(self):
         now = datetime.now()

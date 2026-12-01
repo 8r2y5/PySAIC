@@ -7,6 +7,10 @@ from typing import Callable
 
 import inject
 
+from pysaic.config import (
+    TRAVEL_MESSAGE_DEFAULT_CHANCE,
+    clamp_travel_message_chance,
+)
 from pysaic.controllers.game import add_user_update_to_game
 from pysaic.crc_strings.use_case import TravelMessageUseCase
 from pysaic.entities import (
@@ -15,6 +19,7 @@ from pysaic.entities import (
     IrcUser,
     OutgoingCTCP,
     OutgoingMessage,
+    TravelInfo,
     is_valid_region_id,
 )
 from pysaic.enums import (
@@ -31,6 +36,10 @@ from pysaic.script_reader.entities import Achievement, Handshake
 from pysaic.settings import LOCATIONS_FOR_ENUM_PATH, SUPPORTED_SCRIPT_VERSION
 
 logger = logging.getLogger(__name__)
+
+# The game sends the region of the new map right after the map itself.
+# A travel message waits this long for it, then goes out without it.
+TRAVEL_REGION_WAIT_SECONDS = 15
 
 
 def sync_callback_handler(task: Task):
@@ -197,6 +206,7 @@ class GameEventRouter(Router):
             user = self.chat_users[self.state.nick]
         except KeyError:
             user = None
+        left_region = self.state.player.region
         if (
             self.state.player.location.name != self.event.event.payload
             and self.event.event.payload != "fake_start"
@@ -205,6 +215,9 @@ class GameEventRouter(Router):
             self.state.player.region = ""
             if user is not None:
                 user.region = ""
+            # a travel message still waiting for a region is about a map
+            # the player already left
+            self.state.pending_travel = None
         if user is not None:
             if (
                 user.location != LocationEnum.unknown
@@ -212,8 +225,14 @@ class GameEventRouter(Router):
                 not in ("fake_start", "", LocationEnum.unknown.name)
                 and user.location.name != self.event.event.payload
             ):
-                if randint(0, 49) == 0:
-                    self._notify_chat_about_location_change()
+                if randint(1, self._travel_message_chance()) == 1:
+                    self._start_travel_message(
+                        TravelInfo(
+                            from_location=user.location.name,
+                            to_location=self.event.event.payload,
+                            from_region=left_region or "",
+                        )
+                    )
 
         self._handle_player_generic_field_update(
             "location",
@@ -228,6 +247,7 @@ class GameEventRouter(Router):
             logger.warning("Invalid region from game: %r", region)
             return
         self.state.player.region = region
+        self._send_pending_travel_message(region)
         try:
             user = self.chat_users[self.state.nick]
         except KeyError:
@@ -329,7 +349,43 @@ class GameEventRouter(Router):
             IncomingEvent.create_app_event(AppEventEnum.SET_NOT_AFK, None)
         )
 
-    def _notify_chat_about_location_change(self):
+    def _travel_message_chance(self) -> int:
+        chance = getattr(
+            self.config,
+            "travel_message_chance",
+            TRAVEL_MESSAGE_DEFAULT_CHANCE,
+        )
+        return clamp_travel_message_chance(chance)
+
+    @inject.autoparams("loop")
+    def _start_travel_message(
+        self, travel: TravelInfo, loop: asyncio.AbstractEventLoop
+    ):
+        logger.debug("Travel message waits for region: %r", travel)
+        self.state.pending_travel = travel
+        asyncio.run_coroutine_threadsafe(
+            self._send_travel_message_without_region(travel), loop
+        )
+
+    async def _send_travel_message_without_region(self, travel: TravelInfo):
+        await asyncio.sleep(TRAVEL_REGION_WAIT_SECONDS)
+        if self.state.pending_travel is not travel:
+            return
+        self.state.pending_travel = None
+        logger.debug("No region came in time, sending travel message")
+        self._notify_chat_about_location_change(travel)
+
+    def _send_pending_travel_message(self, region: str):
+        travel = self.state.pending_travel
+        if travel is None:
+            return
+        if travel.to_location != self.state.player.location.name:
+            return
+        self.state.pending_travel = None
+        travel.to_region = region
+        self._notify_chat_about_location_change(travel)
+
+    def _notify_chat_about_location_change(self, travel: TravelInfo):
         logger.info(
             "Sending travel message to %s",
             self.config.server.previous_channel,
@@ -338,7 +394,7 @@ class GameEventRouter(Router):
             self.state,
             self.config,
             self.nick,
-            self.event.event.payload,
+            travel,
         ).execute()
         if not message:
             logger.warning("Travel message is empty, skipping sending")

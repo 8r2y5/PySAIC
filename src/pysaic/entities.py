@@ -308,6 +308,17 @@ def is_valid_region_id(region_id: str) -> bool:
 
 
 @dataclass
+class TravelInfo:
+    """A map change the chat is told about (map names are LocationEnum names,
+    regions are smart terrain ids, "" when not known)."""
+
+    from_location: str
+    to_location: str
+    from_region: str = ""
+    to_region: str = ""
+
+
+@dataclass
 class DeathTimestamped:
     user_faction: str
     location: str
