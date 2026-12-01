@@ -4,7 +4,7 @@
 ### What's new:
  - **Drag-and-drop trade window:**
    - New trade window that looks like your inventory: just drag items from your backpack into your offer.
-   - Each item you offer changes colour: orange while it is being checked with the other player, green when it is ready to trade.
+   - Each item you offer changes color: orange while it is being checked with the other player, green when it is ready to trade.
    - A line at the bottom tells you what the trade is waiting for.
  - **Trade window:**
    - Search box to quickly find items in your backpack.
@@ -29,7 +29,7 @@
    - Safer trading with weapon upgrades and attachments.
      - If the other player's game doesn't have an upgrade or attachment you offer (e.g. they use different mods), they get a message and that item is taken out of the offer, the rest of the trade still works.
    - Both players now agree on exactly the same offer before items change hands, so nobody can swap something at the last second.
-   - The trade is cancelled automatically when the other player leaves or stops responding.
+   - The trade is canceled automatically when the other player leaves or stops responding.
 ### What fixed:
  - Fix death reports blaming radiation or an anomaly when a mutant or NPC killed you.
    - If a mutant or NPC hurt you in the last few seconds before you died (or the last minute if you bled out), they get the blame.
