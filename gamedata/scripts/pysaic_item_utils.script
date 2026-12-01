@@ -369,6 +369,7 @@ end
 
 
 -- Addon status values from weapon LTX: 0 = none, 1 = built in, 2 = detachable.
+local ADDON_BUILT_IN = 1
 local ADDON_DETACHABLE = 2
 
 local function addon_status(sec, key)
@@ -413,34 +414,43 @@ function get_weapon_attachments(wpn)
     -- etc. exist in Anomaly); fall back to the server object's addon_flags
     -- (bit 1 = scope, bit 2 = silencer, bit 4 = GL) if a method is missing.
     -- (CGameObject has no get_scope_name() in Anomaly; calling it crashed.)
+    -- The engine's answer wins over the LTX status: in GAMMA a weapon can
+    -- report a GL attached while its section says grenade_launcher_status=0.
+    -- Built-in addons (status 1) are skipped, they travel with the section.
     local se_wpn = alife_object(wpn:id())
     local flags = (se_wpn and se_wpn.addon_flags) or 0
-    local function attached(method, bit)
+    local function attached(method, bit, status_key)
+        local status = addon_status(sec, status_key)
+        if status == ADDON_BUILT_IN then
+            return false
+        end
         if wpn[method] then
             local ok, res = pcall(wpn[method], wpn)
             if ok and res ~= nil then
                 return res and true or false
             end
         end
-        return flags % (bit * 2) >= bit
+        return status == ADDON_DETACHABLE and flags % (bit * 2) >= bit
     end
 
     if not result.integrated_scope
-        and addon_status(sec, "scope_status") == ADDON_DETACHABLE
-        and attached("weapon_is_scope", 1)
+        and attached("weapon_is_scope", 1, "scope_status")
     then
         result.scope = ini_sys:r_string_ex(sec, "scope_name")
     end
 
-    if addon_status(sec, "silencer_status") == ADDON_DETACHABLE
-        and attached("weapon_is_silencer", 2)
-    then
+    if attached("weapon_is_silencer", 2, "silencer_status") then
         result.silencer = ini_sys:r_string_ex(sec, "silencer_name")
     end
 
-    if addon_status(sec, "grenade_launcher_status") == ADDON_DETACHABLE
-        and attached("weapon_is_grenadelauncher", 4)
-    then
+    do -- debug: why is the GL (not) detected?
+        local m = wpn.weapon_is_grenadelauncher
+        local ok, res = false, "no method"
+        if m then ok, res = pcall(m, wpn) end
+        printf("[PySAIC] GL debug %s: grenade_launcher_status=%s grenade_launcher_name=%s weapon_is_grenadelauncher ok=%s res=%s flags=%s", sec, tostring(ini_sys:r_string_ex(sec, "grenade_launcher_status")), tostring(ini_sys:r_string_ex(sec, "grenade_launcher_name")), tostring(ok), tostring(res), tostring(flags))
+    end
+
+    if attached("weapon_is_grenadelauncher", 4, "grenade_launcher_status") then
         result.grenade_launcher = ini_sys:r_string_ex(sec, "grenade_launcher_name")
     end
 

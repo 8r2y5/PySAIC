@@ -243,8 +243,12 @@ local function decorate_virtual_cell(ci, itm)
 
     local cls = section_clsid(sec)
     local is_weapon = cls and IsWeapon(nil, cls)
+    -- A condition below 100% from the partner also counts: some items (e.g.
+    -- GAMMA mutant parts like hide_boar) have no use_condition in the LTX.
     local has_cond = SYS_GetParam(1, sec, "use_condition")
         or is_weapon or (cls and (IsOutfit(nil, cls) or IsHeadgear(nil, cls)))
+        or (itm.amount_type ~= "uses" and itm.amount_type ~= "ammo"
+            and (tonumber(itm.condition) or 1) < 0.995)
 
     -- Condition / uses bar
     local bar_value, bar_color
@@ -488,7 +492,7 @@ function TradeGridWindow:AddObjToOffer(obj)
         amount = amount,
         amount_type = amount_type,
         condition = condition,
-        cond_pct = math.floor(condition * 100),
+        cond_pct = math.floor(condition * 100 + 0.5),
         parts_str = parts_str,
         upg_str = upg_str,
         att_str = att_str,
@@ -636,7 +640,7 @@ function TradeGridWindow:OnPartnerAdd(ref_id, item_id, amount, condition, parts_
         amount = amount,
         amount_type = amount_type,
         condition = cond_num,
-        cond_pct = math.floor(cond_num * 100),
+        cond_pct = math.floor(cond_num * 100 + 0.5),
         parts_string = parts_string,
         upgrades_string = upgrades_string,
         attachments_string = attachments_string,
