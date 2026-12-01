@@ -8,6 +8,10 @@ local ChatBoxEnabled = true
 local prev_money = 0
 local prev_actor
 local prev_level
+local prev_region
+local prev_region_level
+local next_region_check = 0
+local last_region_send
 local prev_reputation
 local prev_rank
 local gotHandshake = false
@@ -623,6 +627,7 @@ function sendActorStatus()
     update_money(true)
 	update_faction_if_not_sync(true)
 	update_location_if_not_sync(true)
+	update_region_if_not_sync(true)
 	update_reputation_if_not_sync(true)
 	update_rank_if_not_sync(true)
 	fake_conn_lost_update_client(true)
@@ -669,11 +674,102 @@ local function update()
     end
 end
 
+-- Death reports name the map region (smart terrain) the player died in.
+-- Only regions this close to the player count, so a death in an open field
+-- doesn't claim a camp on the other side of the map.
+local REGION_MAX_DISTANCE = 200
+
+local function region_has_name(smart_name)
+	local key = "st_" .. smart_name .. "_name"
+	local text = game.translate_string(key)
+	return text ~= nil and text ~= "" and text ~= key
+end
+
+local function smart_is_on_level(smart, level_name)
+	local ok, smart_level = pcall(function()
+		return alife():level_name(game_graph():vertex(smart.m_game_vertex_id):level_id())
+	end)
+	return ok and smart_level == level_name
+end
+
+-- Returns the id of the smart terrain nearest to pos on the current level.
+-- Prefers smarts the game has a name for, then the nearest unnamed one
+-- (players can name those themselves). "" when nothing is in range.
+function get_region_id(pos)
+	if not (pos and SIMBOARD and SIMBOARD.smarts) then
+		return ""
+	end
+	local current_level = level.name()
+	local max_dist_sqr = REGION_MAX_DISTANCE * REGION_MAX_DISTANCE
+	local named_id, named_dist, any_id, any_dist
+	for _, entry in pairs(SIMBOARD.smarts) do
+		local smart = entry and entry.smrt
+		if smart and smart.position and smart_is_on_level(smart, current_level) then
+			local dist = pos:distance_to_sqr(smart.position)
+			if dist <= max_dist_sqr then
+				local smart_name = smart:name()
+				if not any_dist or dist < any_dist then
+					any_id, any_dist = smart_name, dist
+				end
+				if (not named_dist or dist < named_dist) and region_has_name(smart_name) then
+					named_id, named_dist = smart_name, dist
+				end
+			end
+		end
+	end
+	local region = named_id or any_id or ""
+	return (region:gsub("/", ""))
+end
+
+-- Death cause. The game blames whatever hit the player last, and radiation
+-- fields and anomalies hit many times a second, so a player killed by a boar
+-- next to a weak radiation spot (or bleeding out after the fight) gets
+-- reported as killed by radiation. So we remember the last mutant or NPC that
+-- hurt the player and credit it when the game blames something else.
+local KILLER_WINDOW = 5000  -- 5 s
+local KILLER_WINDOW_BLEEDING = 60000  -- 60 s when the player was bleeding
+local last_attacker_id
+local last_attacker_time = 0
+
+local function is_attacker(obj)
+	return obj and (IsStalker(obj) or IsMonster(obj) or IsHelicopter(obj)) and obj:id() ~= AC_ID
+end
+
+local function onActorHit(obj, amount, local_direction, who, bone_index)
+	if who and is_attacker(who) then
+		last_attacker_id = who:id()
+		last_attacker_time = time_global()
+	end
+end
+
+local function pick_killer_id(whoID)
+	local who = whoID and alife():object(whoID)
+	if is_attacker(who) or not last_attacker_id then
+		return whoID
+	end
+	local window = KILLER_WINDOW
+	if db.actor.bleeding and db.actor.bleeding > 0 then
+		window = KILLER_WINDOW_BLEEDING
+	end
+	if time_global() - last_attacker_time > window or not alife():object(last_attacker_id) then
+		return whoID
+	end
+	printf("PySAIC: game blamed %s for the death, crediting last attacker %s", tostring(whoID), tostring(last_attacker_id))
+	return last_attacker_id
+end
+
 local function onDeath(whoID)
 	if isDead then
 		return
 	end
 	isDead = true
+	local ok_killer, killer_id = pcall(pick_killer_id, whoID)
+	if ok_killer then
+		whoID = killer_id
+	else
+		printf("PySAIC: could not pick killer - %s", tostring(killer_id))
+	end
+	last_attacker_id = nil
 	local section, class
 	local who = whoID and alife():object(whoID)
 	if not who then
@@ -686,7 +782,12 @@ local function onDeath(whoID)
 			class = who:community()
 		end
 	end
-	pysaic_io.send("Death/%s/%s/%s/%s", db.actor:character_community(), level.name(), class:upper(), section)
+	local ok, region = pcall(get_region_id, db.actor:position())
+	if not ok then
+		printf("PySAIC: could not find death region - %s", tostring(region))
+		region = ""
+	end
+	pysaic_io.send("Death/%s/%s/%s/%s/%s", db.actor:character_community(), level.name(), tostring(class or "UNKNOWN"):upper(), section, region)
 	if chatBox then
 		pysaic_chatbox.ChatBox:Cancel()
 	end
@@ -781,6 +882,7 @@ function actor_on_update()
 	fake_conn_lost_update_client(nil)
 	update_faction_if_not_sync(nil)
 	update_location_if_not_sync(nil)
+	update_region_if_not_sync(nil)
 	update_reputation_if_not_sync(nil)
 	update_rank_if_not_sync(nil)
 end
@@ -824,6 +926,40 @@ function update_location_if_not_sync(force_send)
     prev_level = current_level
 
     pysaic_io.send("Location/%s", current_level)
+end
+
+-- The region changes as the player walks, so it is sent to other players
+-- far less often than anything else: checked every REGION_CHECK_INTERVAL,
+-- sent only when it changed and at most once per REGION_MIN_SEND_INTERVAL
+-- (right away after a map change).
+local REGION_CHECK_INTERVAL = 10000  -- 10 s
+local REGION_MIN_SEND_INTERVAL = 30000  -- 30 s
+
+function update_region_if_not_sync(force_send)
+    local now = time_global()
+    if not force_send and now < next_region_check then
+        return
+    end
+    next_region_check = now + REGION_CHECK_INTERVAL
+
+    local ok, region = pcall(get_region_id, db.actor:position())
+    if not ok then
+        printf("PySAIC: could not find region - %s", tostring(region))
+        return
+    end
+    if region == prev_region and not force_send then
+        return
+    end
+    local current_level = level.name()
+    local map_changed = prev_region_level ~= current_level
+    if not force_send and not map_changed and last_region_send and now < last_region_send + REGION_MIN_SEND_INTERVAL then
+        return
+    end
+    prev_region = region
+    prev_region_level = current_level
+    last_region_send = now
+
+    pysaic_io.send("Region/%s", region)
 end
 
 function on_achievement_earned(param1, param2)
@@ -887,6 +1023,7 @@ function on_game_start()
 	RegisterScriptCallback("save_state", save_state)
 	RegisterScriptCallback("load_state", load_state)
 	RegisterScriptCallback("actor_on_before_death", onDeath)
+	RegisterScriptCallback("actor_on_hit_callback", onActorHit)
 	RegisterScriptCallback("actor_on_update", actor_on_update)
 	RegisterScriptCallback("actor_on_achievement_earned", on_achievement_earned)
 	RegisterScriptCallback("actor_on_net_destroy", actor_on_net_destroy)

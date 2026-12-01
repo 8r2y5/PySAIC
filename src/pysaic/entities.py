@@ -1,4 +1,5 @@
 import logging
+import re
 from asyncio import Queue
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -265,6 +266,8 @@ class ChatUser:
 
     irc_user: Optional[IrcUser] = None
     state: SAICStateEnum = SAICStateEnum.ok
+    # map region (smart terrain id) the user is in, "" when unknown
+    region: str = ""
 
     def __post_init__(self):
         if self._avatar is None:
@@ -297,12 +300,20 @@ class ChatUser:
         )
 
 
+REGION_ID_REGEX = re.compile(r"[A-Za-z0-9_.\-]{0,64}")
+
+
+def is_valid_region_id(region_id: str) -> bool:
+    return REGION_ID_REGEX.fullmatch(region_id) is not None
+
+
 @dataclass
 class DeathTimestamped:
     user_faction: str
     location: str
     death_by: str
     meta: str
+    region: str = ""
     created_at: datetime = field(default_factory=datetime.now)
 
 

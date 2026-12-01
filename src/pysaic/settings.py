@@ -43,9 +43,12 @@ else:
 RES_PATH = (GAMEDATA_PATH / ".." / "res").resolve()
 if RES_PATH.exists():
     app_data_res = PROJECT_PATH / "res"
-    if not app_data_res.exists():
-        app_data_res.mkdir(parents=True, exist_ok=True)
-        shutil.copytree(RES_PATH, app_data_res, dirs_exist_ok=True)
+    app_data_res.mkdir(parents=True, exist_ok=True)
+    # Copy files that are new in this version. Files the player already has
+    # are never overwritten, so their own edits survive updates.
+    for res_file in RES_PATH.iterdir():
+        if res_file.is_file() and not (app_data_res / res_file.name).exists():
+            shutil.copy2(res_file, app_data_res / res_file.name)
     RES_PATH = app_data_res
 
 LOCATIONS_FOR_ENUM_PATH = RES_PATH / "locations.yml"

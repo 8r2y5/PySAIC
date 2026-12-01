@@ -1,0 +1,256 @@
+"""
+The map region (smart terrain id) travels: game -> app -> other players
+(SAICREGION CTCP) -> their app -> their in-game user list.
+"""
+
+from unittest.mock import AsyncMock, patch
+
+import pytest
+
+from pysaic.controllers.game import serialize_chat_user
+from pysaic.entities import ChatUser, IncomingEvent, IncomingMessage, IrcUser
+from pysaic.enums import GameEvents, LocationEnum
+from pysaic.router.game_event_router import GameEventRouter
+from pysaic.router.incoming_router import IncomingRouter
+from pysaic.script_reader import router as script_router
+from pysaic.script_reader.entities import Region
+
+ROOKIE_VILLAGE = "esc_smart_terrain_2_12"
+
+
+def _sent_contents(mock_ui):
+    return [
+        call.args[0].content.strip("\x01")
+        for call in mock_ui.outgoing_queue.put_nowait.call_args_list
+    ]
+
+
+@pytest.fixture
+def game_router(mock_state, mock_config, mock_ui):
+    mock_state.player.location = LocationEnum.l01_escape
+    mock_state.player.region = ""
+
+    def _route(what, payload):
+        router = GameEventRouter(mock_state, mock_config, mock_ui, None)
+        router.event = IncomingEvent.create_game_event(what, payload)
+        return router
+
+    return _route
+
+
+@pytest.fixture
+def ctcp(mock_state, mock_config, mock_ui):
+    mock_config.blocked_users = {}
+    mock_config.blocked_words = []
+
+    def _route(author, content):
+        message = IncomingMessage(
+            author=IrcUser(author, "u", "host"),
+            target="#chan",
+            content=f"\x01{content}\x01",
+        )
+        with (
+            patch("pysaic.router.incoming_router.add_user_update_to_game"),
+            patch.object(IncomingRouter, "_update_ui_user_list"),
+        ):
+            IncomingRouter(mock_state, mock_config, mock_ui, event=message)()
+
+    return _route
+
+
+# --- from the game ----------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_region_line_from_game_reaches_app(mock_state):
+    mock_state.got_first_handshake.is_set.return_value = True
+    with patch(
+        "pysaic.script_reader.handlers.region_use_case", new=AsyncMock()
+    ) as use_case:
+        await script_router.router.dispatch(f"Region/{ROOKIE_VILLAGE}")
+    assert use_case.await_args.args[0] == Region(ROOKIE_VILLAGE)
+
+
+@pytest.mark.asyncio
+async def test_empty_region_line_from_game(mock_state):
+    mock_state.got_first_handshake.is_set.return_value = True
+    with patch(
+        "pysaic.script_reader.handlers.region_use_case", new=AsyncMock()
+    ) as use_case:
+        await script_router.router.dispatch("Region/")
+    assert use_case.await_args.args[0] == Region("")
+
+
+@patch("pysaic.router.game_event_router.add_user_update_to_game")
+def test_new_region_is_sent_to_channel(
+    update_game, game_router, mock_state, mock_ui, chat_users
+):
+    game_router(GameEvents.PLAYER_REGION, ROOKIE_VILLAGE).route()
+
+    assert mock_state.player.region == ROOKIE_VILLAGE
+    assert chat_users["test nick"].region == ROOKIE_VILLAGE
+    update_game.assert_called_once_with(chat_users["test nick"])
+    assert f"SAICREGION 1/{ROOKIE_VILLAGE}" in _sent_contents(mock_ui)
+
+
+@patch("pysaic.router.game_event_router.add_user_update_to_game")
+def test_same_region_is_not_sent_again(
+    _update_game, game_router, mock_ui, chat_users
+):
+    chat_users["test nick"].region = ROOKIE_VILLAGE
+    game_router(GameEvents.PLAYER_REGION, ROOKIE_VILLAGE).route()
+    assert not any("SAICREGION" in c for c in _sent_contents(mock_ui))
+
+
+@patch("pysaic.router.game_event_router.add_user_update_to_game")
+def test_region_is_not_sent_outside_channel(
+    _update_game, game_router, mock_state, mock_ui, chat_users
+):
+    mock_state.is_in_channel.is_set.return_value = False
+    game_router(GameEvents.PLAYER_REGION, ROOKIE_VILLAGE).route()
+    assert chat_users["test nick"].region == ROOKIE_VILLAGE
+    assert not any("SAICREGION" in c for c in _sent_contents(mock_ui))
+
+
+@pytest.mark.parametrize("bad", ["a b", "x/y", "a" * 65, "Деревня"])
+@patch("pysaic.router.game_event_router.add_user_update_to_game")
+def test_invalid_region_from_game_is_ignored(
+    _update_game, game_router, mock_ui, chat_users, bad
+):
+    game_router(GameEvents.PLAYER_REGION, bad).route()
+    assert chat_users["test nick"].region == ""
+    assert not any("SAICREGION" in c for c in _sent_contents(mock_ui))
+
+
+def test_map_change_forgets_old_region(game_router, mock_state, chat_users):
+    mock_state.player.region = ROOKIE_VILLAGE
+    chat_users["test nick"].region = ROOKIE_VILLAGE
+    router = game_router(GameEvents.PLAYER_LOCATION, "l02_garbage")
+    with patch.object(router, "_handle_player_generic_field_update"):
+        router._handle_player_location()
+    assert mock_state.player.region == ""
+    assert chat_users["test nick"].region == ""
+
+
+def test_same_map_keeps_region(game_router, mock_state, chat_users):
+    mock_state.player.region = ROOKIE_VILLAGE
+    chat_users["test nick"].region = ROOKIE_VILLAGE
+    router = game_router(GameEvents.PLAYER_LOCATION, "l01_escape")
+    with patch.object(router, "_handle_player_generic_field_update"):
+        router._handle_player_location()
+    assert mock_state.player.region == ROOKIE_VILLAGE
+    assert chat_users["test nick"].region == ROOKIE_VILLAGE
+
+
+def test_full_sync_also_sends_region(
+    game_router, mock_state, mock_ui, chat_users
+):
+    mock_state.player.get_avatar.return_value = "crc_icon_stalker_1"
+    mock_state.get_player_state.return_value = "0"
+    chat_users["test nick"].region = ROOKIE_VILLAGE
+    game_router(
+        GameEvents.PLAYER_REGION, ROOKIE_VILLAGE
+    )._send_saicsync_message()
+    sent = _sent_contents(mock_ui)
+    assert sent[0].startswith("SAICSYNC 2/")
+    assert sent[1] == f"SAICREGION 1/{ROOKIE_VILLAGE}"
+
+
+def test_full_sync_without_region(game_router, mock_state, mock_ui):
+    mock_state.player.get_avatar.return_value = "crc_icon_stalker_1"
+    mock_state.get_player_state.return_value = "0"
+    game_router(GameEvents.PLAYER_REGION, "")._send_saicsync_message()
+    assert len(_sent_contents(mock_ui)) == 1
+
+
+# --- from other players -----------------------------------------------------
+
+
+def test_other_player_region(ctcp, chat_users):
+    chat_users["Other"] = ChatUser("Other", in_game=True)
+    ctcp("Other", f"SAICREGION 1/{ROOKIE_VILLAGE}")
+    assert chat_users["Other"].region == ROOKIE_VILLAGE
+    ctcp("Other", "SAICREGION 1/")
+    assert chat_users["Other"].region == ""
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "SAICREGION 2/esc_x",
+        "SAICREGION 1/bad id",
+        "SAICREGION",
+        "SAICREGION 1",
+    ],
+)
+def test_bad_region_from_other_player_is_ignored(ctcp, chat_users, content):
+    chat_users["Other"] = ChatUser("Other", in_game=True, region="keep_me")
+    ctcp("Other", content)
+    assert chat_users["Other"].region == "keep_me"
+
+
+def test_region_from_unknown_user_is_ignored(ctcp, chat_users):
+    ctcp("Stranger", f"SAICREGION 1/{ROOKIE_VILLAGE}")
+    assert "Stranger" not in chat_users
+
+
+def test_other_player_map_change_forgets_region(ctcp, chat_users):
+    chat_users["Other"] = ChatUser(
+        "Other",
+        in_game=True,
+        location=LocationEnum.l01_escape,
+        region=ROOKIE_VILLAGE,
+    )
+    ctcp("Other", "SAICLOC 1/l02_garbage")
+    assert chat_users["Other"].location == LocationEnum.l02_garbage
+    assert chat_users["Other"].region == ""
+
+
+# --- to the in-game user list ------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "show_region,expected",
+    [(True, f"l01_escape:{ROOKIE_VILLAGE}"), (False, "l01_escape")],
+)
+def test_game_user_list_gets_region_only_when_turned_on(
+    mock_state, show_region, expected
+):
+    mock_state.config.in_game_show_region = show_region
+    user = ChatUser(
+        "Other",
+        in_game=True,
+        location=LocationEnum.l01_escape,
+        region=ROOKIE_VILLAGE,
+    )
+    assert serialize_chat_user(user).endswith(f" = {expected}")
+
+
+def test_game_user_list_without_region(mock_state):
+    mock_state.config.in_game_show_region = True
+    user = ChatUser("Other", in_game=True, location=LocationEnum.l01_escape)
+    assert serialize_chat_user(user).endswith(" = l01_escape")
+
+
+def test_game_user_list_not_in_game(mock_state):
+    mock_state.config.in_game_show_region = True
+    user = ChatUser("Other", in_game=False, region=ROOKIE_VILLAGE)
+    assert serialize_chat_user(user).endswith(" = False")
+
+
+# --- desktop app tooltip -----------------------------------------------------
+
+
+def test_tooltip_shows_map_and_region():
+    from pysaic.ui.tooltip import UserListToolTip
+
+    user = ChatUser(
+        "Other", location=LocationEnum.l01_escape, region=ROOKIE_VILLAGE
+    )
+    with patch("pysaic.ui.tooltip.region_name", return_value="Rookie Village"):
+        assert (
+            UserListToolTip._get_location_text(user)
+            == "Cordon, Rookie Village"
+        )
+    with patch("pysaic.ui.tooltip.region_name", return_value=None):
+        assert UserListToolTip._get_location_text(user) == "Cordon"

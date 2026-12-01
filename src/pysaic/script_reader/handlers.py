@@ -18,6 +18,7 @@ from pysaic.script_reader.entities import (
     Location,
     Money,
     Rank,
+    Region,
     Reputation,
 )
 from pysaic.state import State
@@ -34,6 +35,7 @@ from pysaic.use_cases.game import (
     item_add,
     location_use_case,
     rank_use_case,
+    region_use_case,
     reputation_use_case,
 )
 
@@ -139,6 +141,16 @@ async def _handle_location(
     _state: State,
 ):
     await location_use_case(Location.from_line(rest), incoming_queue)
+
+
+async def _handle_region(
+    rest: str,
+    _config: Config,
+    incoming_queue: IncomingQueue,
+    _outgoing_queue: OutgoingQueue,
+    _state: State,
+):
+    await region_use_case(Region.from_line(rest), incoming_queue)
 
 
 async def _handle_achievement(

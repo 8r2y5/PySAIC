@@ -233,11 +233,24 @@ def _get_chat_user_data(chat_user: ChatUser):
     )
 
 
+def _show_region_in_game() -> bool:
+    try:
+        return inject.instance(State).config.in_game_show_region is True
+    except Exception:
+        return False
+
+
+def _get_chat_user_location(chat_user: ChatUser) -> str:
+    if not chat_user.in_game:
+        return str(chat_user.in_game)
+    # "<map>:<region>" only when the player wants regions in the game list
+    if chat_user.region and _show_region_in_game():
+        return f"{chat_user.location.name}:{chat_user.region}"
+    return chat_user.location.name
+
+
 def serialize_chat_user(chat_user: ChatUser):
-    return (
-        f"{_get_chat_user_data(chat_user)} = "
-        f"{chat_user.location.name if chat_user.in_game else chat_user.in_game}"
-    )
+    return f"{_get_chat_user_data(chat_user)} = {_get_chat_user_location(chat_user)}"
 
 
 @ensure_game_is_running

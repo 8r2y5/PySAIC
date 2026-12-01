@@ -135,6 +135,9 @@ class AppearanceTab(OptionsTab):
         self._faction_colored_nicks = BooleanVar(
             value=self.config.faction_colored_nicks
         )
+        self._in_game_show_region = BooleanVar(
+            value=self.config.in_game_show_region
+        )
         self.add_option_menu(
             "Display type",
             self.in_game_display_var,
@@ -153,6 +156,9 @@ class AppearanceTab(OptionsTab):
             18,
         )
         self.add_check("Faction colored nicks", self._faction_colored_nicks)
+        self.add_check(
+            "Show map region instead of map", self._in_game_show_region
+        )
 
         @self.options.add_save_callback
         def save_in_game_user_list():
@@ -177,3 +183,7 @@ class AppearanceTab(OptionsTab):
             self.config.faction_colored_nicks = (
                 self._faction_colored_nicks.get()
             )
+            logger.debug(
+                "in_game_show_region: %r", self._in_game_show_region.get()
+            )
+            self.config.in_game_show_region = self._in_game_show_region.get()

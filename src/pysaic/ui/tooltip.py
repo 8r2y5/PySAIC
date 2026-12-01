@@ -4,6 +4,7 @@ from tkinter import TclError, Toplevel
 from tkinter.ttk import Label
 
 from pysaic.config import Config
+from pysaic.crc_strings.use_case import region_name
 from pysaic.entities import ChatUser
 from pysaic.enums import SAICStateEnum
 from pysaic.state import State
@@ -101,7 +102,9 @@ class UserListToolTip(ToolTip):
                     tooltip_lines.append(f"Host: {irc_user.host}")
 
                 tooltip_lines.append(self._get_state_text(user_info))
-                tooltip_lines.append(f"Location: {user_info.location.value}")
+                tooltip_lines.append(
+                    f"Location: {self._get_location_text(user_info)}"
+                )
                 tooltip_lines.append(f"Rank: {user_info.rank.title()}")
                 tooltip_lines.append(
                     f"Reputation: {user_info.reputation.title()}"
@@ -110,6 +113,15 @@ class UserListToolTip(ToolTip):
         except TclError:
             pass
         return ""
+
+    @staticmethod
+    def _get_location_text(user_info: ChatUser) -> str:
+        location = user_info.location.value
+        try:
+            region = region_name(user_info.region, quiet=True)
+        except Exception:
+            region = None
+        return f"{location}, {region}" if region else location
 
     def _get_state_text(self, user_info: ChatUser) -> str:
         text = "In Game" if user_info.in_game else "Not In Game"

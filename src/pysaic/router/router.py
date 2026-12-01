@@ -14,9 +14,9 @@ from pysaic.entities import (
     ChatUsers,
     ErrorEvent,
     IncomingEvent,
+    IncomingQueue,
     InformationEvent,
     OutgoingCTCP,
-    IncomingQueue,
     OutgoingQueue,
 )
 from pysaic.enums import (
@@ -24,6 +24,7 @@ from pysaic.enums import (
     FactionsEnum,
     HistoryMessageEnum,
     InformationType,
+    SAICCTCPEnum,
 )
 from pysaic.router.utils import send_saic_avatar
 from pysaic.settings import END_OF_ACTOR_CHARACTER
@@ -277,6 +278,14 @@ class Router:
                 content=f"SAICSYNC {saic_message}",
             )
         )
+        # SAICSYNC has no room for the region, older clients would choke on it
+        if user.region:
+            self.outgoing_queue.put_nowait(
+                OutgoingCTCP(
+                    target=self.config.server.previous_channel,
+                    content=f"{SAICCTCPEnum.SAICREGION} 1/{user.region}",
+                )
+            )
 
     def _update_crc_users_data(self):
         add_users_list_to_game(self.chat_users.values())

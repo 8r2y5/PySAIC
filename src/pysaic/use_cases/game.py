@@ -448,6 +448,15 @@ async def location_use_case(location, incoming_queue: IncomingQueue):
     )
 
 
+async def region_use_case(region, incoming_queue: IncomingQueue):
+    await incoming_queue.put(
+        IncomingEvent.create_game_event(
+            GameEvents.PLAYER_REGION,
+            region.name,
+        )
+    )
+
+
 async def achievement_use_case(
     achievement: Achievement,
     incoming_queue: IncomingQueue,

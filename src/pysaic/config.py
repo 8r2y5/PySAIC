@@ -405,6 +405,8 @@ class Config:
         default=InGameUserDisplayOrderEnum.Faction
     )
     faction_colored_nicks: bool = BoolField(default=True)
+    # in-game user list: show the map region (e.g. Rookie Village) instead of the map
+    in_game_show_region: bool = BoolField(default=False)
     death_report_type: DeathReportTypeEnum = EnumField(
         default=DeathReportTypeEnum.OnlineFactions,
     )

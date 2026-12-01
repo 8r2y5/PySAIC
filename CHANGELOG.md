@@ -10,6 +10,13 @@
    - Search box to quickly find items in your backpack.
    - You can now sort your items.
    - The item you clicked is now highlighted in gold, so you always know what you selected.
+ - **Death reports:**
+   - Death reports now say where on the map you died, e.g. "in Cordon near Rookie Village", not just the map.
+   - Maps from map mods are now called by their name instead of "somewhere in the Zone".
+   - Places PySAIC doesn't know a name for (e.g. from map mods) can be named by you, and your names are kept when you update PySAIC.
+ - **User list:**
+   - New option `Options` -> `Appearance` -> **Show map region instead of map**: the in-game user list shows where on the map other players are (e.g. "Rookie Village") instead of just the map. Off by default.
+   - Hovering over a player in the app's user list shows their map and region.
 ### What changed:
  - **Options window:**
    - Settings are now split into four easier to find tabs: `Profile`, `Gameplay`, `Notifications` and `Appearance`.
@@ -24,6 +31,9 @@
    - Both players now agree on exactly the same offer before items change hands, so nobody can swap something at the last second.
    - The trade is cancelled automatically when the other player leaves or stops responding.
 ### What fixed:
+ - Fix death reports blaming radiation or an anomaly when a mutant or NPC killed you.
+   - If a mutant or NPC hurt you in the last few seconds before you died (or the last minute if you bled out), they get the blame.
+ - Fix deaths from some modded mutants not being reported at all.
  - Fix incorrect icon avatar in some cases.
  - Fix order of your items in backpack during trade.
    - Now it is alphabetical.

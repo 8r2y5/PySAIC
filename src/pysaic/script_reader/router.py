@@ -24,6 +24,7 @@ from pysaic.script_reader.entities import (
     Location,
     Money,
     Rank,
+    Region,
     Reputation,
 )
 from pysaic.script_reader.handlers import (
@@ -42,6 +43,7 @@ from pysaic.script_reader.handlers import (
     _handle_money,
     _handle_query,
     _handle_rank,
+    _handle_region,
     _handle_reputation,
     _handle_trade_accept,
     _handle_trade_add_item,
@@ -108,6 +110,7 @@ router.register_handler(Money.in_file_id, _handle_money)
 router.register_handler(ActorStatus.in_file_id, _handle_actor_status)
 router.register_handler(ChannelChange.in_file_id, _handle_channel_change)
 router.register_handler(Location.in_file_id, _handle_location)
+router.register_handler(Region.in_file_id, _handle_region)
 router.register_handler(Achievement.in_file_id, _handle_achievement)
 router.register_handler(Reputation.in_file_id, _handle_reputation)
 router.register_handler(Rank.in_file_id, _handle_rank)

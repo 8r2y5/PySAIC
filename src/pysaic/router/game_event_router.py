@@ -15,6 +15,7 @@ from pysaic.entities import (
     IrcUser,
     OutgoingCTCP,
     OutgoingMessage,
+    is_valid_region_id,
 )
 from pysaic.enums import (
     AppEventEnum,
@@ -76,6 +77,8 @@ class GameEventRouter(Router):
                 self._handle_game_handshake()
             case GameEvents.PLAYER_LOCATION:
                 self._handle_player_location()
+            case GameEvents.PLAYER_REGION:
+                self._handle_player_region()
             case GameEvents.ACHIEVEMENT:
                 self._handle_new_achievement()
             case GameEvents.RANK:
@@ -193,8 +196,16 @@ class GameEventRouter(Router):
         try:
             user = self.chat_users[self.state.nick]
         except KeyError:
-            pass
-        else:
+            user = None
+        if (
+            self.state.player.location.name != self.event.event.payload
+            and self.event.event.payload != "fake_start"
+        ):
+            # new map: the old region is wrong, the game sends the new one
+            self.state.player.region = ""
+            if user is not None:
+                user.region = ""
+        if user is not None:
             if (
                 user.location != LocationEnum.unknown
                 and self.event.event.payload
@@ -209,6 +220,32 @@ class GameEventRouter(Router):
             method=lambda payload: LocationEnum[payload],
             callback=self._send_saic_location,
             exception_handler=exception_handler,
+        )
+
+    def _handle_player_region(self):
+        region = self.event.event.payload or ""
+        if not is_valid_region_id(region):
+            logger.warning("Invalid region from game: %r", region)
+            return
+        self.state.player.region = region
+        try:
+            user = self.chat_users[self.state.nick]
+        except KeyError:
+            return
+        if user.region == region:
+            return
+        user.region = region
+        add_user_update_to_game(user)
+        self._send_saic_region()
+
+    @send_only_when_connected
+    def _send_saic_region(self):
+        logger.info('Sending "%s" message', SAICCTCPEnum.SAICREGION)
+        self.outgoing_queue.put_nowait(
+            OutgoingCTCP(
+                target=self.config.server.previous_channel,
+                content=f"{SAICCTCPEnum.SAICREGION} 1/{self.state.player.region}",
+            )
         )
 
     @inject.autoparams

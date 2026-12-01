@@ -25,6 +25,29 @@ function set_pysaic_compact(xml_init, data, user_static)
 	xml_init:InitStatic("pysaic_compact:reputation", user_static):TextControl():SetText(tostring(data.reputation))
 end
 
+-- The location line under a nick fits about this many characters.
+local REGION_MAX_CHARS = 16
+
+-- Location comes as "<map id>" or "<map id>:<region id>". The region is only
+-- there when the player turned on showing regions in PySAIC's options.
+local function location_text(location)
+    local level_id, region_id = location:match("^([^:]+):(.+)$")
+    if not level_id then
+        return game.translate_string(location)
+    end
+    local key = "st_" .. region_id .. "_name"
+    local region = game.translate_string(key)
+    if not region or region == "" or region == key then
+        return game.translate_string(level_id)
+    end
+    -- the game's names look like "Cordon. Rookie Village": keep the place only
+    region = region:match("^[^%.]+%.%s+(.+)$") or region
+    if #region > REGION_MAX_CHARS then
+        region = region:sub(1, REGION_MAX_CHARS - 2) .. ".."
+    end
+    return region
+end
+
 function add_user_to_list(xml_init, scroll_view, user_node_name, user_data)
     local user_static, icon, name_static, status_static
     local NotInGame = user_data.location == "False"
@@ -59,7 +82,7 @@ function add_user_to_list(xml_init, scroll_view, user_node_name, user_data)
         if pysaic_config.option.userDisplayStyle == "CRCR" then
             text = game.translate_string("crc_ingame")
         elseif user_data.location ~= 'unknown' then
-            text = game.translate_string(user_data.location)
+            text = location_text(user_data.location)
         else
             text = game.translate_string("crc_ingame")
         end

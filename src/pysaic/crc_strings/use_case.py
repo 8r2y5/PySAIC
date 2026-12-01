@@ -8,7 +8,7 @@ from copy import deepcopy
 from datetime import date
 from pathlib import Path
 from random import choice, randint
-from typing import Union
+from typing import Optional, Union
 
 import inject
 
@@ -143,13 +143,69 @@ def load_by_key(filename, key):
     ]
 
 
+REGIONS_FILE = "death_regions.xml"
+CUSTOM_REGIONS_FILE = "death_regions_custom.xml"
+
+
+def _load_region_names(filename: str) -> dict[str, list[str]]:
+    file_path = XMLFileController(filename).file_path
+    if not file_path.exists():
+        return {}
+    eng_node = ET.parse(file_path).getroot().find("eng")
+    if eng_node is None:
+        return {}
+    names = {}
+    for region_node in eng_node:
+        texts = [
+            node.text.strip()
+            for node in region_node.iter("string")
+            if node.text and node.text.strip()
+        ]
+        if texts:
+            names[region_node.tag] = texts
+    return names
+
+
+def region_name(region_id: str, quiet: bool = False) -> Optional[str]:
+    """
+    English name of a map region (smart terrain id sent by the game).
+    The player's own death_regions_custom.xml wins over the bundled list.
+    None when the region has no name, so the report only names the map.
+    """
+    if not region_id:
+        return None
+    names = {}
+    for filename in (REGIONS_FILE, CUSTOM_REGIONS_FILE):
+        try:
+            names.update(_load_region_names(filename))
+        except ET.ParseError:
+            logger.exception("Could not read region names from %s", filename)
+    if region_id not in names:
+        if quiet:
+            return None
+        logger.info(
+            "No name for region %r, add it to %s to see it in death reports",
+            region_id,
+            CUSTOM_REGIONS_FILE,
+        )
+        return None
+    return choice(names[region_id])
+
+
 class StringsController:
     def _load_levels(self):
+        location = self.death.location
         try:
-            return load_by_key("death_levels.xml", self.death.location)
+            return load_by_key("death_levels.xml", location)
         except StopIteration:
-            logger.warning('Could not load levels for "%r"', self.death)
-            return [f"somewhere in the Zone ({self.death.location})"]
+            pass
+        # Map without death phrases (e.g. a modded map): use its plain name.
+        location_enum = LocationEnum.__members__.get(location)
+        if location_enum is not None and location != "unknown":
+            logger.info('No death phrases for "%s", using map name', location)
+            return [f"in {location_enum.value}"]
+        logger.warning('Could not load levels for "%r"', self.death)
+        return [f"somewhere in the Zone ({location})"]
 
     def _load_random_reporter(self):
         if self.config.death_report_type == DeathReportTypeEnum.Faction:
@@ -245,7 +301,11 @@ class DeathMessageUseCase(StringsController):
         )
 
     def _load_random_level(self):
-        return choice(self._load_levels())
+        level = choice(self._load_levels())
+        region = region_name(getattr(self.death, "region", ""))
+        if region:
+            return f"{level} near {region}"
+        return level
 
     @staticmethod
     def _parse_format(record):
@@ -277,9 +337,12 @@ class DeathMessageUseCase(StringsController):
             return choice(self._load_generic_death())
         try:
             return choice(self._load_death())
-        except RuntimeError:
+        except (RuntimeError, StopIteration):
+            # killer type not in death_classes.xml (e.g. a modded mutant):
+            # report a general death rather than no report at all
             logger.warning(
-                "Could not load specific death, fallback to generic"
+                "Could not load specific death for %r, fallback to generic",
+                self.death.death_by,
             )
             return choice(self._load_generic_death())
 
@@ -378,9 +441,10 @@ if __name__ == "__main__":
     logging.basicConfig(level=logging.DEBUG)
     death = Death(
         user_actor="actor_bandit",
-        location="l10_limansk",
-        death_by="MONOLITH",
+        location="l04_darkvalley",
+        death_by="ZS_MBALD",
         meta="sim_default_monolith_1",
+        region="val_smart_terrain_9_4",
     )
     print(death)
     config = type("Config", (), {})()

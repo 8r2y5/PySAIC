@@ -416,6 +416,7 @@ class SAICCTCPEnum(NestedStrEnum):
     SAICREP = "SAICREP"
     SAICRANK = "SAICRANK"
     SAICLOC = "SAICLOC"
+    SAICREGION = "SAICREGION"
     SAICAFK = "SAICAFK"
     SAICAVATAR = "SAICAVATAR"
     SAICSTATE = "SAICSTATE"
@@ -430,6 +431,7 @@ class GameEvents(Enum):
     REPUTATION = auto()
     ACHIEVEMENT = auto()
     PLAYER_LOCATION = auto()
+    PLAYER_REGION = auto()
     MONEY_CHANGE = auto()
     DEATH = auto()
     HANDSHAKE = auto()

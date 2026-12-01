@@ -144,6 +144,7 @@ class IrcEventRouter(Router):
             faction=previous_chat_user.faction,
             in_game=previous_chat_user.in_game,
             location=previous_chat_user.location,
+            region=previous_chat_user.region,
             rank=previous_chat_user.rank,
             reputation=previous_chat_user.reputation,
             irc_user=self.event.author,
@@ -178,6 +179,7 @@ class IrcEventRouter(Router):
             faction=previous_chat_user.faction,
             in_game=previous_chat_user.in_game,
             location=previous_chat_user.location,
+            region=previous_chat_user.region,
         )
         self.chat_users[new_nick] = new_user
         self._add_information_text(

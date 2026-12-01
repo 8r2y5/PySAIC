@@ -142,16 +142,20 @@ class Death(NamedTuple):
     location: str
     death_by: str
     meta: str
+    # Smart terrain the player died near ("" when none, or an older script).
+    region: str = ""
     in_file_id = "Death"
 
     @classmethod
     def from_line(cls, line):
-        user_actor, location, death_by, meta = line.split("/", 3)
+        user_actor, location, death_by, rest = line.split("/", 3)
+        meta, _, region = rest.partition("/")
         return cls(
             user_actor=user_actor,
             location=location,
             death_by=death_by,
             meta=meta,
+            region=region.strip(),
         )
 
 
@@ -194,6 +198,16 @@ class Location(NamedTuple):
     @classmethod
     def from_line(cls, line):
         return cls(name=line)
+
+
+class Region(NamedTuple):
+    # smart terrain id the player is near, "" when none is in range
+    name: str
+    in_file_id = "Region"
+
+    @classmethod
+    def from_line(cls, line):
+        return cls(name=line.strip())
 
 
 class Achievement(NamedTuple):

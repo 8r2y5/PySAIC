@@ -1,0 +1,454 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+	Map regions used in death reports ("in Cordon near Rookie Village").
+	Each tag is a region id (the smart terrain name from the game), the text is its English name.
+	Generated from Anomaly 1.5.3 st_smart_names.xml. Players can add their own in death_regions_custom.xml.
+-->
+<root>
+	<eng>
+		<esc_smart_terrain_3_16><string>Southern Checkpoint</string></esc_smart_terrain_3_16>
+		<esc_smart_terrain_2_12><string>Rookie Village</string></esc_smart_terrain_2_12>
+		<esc_smart_terrain_4_13><string>Tent Camp</string></esc_smart_terrain_4_13>
+		<esc_smart_terrain_2_14><string>Bonfire under a Tree</string></esc_smart_terrain_2_14>
+		<esc_smart_terrain_4_11><string>Trailer Camp</string></esc_smart_terrain_4_11>
+		<esc_smart_terrain_1_11><string>Secret Camp</string></esc_smart_terrain_1_11>
+		<esc_smart_terrain_5_12><string>Solitary Tent</string></esc_smart_terrain_5_12>
+		<esc_smart_terrain_7_11><string>Vehicle Station</string></esc_smart_terrain_7_11>
+		<esc_smart_terrain_5_9><string>Grain Elevator</string></esc_smart_terrain_5_9>
+		<esc_smart_terrain_4_9><string>Underpass</string></esc_smart_terrain_4_9>
+		<esc_smart_terrain_6_8><string>Collapsed Bridge</string></esc_smart_terrain_6_8>
+		<esc_smart_terrain_8_10><string>Hill Encampment</string></esc_smart_terrain_8_10>
+		<esc_smart_terrain_8_9><string>Bonfire in the Forest</string></esc_smart_terrain_8_9>
+		<esc_smart_terrain_9_7><string>Trackside Camp</string></esc_smart_terrain_9_7>
+		<esc_smart_terrain_6_6><string>Abandoned Houses</string></esc_smart_terrain_6_6>
+		<esc_smart_terrain_5_7><string>Old Farmstead</string></esc_smart_terrain_5_7>
+		<esc_smart_terrain_3_7><string>Bonfire near rocks</string></esc_smart_terrain_3_7>
+		<esc_smart_terrain_5_6><string>Bonfire in the Forest</string></esc_smart_terrain_5_6>
+		<esc_smart_terrain_5_4><string>Campfire near the Road</string></esc_smart_terrain_5_4>
+		<esc_smart_terrain_5_2><string>Northern Outpost</string></esc_smart_terrain_5_2>
+		<ds_ptr4><string>Derelict Truck</string></ds_ptr4>
+		<ds2_lager_st><string>Cliffside Camp</string></ds2_lager_st>
+		<ds2_st_dogs><string>Forest Rally Point</string></ds2_st_dogs>
+		<ds_grverfer2><string>Roadside Rally Point</string></ds_grverfer2>
+		<ds_ptr2><string>Resting Area</string></ds_ptr2>
+		<ds_deb1><string>Road Block</string></ds_deb1>
+		<ds_kem2><string>Gas Station</string></ds_kem2>
+		<ds2_domik_st><string>Forest Hideout</string></ds2_domik_st>
+		<ds_boars_nest><string>Cliffside Rally Point</string></ds_boars_nest>
+		<ds2_st_hoofs><string>Ambush Site</string></ds2_st_hoofs>
+		<ds_ptr><string>Wrecked Railway Bridge</string></ds_ptr>
+		<ds_ptr3><string>Radioactive Truck Stop</string></ds_ptr3>
+		<ds_kem3><string>Small Bridge</string></ds_kem3>
+		<ds_kem1><string>Dark Valley Passing</string></ds_kem1>
+		<mar_smart_terrain_base><string>Hidden Base</string></mar_smart_terrain_base>
+		<mar_smart_terrain_5_12><string>Fishing Hamlet</string></mar_smart_terrain_5_12>
+		<mar_smart_terrain_6_11><string>Lookout Tower</string></mar_smart_terrain_6_11>
+		<mar_smart_terrain_8_11><string>Destroyed Church</string></mar_smart_terrain_8_11>
+		<mar_smart_terrain_11_11><string>Southern Village</string></mar_smart_terrain_11_11>
+		<mar_smart_terrain_10_10><string>Campfire near Pond</string></mar_smart_terrain_10_10>
+		<mar_smart_terrain_8_9><string>Road Edge Camp</string></mar_smart_terrain_8_9>
+		<mar_smart_terrain_6_10><string>Small Pond</string></mar_smart_terrain_6_10>
+		<mar_smart_terrain_3_10><string>Forward Post</string></mar_smart_terrain_3_10>
+		<mar_smart_terrain_doc_2><string>Solitary Lookout</string></mar_smart_terrain_doc_2>
+		<mar_smart_terrain_5_8><string>Pumping Station</string></mar_smart_terrain_5_8>
+		<mar_smart_terrain_6_8><string>Boat Cementery</string></mar_smart_terrain_6_8>
+		<mar_smart_terrain_8_8><string>Burned Hamlet</string></mar_smart_terrain_8_8>
+		<mar_smart_terrain_10_7><string>Bonfire near Road</string></mar_smart_terrain_10_7>
+		<mar_smart_terrain_3_7><string>Campsite</string></mar_smart_terrain_3_7>
+		<mar_smart_terrain_4_7><string>Eery Bonfire</string></mar_smart_terrain_4_7>
+		<mar_smart_terrain_6_7><string>Pipe Barricades</string></mar_smart_terrain_6_7>
+		<mar_smart_terrain_7_7><string>Campfire in the Open</string></mar_smart_terrain_7_7>
+		<mar_smart_terrain_10_5><string>Machine Yard</string></mar_smart_terrain_10_5>
+		<mar_smart_terrain_8_4><string>Roadside Campfire</string></mar_smart_terrain_8_4>
+		<mar_smart_terrain_6_4><string>Makeshift Camp</string></mar_smart_terrain_6_4>
+		<mar_smart_terrain_4_5><string>Village Ruins</string></mar_smart_terrain_4_5>
+		<mar_smart_terrain_3_3><string>Fishing Docks</string></mar_smart_terrain_3_3>
+		<mar_smart_terrain_doc><string>Trench</string></mar_smart_terrain_doc>
+		<mar_smart_terrain_12_2><string>Northern Village</string></mar_smart_terrain_12_2>
+		<mar_smart_terrain_11_3><string>Fire near Truck</string></mar_smart_terrain_11_3>
+		<mar_smart_terrain_7_3><string>Encampment near Trainwreck</string></mar_smart_terrain_7_3>
+		<gar_smart_terrain_3_7><string>Vehicle Graveyard</string></gar_smart_terrain_3_7>
+		<gar_smart_terrain_6_7><string>Vantage Point</string></gar_smart_terrain_6_7>
+		<gar_smart_terrain_5_6><string>Fallen Crane</string></gar_smart_terrain_5_6>
+		<gar_smart_terrain_6_6><string>Forest Hideout</string></gar_smart_terrain_6_6>
+		<gar_smart_terrain_1_7><string>Makeshift Outpost</string></gar_smart_terrain_1_7>
+		<gar_smart_terrain_3_5><string>Train Depot</string></gar_smart_terrain_3_5>
+		<gar_smart_terrain_2_4><string>Hideout behind Pipes</string></gar_smart_terrain_2_4>
+		<gar_smart_terrain_1_5><string>Road Blockade</string></gar_smart_terrain_1_5>
+		<gar_smart_terrain_4_5><string>Bus Stop</string></gar_smart_terrain_4_5>
+		<gar_smart_terrain_5_5><string>Garbage Encampment</string></gar_smart_terrain_5_5>
+		<gar_smart_terrain_7_4><string>Small Outpost</string></gar_smart_terrain_7_4>
+		<gar_smart_terrain_6_3><string>Flea Market</string></gar_smart_terrain_6_3>
+		<gar_smart_terrain_6_1><string>Hidden Camp</string></gar_smart_terrain_6_1>
+		<gar_smart_terrain_5_2><string>Fortified Outpost</string></gar_smart_terrain_5_2>
+		<gar_smart_terrain_4_2><string>Gravel Pit</string></gar_smart_terrain_4_2>
+		<gar_smart_terrain_5_4><string>Roadside Post</string></gar_smart_terrain_5_4>
+		<gar_smart_terrain_8_3><string>Western Outpost</string></gar_smart_terrain_8_3>
+		<gar_smart_terrain_8_5><string>Backwood Camp</string></gar_smart_terrain_8_5>
+		<gar_smart_terrain_5_8><string>Crossing Point</string></gar_smart_terrain_5_8>
+		<agr_smart_terrain_6_4><string>Tunnel Lair</string></agr_smart_terrain_6_4>
+		<agr_smart_terrain_5_3><string>Fortified Train Wagon</string></agr_smart_terrain_5_3>
+		<agr_smart_terrain_5_2><string>Hilltop Encampment</string></agr_smart_terrain_5_2>
+		<agr_smart_terrain_2_2><string>Bonfire near Boulders</string></agr_smart_terrain_2_2>
+		<agr_smart_terrain_1_2><string>Swamp Camp</string></agr_smart_terrain_1_2>
+		<agr_smart_terrain_1_3><string>Radio Outpost</string></agr_smart_terrain_1_3>
+		<agr_smart_terrain_1_6_near_1><string>Northern Entrance</string></agr_smart_terrain_1_6_near_1>
+		<agr_smart_terrain_1_6><string>Research Institute</string></agr_smart_terrain_1_6>
+		<agr_smart_terrain_1_6_near_2><string>Eastern Entrance</string></agr_smart_terrain_1_6_near_2>
+		<agr_smart_terrain_4_6><string>Road Checkpoint</string></agr_smart_terrain_4_6>
+		<agr_smart_terrain_5_7><string>Camp near Underground</string></agr_smart_terrain_5_7>
+		<agr_smart_terrain_7_5><string>Dangerous Bonfire</string></agr_smart_terrain_7_5>
+		<agr_smart_terrain_4_4><string>Factory Complex</string></agr_smart_terrain_4_4>
+		<agr_smart_terrain_4_4_near_3><string>Factory Entrance</string></agr_smart_terrain_4_4_near_3>
+		<agr_smart_terrain_4_4_2><string>Backdoor Exit</string></agr_smart_terrain_4_4_2>
+		<agr_smart_terrain_4_4_near_1><string>Loading Bay</string></agr_smart_terrain_4_4_near_1>
+		<agr_smart_terrain_4_4_near_2><string>Escape</string></agr_smart_terrain_4_4_near_2>
+		<val_smart_terrain_7_4><string>Northern Factory</string></val_smart_terrain_7_4>
+		<val_smart_terrain_7_3><string>Factory Depot</string></val_smart_terrain_7_3>
+		<val_smart_terrain_9_4><string>Haunted Building</string></val_smart_terrain_9_4>
+		<val_smart_terrain_7_5><string>Administration Block</string></val_smart_terrain_7_5>
+		<val_smart_terrain_8_6><string>Factory Forward Outpost</string></val_smart_terrain_8_6>
+		<val_smart_terrain_9_2><string>Uprooted Tree</string></val_smart_terrain_9_2>
+		<val_smart_terrain_6_4><string>Hill Outpost</string></val_smart_terrain_6_4>
+		<val_smart_terrain_6_5><string>Camp in Ravine</string></val_smart_terrain_6_5>
+		<val_smart_terrain_8_7><string>Trailer Camp</string></val_smart_terrain_8_7>
+		<val_smart_terrain_7_8><string>Radio Island</string></val_smart_terrain_7_8>
+		<val_smart_terrain_8_9><string>Lonesome Island</string></val_smart_terrain_8_9>
+		<val_smart_terrain_1_2><string>Factory Backyard</string></val_smart_terrain_1_2>
+		<val_smart_terrain_9_6><string>Camp near Factory</string></val_smart_terrain_9_6>
+		<val_smart_terrain_9_10><string>Bonfire in a Slope</string></val_smart_terrain_9_10>
+		<val_smart_terrain_4_0><string>Pig Farm</string></val_smart_terrain_4_0>
+		<val_smart_terrain_5_10><string>Rally Point</string></val_smart_terrain_5_10>
+		<val_smart_terrain_3_0><string>Improvised Camp</string></val_smart_terrain_3_0>
+		<val_smart_terrain_7_11><string>Darkscape Passage</string></val_smart_terrain_7_11>
+		<yan_smart_terrain_6_4><string>Sakharov's Bunker</string></yan_smart_terrain_6_4>
+		<yan_smart_terrain_3_6><string>Lowlands</string></yan_smart_terrain_3_6>
+		<yan_smart_terrain_4_5><string>Substation</string></yan_smart_terrain_4_5>
+		<yan_smart_terrain_2_5><string>Factory Entrance</string></yan_smart_terrain_2_5>
+		<yan_smart_terrain_1_6><string>Anomaly Camp</string></yan_smart_terrain_1_6>
+		<yan_smart_terrain_3_4><string>Factory Shed</string></yan_smart_terrain_3_4>
+		<yan_smart_terrain_zombi_spawn><string>Collapsed Factory Crane</string></yan_smart_terrain_zombi_spawn>
+		<yan_smart_terrain_2_4><string>Mysterious Factory</string></yan_smart_terrain_2_4>
+		<yan_smart_terrain_5_5><string>Drainage Entrance</string></yan_smart_terrain_5_5>
+		<yan_smart_terrain_4_4><string>Hilltop</string></yan_smart_terrain_4_4>
+		<yan_smart_terrain_5_3><string>Lake Yantar</string></yan_smart_terrain_5_3>
+		<yan_smart_terrain_6_2><string>Vantage Point</string></yan_smart_terrain_6_2>
+		<yan_smart_terrain_4_2><string>Bonfire Anomaly Camp</string></yan_smart_terrain_4_2>
+		<yan_smart_terrain_snork_u><string>Snork's Lair</string></yan_smart_terrain_snork_u>
+		<ros_smart_stalker_killers1><string>Construction Site</string></ros_smart_stalker_killers1>
+		<ros_smart_monster7><string>Underpass</string></ros_smart_monster7>
+		<ros_smart_snork1><string>Radioactive Shed</string></ros_smart_snork1>
+		<ros_smart_killers1><string>Entrance</string></ros_smart_killers1>
+		<ros_smart_stalker1><string>Abandoned Construction Materials</string></ros_smart_stalker1>
+		<ros_smart_poltergeist2><string>Rundown Train Station</string></ros_smart_poltergeist2>
+		<ros_smart_monster5><string>Collapsed Tunnel</string></ros_smart_monster5>
+		<ros_smart_monster4><string>Coal Train</string></ros_smart_monster4>
+		<bar_zastava_2><string>Western Outpost</string></bar_zastava_2>
+		<bar_zastava_dogs_lair_2><string>Mutant Lair</string></bar_zastava_dogs_lair_2>
+		<bar_visitors><string>100 Rads Bar</string></bar_visitors>
+		<bar_dolg_general><string>Base Entrance</string></bar_dolg_general>
+		<bar_dolg_bunker><string>Makeshift Barracks</string></bar_dolg_bunker>
+		<bar_zastava><string>Southern Outpost</string></bar_zastava>
+		<bar_zastava_dogs_lair><string>Rostok Moat</string></bar_zastava_dogs_lair>
+		<trc_sim_20><string>Eastern Checkpoint</string></trc_sim_20>
+		<trc_sim_17><string>Camp behind Debris</string></trc_sim_17>
+		<trc_sim_7><string>Forest Vantage Point</string></trc_sim_7>
+		<trc_sim_21><string>Backwoods</string></trc_sim_21>
+		<trc_sim_4><string>Hilltop near burned house</string></trc_sim_4>
+		<trc_sim_18><string>Camp between Trucks</string></trc_sim_18>
+		<trc_sim_1><string>Observation Post</string></trc_sim_1>
+		<trc_sim_2><string>Camp near Containers</string></trc_sim_2>
+		<trc_sim_3><string>Road Fork</string></trc_sim_3>
+		<trc_sim_12><string>Forest Hideout</string></trc_sim_12>
+		<trc_sim_10><string>Forest Nook</string></trc_sim_10>
+		<trc_sim_11><string>Military Vehicles Scrapyard</string></trc_sim_11>
+		<trc_sim_14><string>Fire Engine Scrapyard</string></trc_sim_14>
+		<trc_sim_15><string>Helicopter Scrapyard</string></trc_sim_15>
+		<trc_sim_6><string>Lookout Tower</string></trc_sim_6>
+		<trc_sim_19><string>Truck Scrapyard</string></trc_sim_19>
+		<trc_sim_5><string>Crossroad</string></trc_sim_5>
+		<trc_sim_16><string>Scrapyard Outskirts</string></trc_sim_16>
+		<trc_sim_9><string>Hilltop</string></trc_sim_9>
+		<trc_sim_13><string>Gathering Spot near Ravine</string></trc_sim_13>
+		<trc_sim_8><string>Tanker Truck Scrapyard</string></trc_sim_8>
+		<cit_bandits_2><string>Isolated Houses</string></cit_bandits_2>
+		<cit_kanaliz1><string>City Vantage Point</string></cit_kanaliz1>
+		<cit_bandits><string>Abandoned School</string></cit_bandits>
+		<cit_killers><string>Sports Center</string></cit_killers>
+		<cit_killers_vs_bandits><string>Derelict Monoblock</string></cit_killers_vs_bandits>
+		<cit_killers_2><string>Destroyed Houses</string></cit_killers_2>
+		<cit_kanaliz2><string>Terrain Depression</string></cit_kanaliz2>
+		<zombie_smart_ds_mlr_1><string>Dead Yard</string></zombie_smart_ds_mlr_1>
+		<zombie_smart_ds_mlr_2><string>Apartments</string></zombie_smart_ds_mlr_2>
+		<mil_smart_terrain_7_4><string>Abandoned Village</string></mil_smart_terrain_7_4>
+		<mil_smart_terrain_7_12><string>Military Base</string></mil_smart_terrain_7_12>
+		<mil_smart_terrain_8_3><string>Hidden Shelter</string></mil_smart_terrain_8_3>
+		<mil_smart_terrain_2_10><string>Bloodsucker Vilalge</string></mil_smart_terrain_2_10>
+		<mil_smart_terrain_4_3><string>Town Watchtower</string></mil_smart_terrain_4_3>
+		<mil_smart_terrain_4_2><string>Village Basic Services</string></mil_smart_terrain_4_2>
+		<mil_smart_terrain_2_2><string>Fortified Checkpoint</string></mil_smart_terrain_2_2>
+		<mil_smart_terrain_2_4><string>Abandoned Farmstead</string></mil_smart_terrain_2_4>
+		<mil_smart_terrain_2_1><string>Hideout</string></mil_smart_terrain_2_1>
+		<mil_smart_terrain_2_6><string>Fallen Helicopter</string></mil_smart_terrain_2_6>
+		<mil_smart_terrain_3_8><string>The Barrier</string></mil_smart_terrain_3_8>
+		<mil_smart_terrain_4_8><string>Barrier Lookout</string></mil_smart_terrain_4_8>
+		<mil_smart_terrain_4_7><string>Roadside Encampment</string></mil_smart_terrain_4_7>
+		<mil_smart_terrain_7_8><string>Military Base Entrance</string></mil_smart_terrain_7_8>
+		<mil_smart_terrain_7_10><string>Destroyed Substation</string></mil_smart_terrain_7_10>
+		<mil_smart_terrain_7_7><string>Military Base Common Grounds</string></mil_smart_terrain_7_7>
+		<mil_smart_terrain_4_5><string>Camp in the Open</string></mil_smart_terrain_4_5>
+		<rad_entrance><string>Ruined Checkpoint</string></rad_entrance>
+		<rad_valley><string>Abandoned Tank</string></rad_valley>
+		<rad_after_valley><string>Vehicles Left Behind</string></rad_after_valley>
+		<rad2_prip_teleport><string>Secret Facility</string></rad2_prip_teleport>
+		<rad2_loner_0001><string>Road Block</string></rad2_loner_0001>
+		<rad_snork1><string>Eery Hideout</string></rad_snork1>
+		<rad_zombied1><string>Mutant Lair</string></rad_zombied1>
+		<rad_snork2><string>Passage</string></rad_snork2>
+		<rad_pseudodogs><string>Hideout near Helicopter</string></rad_pseudodogs>
+		<rad_bloodsucker><string>Rally Point by the Fence</string></rad_bloodsucker>
+		<rad_zombied2><string>Lonesome Spot</string></rad_zombied2>
+		<rad_antenna_patrol><string>Brain Scorcher</string></rad_antenna_patrol>
+		<rad_antenna_monolith><string>Brain Scorcher Entrance</string></rad_antenna_monolith>
+		<rad_antenna_camper><string>Tunnel Entrance</string></rad_antenna_camper>
+		<rad2_loner_0002><string>Sandbags</string></rad2_loner_0002>
+		<rad2_loner_0000><string>Forward Post</string></rad2_loner_0000>
+		<rad_valley_dogs><string>Dog's Lair</string></rad_valley_dogs>
+		<red_smart_terrain_6_3><string>Devilish Encampment</string></red_smart_terrain_6_3>
+		<red_smart_terrain_monsters><string>Abandoned Tank</string></red_smart_terrain_monsters>
+		<red_smart_terrain_monsters_2><string>Mining Shaft</string></red_smart_terrain_monsters_2>
+		<red_smart_terrain_6_6><string>Bonfire in the forest</string></red_smart_terrain_6_6>
+		<red_smart_terrain_bridge><string>Limansk Bridge</string></red_smart_terrain_bridge>
+		<red_smart_terrain_5_5><string>Hiding place near rocks</string></red_smart_terrain_5_5>
+		<red_smart_terrain_5_6><string>Forest Glade</string></red_smart_terrain_5_6>
+		<red_smart_terrain_monsters_3><string>Known Den</string></red_smart_terrain_monsters_3>
+		<red_smart_terrain_4_5><string>Old Forest Camp</string></red_smart_terrain_4_5>
+		<red_smart_terrain_4_3><string>Clearing</string></red_smart_terrain_4_3>
+		<red_smart_terrain_3_3><string>Gathering Spot</string></red_smart_terrain_3_3>
+		<red_smart_terrain_4_2><string>Camp by the Entrance</string></red_smart_terrain_4_2>
+		<red_smart_terrain_3_1><string>Abandoned Checkpoint</string></red_smart_terrain_3_1>
+		<red_smart_terrain_3_2><string>Mine Barracks</string></red_smart_terrain_3_2>
+		<red_bridge_bandit_smart_skirmish><string>Limansk Tunnel</string></red_bridge_bandit_smart_skirmish>
+		<lim_smart_terrain_1><string>Camp near destroyed house</string></lim_smart_terrain_1>
+		<lim_smart_terrain_3><string>Checkpoint</string></lim_smart_terrain_3>
+		<lim_smart_terrain_4><string>Anomaly barrier</string></lim_smart_terrain_4>
+		<lim_smart_terrain_5><string>Passage inside house</string></lim_smart_terrain_5>
+		<lim_smart_terrain_6><string>Abandoned Building</string></lim_smart_terrain_6>
+		<lim_smart_terrain_7><string>Destroyed Bridge</string></lim_smart_terrain_7>
+		<lim_smart_terrain_8><string>Substation near sheds</string></lim_smart_terrain_8>
+		<lim_smart_terrain_9><string>Old construction site</string></lim_smart_terrain_9>
+		<lim_smart_terrain_10><string>Run Down House</string></lim_smart_terrain_10>
+		<pri_smart_neutral_stalker1><string>Camp in Burned Pit</string></pri_smart_neutral_stalker1>
+		<pri_smart_monolith_stalker2><string>Encampment near Monoblocks</string></pri_smart_monolith_stalker2>
+		<pri_smart_monster_lair1><string>Guard Post near trailer</string></pri_smart_monster_lair1>
+		<pri_smart_monolith_stalker3><string>Main Road</string></pri_smart_monolith_stalker3>
+		<pri_smart_controler_lair1><string>Deserted Building</string></pri_smart_controler_lair1>
+		<pri_smart_monolith_stalker4><string>Outpost near Statue</string></pri_smart_monolith_stalker4>
+		<pri_depot><string>Bus Station</string></pri_depot>
+		<pri_smart_controler_lair2><string>Camp near rusted buses</string></pri_smart_controler_lair2>
+		<pri_smart_snork_lair2><string>Collapsed Lenin Statue</string></pri_smart_snork_lair2>
+		<pri_smart_tushkano_lair1><string>Pripyat Hotel</string></pri_smart_tushkano_lair1>
+		<pri_smart_snork_lair1><string>Camp near Radioactive Ruins</string></pri_smart_snork_lair1>
+		<pri_monolith><string>Cultural Center</string></pri_monolith>
+		<pri_smart_monolith_stalker6><string>Stadium Entrance</string></pri_smart_monolith_stalker6>
+		<pri_smart_pseudodog_lair1><string>Lonesome Camp</string></pri_smart_pseudodog_lair1>
+		<pri_smart_giant_lair1><string>Stadium Arena</string></pri_smart_giant_lair1>
+		<pri_smart_bloodsucker_lair1><string>Old Market</string></pri_smart_bloodsucker_lair1>
+		<gen_smart_terrain_cemetery><string>Graveyard</string></gen_smart_terrain_cemetery>
+		<gen_smart_terrain_junk><string>Collapsed Crane</string></gen_smart_terrain_junk>
+		<gen_smart_terrain_lab_entrance_2><string>Abandoned Substation</string></gen_smart_terrain_lab_entrance_2>
+		<gen_smart_terrain_lab_entrance><string>War Lab Surface</string></gen_smart_terrain_lab_entrance>
+		<gen_smart_terrain_forest><string>Eery Forest Hideout</string></gen_smart_terrain_forest>
+		<gen_smart_terrain_urod><string>Lookout</string></gen_smart_terrain_urod>
+		<gen_smart_terrain_military><string>Abandoned Checkpoint</string></gen_smart_terrain_military>
+		<pri_b36_smart_terrain><string>River Port</string></pri_b36_smart_terrain>
+		<pri_sim_2><string>Dead End Road</string></pri_sim_2>
+		<pri_a28_heli><string>Theater Courtyard</string></pri_a28_heli>
+		<pri_sim_1><string>Prometheus Movie Theater</string></pri_sim_1>
+		<pri_b303><string>Old Service Center</string></pri_b303>
+		<pri_a28_evac><string>Apartment Building Parking Lot</string></pri_a28_evac>
+		<pri_b302><string>Hideout</string></pri_b302>
+		<pri_sim_6><string>Hospital back alley</string></pri_sim_6>
+		<pri_a17><string>Hospital</string></pri_a17>
+		<pri_b301><string>Destroyed School</string></pri_b301>
+		<pri_a28_school><string>School Gate</string></pri_a28_school>
+		<pri_b306><string>Yubileiny Service Center</string></pri_b306>
+		<pri_sim_10><string>Devilish Road</string></pri_sim_10>
+		<pri_sim_12><string>Mutant Lair</string></pri_sim_12>
+		<pri_a16><string>Laundromat</string></pri_a16>
+		<pri_a28_base><string>Laundromat Frontyard</string></pri_a28_base>
+		<pri_b35_military><string>City Lookout</string></pri_b35_military>
+		<pri_sim_5><string>Monoblock Passage</string></pri_sim_5>
+		<pri_a28_shop><string>Derelict Store</string></pri_a28_shop>
+		<pri_a28_arch><string>Building Arch</string></pri_a28_arch>
+		<pri_a22_smart_terrain><string>Camp between Apartments</string></pri_a22_smart_terrain>
+		<pri_sim_3><string>Kindergarten Gate</string></pri_sim_3>
+		<pri_a25_smart_terrain><string>Kindergarten</string></pri_a25_smart_terrain>
+		<pri_b307><string>Fire Park</string></pri_b307>
+		<pri_sim_7><string>Lonely Corner</string></pri_sim_7>
+		<pri_sim_9><string>Camp near Substation</string></pri_sim_9>
+		<pri_a21_smart_terrain><string>Grocery Store</string></pri_a21_smart_terrain>
+		<pri_sim_8><string>Dog Lair</string></pri_sim_8>
+		<pri_sim_11><string>Open Camp</string></pri_sim_11>
+		<pri_a18_smart_terrain><string>Book Store</string></pri_a18_smart_terrain>
+		<pri_b304_monsters_smart_terrain><string>Department Store</string></pri_b304_monsters_smart_terrain>
+		<pri_sim_4><string>Bus Station</string></pri_sim_4>
+		<pri_b35_mercs><string>Aparment Complex</string></pri_b35_mercs>
+		<pri_b305_dogs><string>Apartment Complex Backyard</string></pri_b305_dogs>
+		<pri_a15><string>Sewer Entrance</string></pri_a15>
+		<jup_a12><string>Container Warehouse</string></jup_a12>
+		<jup_sim_10><string>Lair</string></jup_sim_10>
+		<jup_a12_merc><string>Road Post near Car</string></jup_a12_merc>
+		<jup_sim_><string>Collapsed Train Tunnel</string></jup_sim_>
+		<jup_b203><string>Ventilation Complex Underground</string></jup_b203>
+		<jup_b212><string>Ventilation Complex</string></jup_b212>
+		<jup_b32><string>Parking Lot</string></jup_b32>
+		<jup_sim_1><string>Camp near tracks</string></jup_sim_1>
+		<jup_b205_smart_terrain><string>Volkhov AA Complex</string></jup_b205_smart_terrain>
+		<jup_sim_16><string>Camp near Lake</string></jup_sim_16>
+		<jup_sim_9><string>Zombie Territory</string></jup_sim_9>
+		<jup_b19><string>Kopachy Village</string></jup_b19>
+		<jup_b6_anom_2><string>Kopachy Lookout</string></jup_b6_anom_2>
+		<jup_b1><string>North-western Tunnel</string></jup_b1>
+		<jup_b46><string>Cooling Tower</string></jup_b46>
+		<jup_sim_21><string>Lonesome Hideout</string></jup_sim_21>
+		<jup_sim_8><string>Marsh</string></jup_sim_8>
+		<jup_sim_14><string>Mutant Lair</string></jup_sim_14>
+		<jup_b202><string>Railway Station</string></jup_b202>
+		<jup_a6><string>Yanov Station</string></jup_a6>
+		<jup_b211><string>Camp near the Marsh</string></jup_b211>
+		<jup_sim_20><string>Wrecked Bridge</string></jup_sim_20>
+		<jup_b200><string>Jupiter Lookout</string></jup_b200>
+		<jup_b200_tushkan_smart_terrain><string>Cement Factory</string></jup_b200_tushkan_smart_terrain>
+		<jup_sim_7><string>Qurary Lookout</string></jup_sim_7>
+		<jup_b25><string>Quarry</string></jup_b25>
+		<jup_b207><string>Improvised Outpost</string></jup_b207>
+		<jup_b207_depot_attack><string>Open Plains</string></jup_b207_depot_attack>
+		<jup_sim_15><string>Hilltop</string></jup_sim_15>
+		<jup_b206><string>Roadside Camp</string></jup_b206>
+		<jup_a10_smart_terrain><string>Checkpoint</string></jup_a10_smart_terrain>
+		<jup_b41><string>Hermann's Bunker</string></jup_b41>
+		<jup_sim_6><string>Quarry Slope</string></jup_sim_6>
+		<jup_b209><string>Bitumen Anomaly Entrance</string></jup_b209>
+		<jup_sim_5><string>Road Fork</string></jup_sim_5>
+		<jup_sim_4><string>Abandoned Engine</string></jup_sim_4>
+		<jup_b204><string>Canal Outpost</string></jup_b204>
+		<jup_sim_11><string>Backwoods</string></jup_sim_11>
+		<jup_sim_12><string>Camp infront of Complex</string></jup_sim_12>
+		<jup_sim_18><string>Jupiter Factory Depot</string></jup_sim_18>
+		<jup_sim_17><string>Dry Canal</string></jup_sim_17>
+		<jup_a9><string>Factory Entrance</string></jup_a9>
+		<jup_b47><string>Inner Roads</string></jup_b47>
+		<jup_sim_19><string>Factory Junkyard</string></jup_sim_19>
+		<jup_b8_smart_terrain><string>Fallen Hellicopter</string></jup_b8_smart_terrain>
+		<jup_b219><string>Factory</string></jup_b219>
+		<jup_b4><string>Hideout under Bridge</string></jup_b4>
+		<jup_sim_3><string>Shallow Swamp</string></jup_sim_3>
+		<jup_sim_13><string>Dangerous Camp</string></jup_sim_13>
+		<jup_b205_smart_terrain_tushkano><string>Volkhov Underground</string></jup_b205_smart_terrain_tushkano>
+		<jup_sim_2><string>Western Tunnel</string></jup_sim_2>
+		<jup_b208><string>Eastern Tunnel</string></jup_b208>
+		<depo_terrain><string>Factory Underground</string></depo_terrain>
+		<aes_smart_terrain_monolit_blockpost4><string>Power Station</string></aes_smart_terrain_monolit_blockpost4>
+		<aes_smart_terrain_monolit_blockpost2><string>Oil Tankers</string></aes_smart_terrain_monolit_blockpost2>
+		<aes_smart_terrain_monolit_blockpost><string>Power Plant Entrance</string></aes_smart_terrain_monolit_blockpost>
+		<aes_smart_terrain_soldier2><string>Office Complex</string></aes_smart_terrain_soldier2>
+		<aes_smart_terrain_monsters1><string>Main Road</string></aes_smart_terrain_monsters1>
+		<aes_smart_terrain_monsters2><string>Distant Camp</string></aes_smart_terrain_monsters2>
+		<aes_smart_terrain_monsters3><string>Transmission Towers</string></aes_smart_terrain_monsters3>
+		<aes_smart_terran_soldier><string>Outpost</string></aes_smart_terran_soldier>
+		<aes_smart_terrain_monsters4><string>Lonely Camp</string></aes_smart_terrain_monsters4>
+		<aes2_monolith_snipers_2><string>Inner Camp</string></aes2_monolith_snipers_2>
+		<aes2_monolith_snipers_1><string>Rooftops</string></aes2_monolith_snipers_1>
+		<aes2_monolith_camp1><string>Big Encampment</string></aes2_monolith_camp1>
+		<aes2_monolith_camp2><string>Inner Lookout</string></aes2_monolith_camp2>
+		<aes2_monsters2><string>Landing Zone</string></aes2_monsters2>
+		<aes2_monolith_camp3><string>Rooftop Camp</string></aes2_monolith_camp3>
+		<aes2_monsters1><string>Backdoor Exit</string></aes2_monsters1>
+		<aes2_monolith_snipers_3><string>Power Plant Depot</string></aes2_monolith_snipers_3>
+		<aes2_monolith_camp4><string>Storage in Rooftop</string></aes2_monolith_camp4>
+		<zat_b40_smart_terrain><string>Processing Station</string></zat_b40_smart_terrain>
+		<zat_sim_10><string>Devilish Backwoods</string></zat_sim_10>
+		<zat_sim_14><string>Southern Plateau</string></zat_sim_14>
+		<zat_b12><string>Preobrazhensky Bridge</string></zat_b12>
+		<zat_sim_11><string>Makeshift Camp</string></zat_sim_11>
+		<zat_b54><string>Scar Camp</string></zat_b54>
+		<zat_sim_24><string>River Crossing</string></zat_sim_24>
+		<zat_b5_smart_terrain><string>Ranger Station</string></zat_b5_smart_terrain>
+		<zat_sim_28><string>Hideout near Bridge</string></zat_sim_28>
+		<zat_sim_16><string>Mutant Lair</string></zat_sim_16>
+		<zat_b14_smart_terrain><string>Dredge Station</string></zat_b14_smart_terrain>
+		<zat_sim_18><string>Lonesome Hills</string></zat_sim_18>
+		<zat_sim_1><string>Lair in the Hills</string></zat_sim_1>
+		<zat_b53><string>Boiler Anomaly Camp</string></zat_b53>
+		<zat_sim_29><string>Wooded Hill</string></zat_sim_29>
+		<zat_a1><string>Remote Camping Place</string></zat_a1>
+		<zat_sim_15><string>Northeastern River Vantage Point</string></zat_sim_15>
+		<zat_b42_smart_terrain><string>Old Pier</string></zat_b42_smart_terrain>
+		<zat_sim_2><string>Shore Camp</string></zat_sim_2>
+		<zat_sim_30><string>Forgotten Hills</string></zat_sim_30>
+		<zat_sim_3><string>North River Vantage Point</string></zat_sim_3>
+		<zat_sim_19><string>Dangerous Hilltop</string></zat_sim_19>
+		<zat_sim_4><string>Northern Road</string></zat_sim_4>
+		<zat_b104_zombied><string>Abandoned Sawmill</string></zat_b104_zombied>
+		<zat_sim_5><string>Hideout behind Boulders</string></zat_sim_5>
+		<zat_b101><string>Deadly Encampment</string></zat_b101>
+		<zat_sim_6><string>Anomaly Swamp Lookout</string></zat_sim_6>
+		<zat_b38><string>Krug Antenna Complex</string></zat_b38>
+		<zat_b38u><string>Complex Ventilation</string></zat_b38u>
+		<zat_sim_7><string>Complex Backwoods</string></zat_sim_7>
+		<zat_sim_8><string>Mutant Den</string></zat_sim_8>
+		<zat_sim_26><string>Old Forest Camp</string></zat_sim_26>
+		<zat_b39><string>Oakpine Anomaly Camp</string></zat_b39>
+		<zat_sim_25><string>Fueling Station</string></zat_sim_25>
+		<zat_sim_13><string>Roadside Camp</string></zat_sim_13>
+		<zat_b33><string>Snork Den</string></zat_b33>
+		<zat_b55><string>Claw Anomaly Camp</string></zat_b55>
+		<zat_b100><string>Iron Forest</string></zat_b100>
+		<zat_a23_smart_terrain><string>Crashed Helicopter</string></zat_a23_smart_terrain>
+		<zat_sim_9><string>Iron Forest Backwoods</string></zat_sim_9>
+		<zat_b103_merc_smart><string>Substation Workshops</string></zat_b103_merc_smart>
+		<zat_b56><string>Circus Anomaly Camp</string></zat_b56>
+		<zat_stalker_base_smart><string>Skadovsk Shipwreck</string></zat_stalker_base_smart>
+		<zat_sim_20><string>Underground Entrance</string></zat_sim_20>
+		<zat_b20_smart_terrain><string>Burnt Farmstead</string></zat_b20_smart_terrain>
+		<zat_b28><string>Secret Cave</string></zat_b28>
+		<zat_b106_smart_terrain><string>Izumrudnoye</string></zat_b106_smart_terrain>
+		<zat_sim_17><string>Underground Secret Entrance</string></zat_sim_17>
+		<zat_sim_21><string>Central Vantage Point</string></zat_sim_21>
+		<zat_sim_27><string>Shallow River</string></zat_sim_27>
+		<zat_b7_stalker_raider><string>Shevchenko Engine Room</string></zat_b7_stalker_raider>
+		<zat_b7><string>Shevchenko Shipwreck</string></zat_b7>
+		<zat_sim_23><string>Swampy River</string></zat_sim_23>
+		<zat_b18><string>Old Barge</string></zat_b18>
+		<zat_medic_home_start><string>Dock Camp</string></zat_medic_home_start>
+		<zat_b52><string>Dock Cranes</string></zat_b52>
+		<zat_sim_12><string>Roadside Picnic</string></zat_sim_12>
+		<zat_sim_22><string>Hill</string></zat_sim_22>
+		<zat_medic_home_smart><string>Abandoned home</string></zat_medic_home_smart>
+		<esc_smart_terrain_9_10><string>Bonfire near the Tunnel</string></esc_smart_terrain_9_10>
+		<agr_smart_terrain_7_4><string>Road to the Garbage</string></agr_smart_terrain_7_4>
+		<agr_smart_terrain_5_4><string>Fork in the Road</string></agr_smart_terrain_5_4>
+		<agr_smart_terrain_6_6><string>Makeshift Camp</string></agr_smart_terrain_6_6>
+		<pol_sim_1><string>Factory Yard</string></pol_sim_1>
+		<pol_smart_terrain_1_1><string>Village</string></pol_smart_terrain_1_1>
+		<pol_smart_terrain_1_2><string>Canteen №14</string></pol_smart_terrain_1_2>
+		<pol_smart_terrain_1_3><string>Old Car Park</string></pol_smart_terrain_1_3>
+		<pol_smart_terrain_2_1><string>Factory Administration</string></pol_smart_terrain_2_1>
+		<pol_smart_terrain_2_2><string>Factory Workshops</string></pol_smart_terrain_2_2>
+		<val_smart_terrain_5_8><string>Field Camp</string></val_smart_terrain_5_8>
+		<val_smart_terrain_5_7><string>End Outpost</string></val_smart_terrain_5_7>
+		<rad_prip_road><string>Concrete Slabs</string></rad_prip_road>
+		<rad_rusty_forest_center><string>Dead Forest</string></rad_rusty_forest_center>
+		<rad_freedom_vs_duty><string>Road to Pripyat</string></rad_freedom_vs_duty>
+		<rad2_rad_prip_road><string>Crossroad</string></rad2_rad_prip_road>
+		<hotel_poless_smart_alife><string>Hotel Backyard</string></hotel_poless_smart_alife>
+		<mlr_terrain><string>Theater Room</string></mlr_terrain>
+		<monolith_snipers_smart_1_mlr><string>Damnation Alley</string></monolith_snipers_smart_1_mlr>
+		<kbo_terrain><string>Service Center Entrance</string></kbo_terrain>
+		<pri_a16_mlr_copy><string>Laundromat Entrance</string></pri_a16_mlr_copy>
+		<gen_undeground_smart_mlr_burers><string>Burer's Lair</string></gen_undeground_smart_mlr_burers>
+		<gen_undeground_smart_mlr_giant><string>Pseudogiant's Lair</string></gen_undeground_smart_mlr_giant>
+		<gen_undeground_smart_mlr_controller><string>Controller's Lair</string></gen_undeground_smart_mlr_controller>
+	</eng>
+</root>

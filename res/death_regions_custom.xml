@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+	Your own map region names for death reports. This file is never overwritten by updates.
+	When PySAIC sees a region without a name, its log says "No name for region ..." with the id to use here.
+	Add one line per region inside <eng>, for example:
+		<esc_smart_terrain_2_12><string>Rookie Village</string></esc_smart_terrain_2_12>
+	Several <string> lines for one region are picked at random. A name here replaces the built-in one.
+-->
+<root>
+	<eng>
+	</eng>
+</root>

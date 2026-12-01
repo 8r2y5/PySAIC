@@ -17,6 +17,7 @@ from pysaic.entities import (
     InformationEvent,
     IrcEvent,
     OutgoingCTCP,
+    is_valid_region_id,
 )
 from pysaic.enums import (
     AppEventEnum,
@@ -250,6 +251,8 @@ class IncomingRouter(Router):
                 self._parse_saicrank(event.author.nick, message)
             case SAICCTCPEnum.SAICLOC:
                 self._parse_saicloc(event.author.nick, message)
+            case SAICCTCPEnum.SAICREGION:
+                self._parse_saicregion(event.author.nick, message)
             case SAICCTCPEnum.SAICAFK:
                 self._parse_saicafk(event.author.nick, message)
             case SAICCTCPEnum.SAICAVATAR:
@@ -419,6 +422,7 @@ class IncomingRouter(Router):
         if user.location != location:
             should_update = True
             user.location = location
+            user.region = ""
 
         if rank != user.rank:
             should_update = True
@@ -483,6 +487,9 @@ class IncomingRouter(Router):
         elif getattr(user, field) != value:
             logger.debug("Updating user %r field %r: %r", author, field, value)
             setattr(user, field, value)
+            if field == "location":
+                # region belongs to the old map, the new one comes separately
+                user.region = ""
 
         else:
             logger.debug(
@@ -514,6 +521,28 @@ class IncomingRouter(Router):
         self._parse_saic_generic_update(
             author, self._parse_location, "location", location
         )
+
+    def _parse_saicregion(self, author, message):
+        # SAICREGION 1/<smart terrain id or empty>
+        try:
+            version, region = message.split(" ", 1)[1].split("/", 1)
+        except (IndexError, ValueError):
+            logger.error("Invalid SAICREGION message: %r", message)
+            return
+        if version != "1":
+            logger.warning("Unsupported SAICREGION version: %r", version)
+            return
+        region = region.strip()
+        if not is_valid_region_id(region):
+            logger.error("Invalid region from %r: %r", author, region)
+            return
+        user = self.chat_users.get(author)
+        if user is None or user.region == region:
+            return
+        user.region = region
+        self.chat_users.set_user(author, user)
+        add_user_update_to_game(user)
+        self._update_ui_user_list()
 
     def _handle_blocked_user(self, event):
         logger.info('Blocked user "%s" message', event.author)

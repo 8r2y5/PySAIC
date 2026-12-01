@@ -84,6 +84,7 @@ class Player(ChatUser):
 
     def reset(self):
         self.location = LocationEnum.unknown
+        self.region = ""
         self.in_game = False
         self.rank = RankEnum.unknown
         self.reputation = ReputationEnum.unknown
@@ -97,6 +98,7 @@ class Player(ChatUser):
             name=self.name,
             faction=self.faction,
             location=self.location,
+            region=self.region,
             in_game=self.in_game,
             rank=self.rank,
             reputation=self.reputation,
