@@ -12,6 +12,48 @@
 local KEY_M1 = DIK_keys.MOUSE_1
 local KEY_M2 = DIK_keys.MOUSE_2
 
+-- Tooltip stats for partner items. UIInfoItem reads stats from a game
+-- object; partner cells have none, so condition-scaled stats show their
+-- 100% values (e.g. GAMMA pelt "Efficiency +100%" for an 85% pelt).
+-- While a partner cell is hovered, virtual_cond holds its section and
+-- condition, and the wrapped utils_ui.get_stats_value scales the stats the
+-- same way the game does for a real item (value * condition).
+local virtual_cond = nil -- { sec = <section>, cond = <0..1> }
+
+local function install_stats_patch()
+    if not utils_ui or utils_ui._pysaic_stats_patched or not utils_ui.get_stats_value then
+        return
+    end
+    utils_ui._pysaic_stats_patched = true
+    local original = utils_ui.get_stats_value
+    utils_ui.get_stats_value = function(obj, sec, gr, stat)
+        local v = virtual_cond
+        if obj or not v or sec ~= v.sec then
+            return original(obj, sec, gr, stat)
+        end
+        local g = gr
+        if type(g) == "string" and utils_ui.stats_table then
+            if utils_ui.prepare_stats_table then
+                utils_ui.prepare_stats_table()
+            end
+            g = utils_ui.stats_table[g]
+        end
+        if type(g) ~= "table" then
+            return original(obj, sec, gr, stat)
+        end
+        local vf = g.value_functor
+        if vf and vf[2] == "prop_condition" then
+            return (v.cond ~= 0) and v.cond
+        end
+        local value = original(obj, sec, gr, stat)
+        if value and g.condition then
+            value = value * v.cond
+        end
+        return (value and value ~= 0) and value
+    end
+end
+install_stats_patch()
+
 class "TradeGridWindow" (CUIScriptWnd)
 
 function TradeGridWindow:__init(session_id, partner_nick) super()
@@ -773,6 +815,16 @@ function TradeGridWindow:Update()
         self.hover_key = key
         self.item_info.id = nil
         self.item_info.section = nil
+
+        -- Condition for the tooltip stats of a hovered partner item (see
+        -- install_stats_patch); applied on the next frame's refresh.
+        virtual_cond = nil
+        local pcc = self.CC["partner"]
+        local ref_id = pcc and pcc.hover.idx and self.partner_cells[pcc.hover.idx]
+        local itm = ref_id and self.partner_offered_items[ref_id]
+        if itm and itm.amount_type == "single" then
+            virtual_cond = { sec = itm.item_id, cond = clamp(tonumber(itm.condition) or 1, 0, 1) }
+        end
     end
 end
 
@@ -863,6 +915,7 @@ function TradeGridWindow:Cancel(skip_notify)
     if not skip_notify then
         pysaic_io.send(string.format("TradeCancel/%s/user_cancelled", self.session_id))
     end
+    virtual_cond = nil
     if self.item_info then
         self.item_info:Update()
     end
