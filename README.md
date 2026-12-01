@@ -1,7 +1,8 @@
-# Python Stalker Anomaly IRC Client
-or PySAIC for short.
-Based on [CRCR / Chernobyl Relay Chat Rebirth](https://github.com/8r2y5/Chernobyl-Relay-Chat-Rebirth), rewritten in Python with additional features and improvements.
-Compatible with any Stalker Anomaly version and modpack that uses Stalker Anomaly.
+# Python Stalker Anomaly IRC Client (PySAIC)
+
+**PySAIC** is a standalone, feature-rich in-game IRC chat and multiplayer interaction client for *S.T.A.L.K.E.R.: Anomaly*, built from scratch in Python. While it is a separate project and **not** a fork or continuation of [CRCR / Chernobyl Relay Chat Rebirth](https://github.com/8r2y5/Chernobyl-Relay-Chat-Rebirth), it is protocol-compatible with CRCR so players using either client can see and chat with each other seamlessly.
+
+Beyond basic chat, PySAIC adds deep gameplay integration—including **cross-modpack item trading**, **money transfers**, **synced emissions**, **dynamic radio signal loss**, and **travel/death reports**. Compatible with any *S.T.A.L.K.E.R.: Anomaly* version and modpacks.
 
 ![preview](preview1.png)
 
@@ -97,6 +98,15 @@ Compatible with any Stalker Anomaly version and modpack that uses Stalker Anomal
   - Works on Windows or Linux.
 - **Supports [New Levels](https://www.moddb.com/mods/stalker-anomaly/addons/promzone-level)**
   - Compatible with Grimwood, Promzone, and Town Yuzhniy.
+
+
+## Vision & Philosophy
+
+Out in the Zone, you walk alone—**PySAIC** is not traditional co-op or server multiplayer, so you won't see other players physically walking around your world. Instead, it brings **asynchronous, *Dark Souls*-style multiplayer** to *S.T.A.L.K.E.R.: Anomaly* through your PDA or a minimal HUD chatbox:
+
+* **Shared presence:** Hear about fellow stalkers' travels, firefights, and deaths across the Zone in real time without breaking single-player immersion.
+* **Lightweight interaction:** Trade gear across modpacks, send rubles to someone in need, or weather the same emissions rolling through the Zone together.
+* **Drop-in & compatible:** Runs over IRC alongside your existing save and modlist with no dedicated servers required—and won't interfere with co-op mods like **xrRazom**.
 
 
 ## Ability to identify with IRC server
