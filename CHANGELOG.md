@@ -1,6 +1,6 @@
 # Changelog
 
-## `0.3.0b17` - 2026-12
+## `0.3.0b17` - 2026-12-01
 ### What's new:
  - **Drag-and-drop trade window:**
    - New trade window that looks like your inventory: just drag items from your backpack into your offer.
