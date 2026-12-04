@@ -1,16 +1,13 @@
 import logging
-from tkinter import END
 
 from pysaic.controllers.game import add_channel_message_to_game
-from pysaic.entities import IncomingEvent, OutgoingMessage, ChatUser
+from pysaic.entities import ChatUser, IncomingEvent, OutgoingMessage
 from pysaic.enums import FactionsEnum, HistoryMessageEnum
+from pysaic.history.types import MessageType
+from pysaic.ui.history.renderer import ChatLine, render_messages
 from pysaic.use_cases.irc_mode_to_user_type import parsed_mode_to_name
 from pysaic.use_cases.text import make_content_malformed
-from pysaic.use_cases.ui.utils import (
-    add_content_of_message_to_messages_list,
-    enable_disable,
-    get_faction_actor,
-)
+from pysaic.use_cases.ui.utils import get_faction_actor
 
 logger = logging.getLogger(__name__)
 
@@ -25,23 +22,28 @@ class TkinterMessageListController:
         created_at,
         use_static_nick_color: bool,
     ):
-        with enable_disable(messages_list):
-            messages_list.insert(
-                END, f"[{created_at.strftime('%H:%M:%S')}] ", "Time"
+        tags = [
+            (
+                chat_user.faction.name
+                if chat_user.faction
+                else FactionsEnum.Anonymous.name
             )
-            tags = [
-                (
-                    chat_user.faction.name
-                    if chat_user.faction
-                    else FactionsEnum.Anonymous.name
+        ]
+        if use_static_nick_color:
+            tags.append("OwnMessage")
+        render_messages(
+            messages_list,
+            hyperlinks,
+            [
+                ChatLine(
+                    created_at=created_at,
+                    content=content,
+                    author=f"{chat_user.name}",
+                    author_tags=tags,
+                    normalize=False,
                 )
-            ]
-            if use_static_nick_color:
-                tags.append("OwnMessage")
-            messages_list.insert(END, f"{chat_user.name}", tags)
-            add_content_of_message_to_messages_list(
-                messages_list, hyperlinks, f": {content}", ["Text"]
-            )
+            ],
+        )
 
 
 class OurMessageUseCase:
@@ -118,6 +120,14 @@ class OurMessageUseCase:
             self.chat_users.add_user(user.name, user)
 
         self._add_our_message(user, outgoing_message, target)
+        self.state.history.record(
+            channel=target or self.config.server.previous_channel,
+            msg_type=MessageType.pm if target else MessageType.chat,
+            content=content,
+            author=self.state.nick,
+            faction=user.faction,
+            created_at=outgoing_message.created_at,
+        )
 
         self.state.add_message(HistoryMessageEnum.channel, user, content)
         add_channel_message_to_game(

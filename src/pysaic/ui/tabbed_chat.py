@@ -55,6 +55,9 @@ class TabbedChat(Frame):
         self.configure(background=self.pysaic_config.colors.background.app)
 
         self.tabs = {}
+        # called with (tab_id, tab) when a new tab opens, e.g. to show its
+        # history; "main" exists before anyone can set it
+        self.on_tab_created = None
         self.add_tab("main", "Main")
 
         self.notebook.bind("<Button-3>", self.show_context_menu)
@@ -84,6 +87,11 @@ class TabbedChat(Frame):
             "has_unread_messages": False,
         }
         self._update_tab_style(tab_id)
+        if self.on_tab_created is not None:
+            try:
+                self.on_tab_created(tab_id, tab)
+            except Exception:
+                logger.exception("Could not prepare new tab %r", tab_id)
         return (tab, True)
 
     def get_tab(self, tab_id: str) -> ChatTab | None:

@@ -1,5 +1,15 @@
 # Changelog
 
+## `1.0.0`
+### What's new:
+ - **Chat history:**
+   - PySAIC now remembers your chat. When you start the app, the last messages from your channel are already there, and opening a private chat shows your earlier conversation with that player.
+   - A date line shows where a new day starts in the chat.
+   - New options in `Options` -> `Gameplay` -> **Chat history**: how long to keep messages (forever by default, or 30, 90 or 180 days), how many messages to show when the app starts (100 by default), and a **Clear History** button that deletes everything saved.
+   - Messages are saved only on your own computer.
+### What changed:
+### What fixed:
+
 ## `0.3.0b17` - 2026-12-01
 ### What's new:
  - **Drag-and-drop trade window:**

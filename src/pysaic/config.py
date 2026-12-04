@@ -14,6 +14,12 @@ from pysaic.enums import (
     FactionsEnum,
     UserListDisplayModeEnum,
 )
+from pysaic.history.types import (
+    DEFAULT_RETENTION_DAYS,
+    INITIAL_MESSAGES_DEFAULT,
+    clamp_initial_messages,
+    clamp_retention_days,
+)
 from pysaic.settings import PROJECT_PATH, THEMES_PATH, WORKDIR
 from pysaic.use_cases.avatar import (
     calculate_icon_based_on_faction_and_name,
@@ -439,6 +445,14 @@ class Config:
     use_static_nick_color: bool = BoolField(default=False)
     sync_hazards: bool = BoolField(default=False)
     sync_hazards_cooldown: int = ConfigField(default=45)
+    # local chat history: days to keep (0 = forever) and how many messages
+    # show up when the app starts or a private chat opens
+    history_retention_days: int = ConfigField(
+        default=DEFAULT_RETENTION_DAYS, loading=clamp_retention_days
+    )
+    history_initial_messages: int = ConfigField(
+        default=INITIAL_MESSAGES_DEFAULT, loading=clamp_initial_messages
+    )
 
     @classmethod
     def load_config(cls):

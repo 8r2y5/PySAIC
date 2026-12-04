@@ -15,12 +15,14 @@ from asyncirc.server import Server
 from pysaic.config import ColorsConfig, Config
 from pysaic.entities import IncomingEvent, IncomingQueue, OutgoingQueue
 from pysaic.enums import IrcEvents
+from pysaic.history.service import ChatHistory
 from pysaic.irc_protocol import PySaicIrcProtocol
 from pysaic.log.handlers import PySAICIRCLoggingHandler
 from pysaic.settings import (
     APP_IDENTITY,
     DEBUG,
     GAMEDATA_PATH,
+    HISTORY_DB_PATH,
     PROJECT_PATH,
     THEMES_PATH,
     WORKDIR,
@@ -237,6 +239,12 @@ def initialize_logging():
     logging.config.dictConfig(get_log_config())
 
 
+def open_chat_history(config: Config) -> ChatHistory:
+    history = ChatHistory.open(HISTORY_DB_PATH, config.server.host)
+    history.prune(config.history_retention_days)
+    return history
+
+
 def ensure_themes_exist():
     if not THEMES_PATH.exists():
         THEMES_PATH.mkdir()
@@ -271,6 +279,8 @@ def main():
     ensure_themes_exist()
     config = Config.load_config()
     state = State(config)
+    # before anything can write messages or the chat window loads them
+    state.history = open_chat_history(config)
 
     if DEBUG:
         pysaic_irc_logger_handler = PySAICIRCLoggingHandler(incoming_queue)
@@ -343,6 +353,13 @@ def main():
     incoming_queue.put_nowait(
         IncomingEvent.create_information_event(f"Starting {APP_IDENTITY}.")
     )
+    if state.history.unavailable_reason:
+        incoming_queue.put_nowait(
+            IncomingEvent.create_information_event(
+                "Chat history is not saved this session: "
+                f"{state.history.unavailable_reason}."
+            )
+        )
     logger.debug("Entering start processing")
     try:
         loop.run_until_complete(outgoing_process_task)
@@ -370,6 +387,7 @@ def main():
                 logger.warning("Could not send QUIT to server", exc_info=True)
 
         loop.close()
+        state.history.close()
 
     app.quit()
     sys.exit(0)

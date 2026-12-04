@@ -1,5 +1,5 @@
 import logging
-from tkinter import DISABLED, NORMAL, BooleanVar, StringVar
+from tkinter import DISABLED, NORMAL, BooleanVar, StringVar, messagebox
 
 from pysaic.config import (
     TRAVEL_MESSAGE_MIN_CHANCE,
@@ -8,6 +8,12 @@ from pysaic.config import (
 from pysaic.enums import (
     DeathReportTypeEnum,
     DisconnectOnNetworkDestructionSetting,
+)
+from pysaic.history.types import (
+    INITIAL_MESSAGES_MAX,
+    INITIAL_MESSAGES_MIN,
+    RETENTION_CHOICES,
+    clamp_initial_messages,
 )
 from pysaic.ui.options.base_tab import OptionsTab, read_int
 
@@ -37,6 +43,8 @@ class GameplayTab(OptionsTab):
         self._create_death_reports()
         self.section("Travel messages")
         self._create_travel_messages()
+        self.section("Chat history")
+        self._create_chat_history()
 
     def _create_network(self):
         self._disconnect_when_emission_var = StringVar(
@@ -191,3 +199,63 @@ class GameplayTab(OptionsTab):
             # show the value actually used (typed values below the minimum)
             self.travel_message_chance_spinbox.delete(0, "end")
             self.travel_message_chance_spinbox.insert(0, str(chance))
+
+    def _create_chat_history(self):
+        labels = list(RETENTION_CHOICES)
+        current = next(
+            (
+                label
+                for label, days in RETENTION_CHOICES.items()
+                if days == self.config.history_retention_days
+            ),
+            labels[0],
+        )
+        self.history_retention_var = StringVar(self, value=current)
+        self.add_option_menu(
+            "Keep chat history", self.history_retention_var, labels, 12
+        )
+        self.history_initial_spinbox = self.add_spinbox(
+            "Messages shown at start",
+            from_=INITIAL_MESSAGES_MIN,
+            to=INITIAL_MESSAGES_MAX,
+            increment=10,
+            value=self.config.history_initial_messages,
+        )
+        self.clear_history_button = self.button(
+            self, "Clear History", self._clear_history
+        )
+        self.add_row("Delete all saved messages", self.clear_history_button)
+
+        @self.options.add_save_callback
+        def save_chat_history():
+            self.config.history_retention_days = RETENTION_CHOICES.get(
+                self.history_retention_var.get(), 0
+            )
+            initial = clamp_initial_messages(
+                read_int(
+                    self.history_initial_spinbox,
+                    self.config.history_initial_messages,
+                    logger,
+                    "history messages at start",
+                )
+            )
+            self.config.history_initial_messages = initial
+            self.history_initial_spinbox.delete(0, "end")
+            self.history_initial_spinbox.insert(0, str(initial))
+            logger.debug(
+                "history_retention_days: %r, history_initial_messages: %r",
+                self.config.history_retention_days,
+                initial,
+            )
+
+    def _clear_history(self):
+        confirmed = messagebox.askyesno(
+            "Clear History",
+            "Delete all saved chat messages? This can't be undone.",
+            parent=self.winfo_toplevel(),
+        )
+        if not confirmed:
+            return
+        history = self.options.main_window.pysaic_state.history
+        if history.clear():
+            self.clear_history_button.config(text="Cleared", state=DISABLED)

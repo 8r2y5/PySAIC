@@ -1,18 +1,15 @@
 import logging
-from tkinter import END
 
 from pysaic.controllers.game import add_channel_message_to_game
 from pysaic.enums import FactionsEnum, HistoryMessageEnum
+from pysaic.history.types import MessageType
 from pysaic.settings import END_OF_ACTOR_CHARACTER, START_OF_ACTOR_CHARACTER
+from pysaic.ui.history.renderer import ChatLine, faction_tag
 from pysaic.use_cases.avatar import calculate_icon_based_on_faction_and_name
 from pysaic.use_cases.irc_mode_to_user_type import parsed_mode_to_name
 from pysaic.use_cases.text import make_content_malformed
 from pysaic.use_cases.ui.use_case import UiUseCase
-from pysaic.use_cases.ui.utils import (
-    enable_disable,
-    get_faction_actor,
-    normalize_content,
-)
+from pysaic.use_cases.ui.utils import get_faction_actor, normalize_content
 
 logger = logging.getLogger(__name__)
 
@@ -35,48 +32,60 @@ class AddMessageUseCase(UiUseCase):
             author_nick != self.state.nick
             and self.state.nick in self.event.content
         ) or author_nick == "NickServ"
-        additional_tags = ["Highlight"] if highlight else []
         show_popup = self.ui.should_show_popups and highlight
 
         # tab_id = self.event.target  # multiple channels support?
         self.ui.tabbed_chat.notify_new_message("main")
 
-        with enable_disable(self.messages_list):
-            self._add_date_to_message()
-            if START_OF_ACTOR_CHARACTER in self.event.content:
-                self._add_death_message(additional_tags)
-            else:
-                self._add_user_and_faction_color()
-                self._add_content_to_message(self.event, show_popup)
+        if START_OF_ACTOR_CHARACTER in self.event.content:
+            line = self._death_line()
+        else:
+            line = ChatLine(
+                created_at=self.event.created_at,
+                content=self._message_text(self.event),
+                author=author_nick,
+                author_tags=self._get_faction_color(author_nick),
+            )
+        line.highlight = highlight
+        self._render(line)
+        if show_popup and not self._is_death_message:
+            self._show_popup(self.event)
+        self._record(line)
 
-            if highlight:
-                line_num = self.messages_list.index("end-1c").split(".")[0]
-                self.messages_list.tag_add("Highlight", f"{line_num}.0", "end")
-
-    def _add_death_message(self, additional_tags=None):
-        if additional_tags is None:
-            additional_tags = []
+    def _death_line(self) -> ChatLine:
         author, faction_actor, content = (
             self._get_death_message_author_and_content()
         )
         if self.state.fake_disconnect is True:
             content = make_content_malformed(content)
-
-        try:
-            faction_tag = FactionsEnum(faction_actor).name
-        except ValueError:
-            faction_tag = FactionsEnum.Anonymous.name
-
-        self.messages_list.insert(
-            END,
-            author,
-            [faction_tag] + additional_tags,
+        return ChatLine(
+            created_at=self.event.created_at,
+            content=content,
+            author=author,
+            author_tags=[faction_tag(faction_actor)],
         )
-        content = content.lstrip("\n")
-        self.messages_list.insert(
-            END,
-            f": {content}",
-            ["Text"] + additional_tags,
+
+    def _record(self, line: ChatLine):
+        if self._is_death_message:
+            msg_type = MessageType.death
+            faction = line.author_tags[0]
+            display_name = line.author
+        else:
+            msg_type = (
+                MessageType.travel
+                if self.event.history_type == MessageType.travel
+                else MessageType.chat
+            )
+            faction = self._author_faction(self.event.author.nick)
+            display_name = None
+        self.history.record(
+            channel=self.event.target,
+            msg_type=msg_type,
+            content=line.content,
+            author=self.event.author,
+            faction=faction,
+            display_name=display_name,
+            created_at=self.event.created_at,
         )
 
     def _add_channel_message_to_game(self):

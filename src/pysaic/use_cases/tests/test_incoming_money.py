@@ -27,7 +27,6 @@ def run(mock_state, mock_config):
         )
         with (
             patch(f"{MODULE}.add_money_to_user") as add_money,
-            patch(f"{MODULE}.enable_disable"),
             patch.object(IncomingMoneyTransferUseCase, "_add_message_to_ui"),
         ):
             IncomingMoneyTransferUseCase(

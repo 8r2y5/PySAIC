@@ -119,6 +119,9 @@ class IncomingMessage:
     # True only for lines the local player typed in the game chat. Only
     # those may run "/" commands; anything from IRC is just text.
     from_game: bool = False
+    # kind of message for the local chat history when it isn't plain chat
+    # (our own travel messages look like chat on IRC)
+    history_type: Optional[str] = None
 
 
 @dataclass

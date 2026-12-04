@@ -22,6 +22,7 @@ from pysaic.enums import (
     ReputationEnum,
     SAICStateEnum,
 )
+from pysaic.history.service import ChatHistory
 from pysaic.settings import MAX_MESSAGE_LOG_LENGTH
 from pysaic.use_cases.avatar import calculate_icon_based_on_faction_and_name
 from pysaic.use_cases.game_client import PySAICTransportProxy
@@ -296,6 +297,8 @@ class State:
             self.id
         )
         self.config: Config = config
+        # local chat history; main() swaps in the real database
+        self.history: ChatHistory = ChatHistory()
         self.got_server_welcome_message: asyncio.Event = asyncio.Event()
         # set when the app is closing; lets tasks that wait for the server
         # (e.g. the outgoing queue) stop even if we never got connected

@@ -13,10 +13,11 @@ from pysaic.entities import (
     OutgoingQueue,
 )
 from pysaic.enums import FactionsEnum, HistoryMessageEnum
+from pysaic.history.types import MessageType
 from pysaic.settings import END_OF_ACTOR_CHARACTER
 from pysaic.state import State
+from pysaic.ui.history.renderer import ChatLine
 from pysaic.use_cases.ui.use_case import UiUseCase
-from pysaic.use_cases.ui.utils import enable_disable, normalize_content
 
 incoming_money_transfer_regexp = re.compile(
     rf"actor_\w+ pay {END_OF_ACTOR_CHARACTER}[ ]?(\d+)"
@@ -52,8 +53,7 @@ class IncomingMoneyTransferUseCase(UiUseCase):
 
         amount = match.group(1)
 
-        with enable_disable(self.messages_list):
-            self._add_message_to_ui(amount)
+        self._add_message_to_ui(amount)
 
         user = self.chat_users.get(
             self.event.author.nick, self.chat_users[self.state.nick]
@@ -69,18 +69,26 @@ class IncomingMoneyTransferUseCase(UiUseCase):
             self.event.author.nick, user.reputation, user.rank, amount
         )
 
-    def _add_content_to_message(self, content: str):
-        self.messages_list.insert(
-            END,
-            f": {normalize_content(content)}",
-            "Information",
-        )
-
     def _add_message_to_ui(self, amount):
-        self._add_date_to_message()
-        self._add_user_and_faction_color()
-        self._add_content_to_message(f"have send you {amount} RUB.")
+        text = f"have send you {amount} RUB."
+        self._render(
+            ChatLine(
+                created_at=self.event.created_at,
+                content=text,
+                author=self.event.author.nick,
+                author_tags=self._get_faction_color(self.event.author.nick),
+                content_tags=["Information"],
+            )
+        )
         self.messages_list.see(END)
+        self.history.record(
+            channel=self.config.server.previous_channel,
+            msg_type=MessageType.system,
+            content=text,
+            author=self.event.author,
+            faction=self._author_faction(self.event.author.nick),
+            created_at=self.event.created_at,
+        )
 
 
 @inject.autoparams()

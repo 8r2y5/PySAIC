@@ -1,7 +1,6 @@
 import logging
 import re
 from contextlib import suppress
-from tkinter import END
 
 import inject
 
@@ -19,17 +18,26 @@ from pysaic.entities import (
     OutgoingCTCP,
 )
 from pysaic.enums import FactionsEnum, IrcEvents
+from pysaic.history.types import MessageType
 from pysaic.irc_protocol import PySaicIrcProtocol
 from pysaic.router.router import Router
+from pysaic.settings import END_OF_ACTOR_CHARACTER
 from pysaic.state import State
+from pysaic.ui.history.renderer import ChatLine, render_messages
 from pysaic.use_cases.hazard import handle_synced_hazards
+from pysaic.use_cases.text import make_content_malformed
 from pysaic.use_cases.trade import TradeUseCase
 from pysaic.use_cases.ui.mode_change import ModeChangeUseCase
-from pysaic.use_cases.ui.utils import enable_disable
 
 logger = logging.getLogger(__name__)
 
 BAN_REGEXP = re.compile(r"You are banned \((#\w+)\)")
+IDENTITY_EVENTS = (
+    IrcEvents.JOIN,
+    IrcEvents.PART,
+    IrcEvents.QUIT,
+    IrcEvents.NOTICE,
+)
 
 
 class IrcEventRouter(Router):
@@ -38,6 +46,7 @@ class IrcEventRouter(Router):
         cls(state, config, ui, event).route()
 
     def route(self):
+        self._count_identity()
         # TODO: replace with dict mapping or or add them dynamically
         if self.event.event.type == IrcEvents.JOIN:
             self._user_joined_use_case()
@@ -75,6 +84,16 @@ class IrcEventRouter(Router):
             )
             logger.warning("Unknown IRC event: %r", self.event)
             return
+
+    def _count_identity(self):
+        """Chat history counts events per nick!user@host."""
+        event_type = self.event.event.type
+        if event_type in IDENTITY_EVENTS:
+            self.state.history.touch(self.event.author)
+        elif event_type == IrcEvents.NICK and self.event.event.payload:
+            self.state.history.nick_changed(
+                self.event.author, self.event.event.payload["new_nick"]
+            )
 
     def _user_joined_use_case(self):
         self._add_names([self.event.author.nick], single=True)
@@ -194,14 +213,36 @@ class IrcEventRouter(Router):
 
     def _add_dm_message(self, service=False):
         logger.debug("Adding dm message: %r", self.event)
-        with enable_disable(self.messages_list):
-            self._add_date_to_message(self.event)
-            self._add_user_and_faction_color(
-                self.event.author.nick, service=service
-            )
-            self.messages_list.insert(END, " -> ", "DM")
-            self._add_user_and_faction_color(self.event.target)
-            self._add_content_to_message(self.event)
+        author = self.event.author.nick
+        content = self.event.content
+        try:
+            content = content.split(END_OF_ACTOR_CHARACTER, 1)[1]
+        except IndexError:
+            pass
+        if self.state.should_malform_messages:
+            content = make_content_malformed(content)
+        render_messages(
+            self.messages_list,
+            self.hyperlinks,
+            [
+                ChatLine(
+                    created_at=self.event.created_at,
+                    content=content,
+                    author=author,
+                    author_tags=[self._get_faction_color(author)],
+                    target=self.event.target,
+                    target_tags=[self._get_faction_color(self.event.target)],
+                    highlight=service,
+                )
+            ],
+        )
+        self.state.history.record(
+            channel=self._main_channel(),
+            msg_type=MessageType.system,
+            content=content,
+            author=self.event.author,
+            created_at=self.event.created_at,
+        )
 
     def _handle_end_of_names(self):
         if not self.config.show_less_information:

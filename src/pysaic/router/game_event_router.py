@@ -30,6 +30,7 @@ from pysaic.enums import (
     ReputationEnum,
     SAICCTCPEnum,
 )
+from pysaic.history.types import MessageType
 from pysaic.router.router import Router, send_only_when_connected
 from pysaic.router.utils import generic_send_saic_message
 from pysaic.script_reader.entities import Achievement, Handshake
@@ -405,6 +406,7 @@ class GameEventRouter(Router):
                 author=IrcUser(self.nick, None, None),
                 target=self.config.server.previous_channel,
                 content=message,
+                history_type=MessageType.travel,
             )
         )
         self.outgoing_queue.put_nowait(

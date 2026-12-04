@@ -1,13 +1,10 @@
 import logging
-from tkinter import END
 
 from pysaic.controllers.game import add_dm_message_to_game
 from pysaic.enums import FactionsEnum
+from pysaic.history.types import MessageType
+from pysaic.ui.history.renderer import ChatLine, render_messages
 from pysaic.use_cases.irc_mode_to_user_type import parsed_mode_to_name
-from pysaic.use_cases.ui.utils import (
-    add_content_of_message_to_messages_list,
-    enable_disable,
-)
 
 logger = logging.getLogger(__name__)
 
@@ -21,7 +18,10 @@ class OurPrivMessageUseCase:
     def messages_list(self):
         return self.ui.messages_list
 
-    def __init__(self, chat_users, ui, outgoing_message, chat_user):
+    def __init__(
+        self, chat_users, ui, outgoing_message, chat_user, history=None
+    ):
+        self.history = history
         self.chat_users = chat_users
         self.ui = ui
         self.outgoing_message = outgoing_message
@@ -42,23 +42,30 @@ class OurPrivMessageUseCase:
 
     def _add_our_priv_message(self):
         logger.info("Adding our priv message: %r", self.outgoing_message)
-        with enable_disable(self.messages_list):
-            self.messages_list.insert(
-                END, f"[{self._add_message_date()}] ", "Time"
-            )
-            self.messages_list.insert(
-                END, f"{self.chat_user.name}", self.chat_user.faction.name
-            )
-            self.messages_list.insert(END, " -> ", "DM")
-            target = self.outgoing_message.target
-            self.messages_list.insert(
-                END, f"{target}", self._get_target_faction_name(target)
-            )
-            add_content_of_message_to_messages_list(
-                self.messages_list,
-                self.hyperlinks,
-                f": {self.outgoing_message.content}",
-                ["Text"],
+        target = self.outgoing_message.target
+        render_messages(
+            self.messages_list,
+            self.hyperlinks,
+            [
+                ChatLine(
+                    created_at=self.outgoing_message.created_at,
+                    content=self.outgoing_message.content,
+                    author=f"{self.chat_user.name}",
+                    author_tags=[self.chat_user.faction.name],
+                    target=f"{target}",
+                    target_tags=[self._get_target_faction_name(target)],
+                    normalize=False,
+                )
+            ],
+        )
+        if self.history is not None:
+            self.history.record(
+                channel=target,
+                msg_type=MessageType.pm,
+                content=self.outgoing_message.content,
+                author=self.chat_user.name,
+                faction=self.chat_user.faction,
+                created_at=self.outgoing_message.created_at,
             )
 
     def _add_message_date(self):

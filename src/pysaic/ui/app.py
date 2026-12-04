@@ -26,6 +26,7 @@ from pysaic.enums import AppEventEnum
 from pysaic.settings import APP_IDENTITY, DEBUG
 from pysaic.state import State
 from pysaic.ui.constants import WM_DELETE_WINDOW
+from pysaic.ui.history.renderer import render_messages, row_to_line
 from pysaic.ui.options import Options
 from pysaic.ui.tabbed_chat import TabbedChat
 from pysaic.ui.utils import (
@@ -111,12 +112,36 @@ class App(Tk):
         self.iconbitmap(self.icon_path)
         self.disable_input()
         self._options_window: None | Options = None
+        self.tabbed_chat.on_tab_created = self.load_tab_history
+        self.load_tab_history("main", self.tabbed_chat.get_tab("main"))
 
     def on_close(self):
         self.pysaic_state.shutting_down.set()
         self.destroy()
         self.outgoing_queue.put_nowait(None)
         self.incoming_queue.put_nowait(None)
+
+    def history_channel(self, tab_id: str) -> str:
+        """Where a tab's messages are stored: the channel or the nick."""
+        if tab_id == "main":
+            return self.pysaic_config.server.previous_channel
+        return tab_id
+
+    def load_tab_history(self, tab_id: str, tab):
+        """Show the latest stored messages in a freshly opened tab."""
+        rows = self.pysaic_state.history.recent(
+            self.history_channel(tab_id),
+            self.pysaic_config.history_initial_messages,
+        )
+        if not rows:
+            return
+        own_nick = self.pysaic_state.nick
+        render_messages(
+            tab.messages_list,
+            tab.hyperlinks,
+            [row_to_line(row, own_nick) for row in rows],
+            divider_before_first=True,
+        )
 
     def lift_and_focus(self):
         # makes app light up on the taskbar

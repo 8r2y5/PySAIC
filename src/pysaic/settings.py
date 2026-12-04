@@ -62,6 +62,8 @@ if RES_PATH.exists():
 LOCATIONS_FOR_ENUM_PATH = RES_PATH / "locations.yml"
 FACTIONS_FOR_ENUM_PATH = RES_PATH / "factions.yml"
 THEMES_PATH = PROJECT_PATH / "themes"
+# local chat history (messages and who sent them)
+HISTORY_DB_PATH = PROJECT_PATH / "history.db"
 
 ANOMALY_DIR_PATH = (os.environ.get("ANOMALY_DIR_PATH") or "").strip()
 if ANOMALY_DIR_PATH:

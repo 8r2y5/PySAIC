@@ -222,6 +222,7 @@ class CommandUseCase:
             self.ui,
             message,
             self.state.chat_users[self.state.nick],
+            history=self.state.history,
         ).execute()
         outgoing_queue.put_nowait(message)
         history_user = (

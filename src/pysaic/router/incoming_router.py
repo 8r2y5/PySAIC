@@ -30,13 +30,19 @@ from pysaic.enums import (
     SAICCTCPEnum,
     SAICStateEnum,
 )
+from pysaic.history.types import MessageType
 from pysaic.router.app_event_router import AppEventRouter
 from pysaic.router.game_event_router import GameEventRouter
 from pysaic.router.irc_event_router import IrcEventRouter
 from pysaic.router.router import Router
-from pysaic.settings import APP_IDENTITY, START_OF_ACTOR_CHARACTER
+from pysaic.settings import (
+    APP_IDENTITY,
+    END_OF_ACTOR_CHARACTER,
+    START_OF_ACTOR_CHARACTER,
+)
 from pysaic.state import State
 from pysaic.ui.app import App
+from pysaic.ui.history.renderer import faction_tag
 from pysaic.use_cases.command import CommandUseCase
 from pysaic.use_cases.hazard import handle_synced_hazards
 from pysaic.use_cases.irc_mode_to_user_type import parsed_mode_to_name
@@ -160,8 +166,13 @@ class IncomingRouter(Router):
 
     def _add_message(self, event: IncomingMessage):
         logger.debug("Handling message: %r", event)
+        if not event.from_game:
+            # every PRIVMSG/CTCP counts for the sender's nick!user@host
+            self.state.history.touch(event.author)
+
         if event.author.nick in self.config.blocked_users:
             self._handle_blocked_user(event)
+            self._record_blocked_message(event)
             return
 
         for word in self.config.blocked_words:
@@ -171,12 +182,14 @@ class IncomingRouter(Router):
                     event.author,
                     word,
                 )
+                self._record_blocked_message(event)
                 return
 
         if event.author.host in chain(*self.config.blocked_users.values()):
             logger.info(
                 'Blocked user based on address "%s" message', event.author
             )
+            self._record_blocked_message(event)
             return
 
         # Commands only come from our own game chat. A message from another
@@ -214,6 +227,41 @@ class IncomingRouter(Router):
 
     def __str__(self):
         return f"IncomingNewEvent: {self.event}"
+
+    def _record_blocked_message(self, event: IncomingMessage):
+        """
+        Blocked messages are never shown, but history keeps them hidden so
+        a search can include them on purpose.
+        """
+        content = event.content or ""
+        if event.from_game or (
+            content.startswith("\x01") and content.endswith("\x01")
+        ):
+            return
+        display_name = None
+        faction = None
+        if event.target.startswith("#"):
+            channel, msg_type = event.target, MessageType.chat
+        else:
+            channel, msg_type = event.author.nick, MessageType.pm
+        if START_OF_ACTOR_CHARACTER in content and END_OF_ACTOR_CHARACTER in (
+            content
+        ):
+            display_name, rest = content.split(START_OF_ACTOR_CHARACTER, 1)
+            faction, content = rest.split(END_OF_ACTOR_CHARACTER, 1)
+            msg_type = MessageType.death
+        elif chat_user := self.state.chat_users.get(event.author.nick):
+            faction = chat_user.faction
+        self.state.history.record(
+            channel=channel,
+            msg_type=msg_type,
+            content=content,
+            author=event.author,
+            faction=faction_tag(faction) if faction else None,
+            display_name=display_name,
+            hidden=True,
+            created_at=event.created_at,
+        )
 
     def _add_channel_message(self, event: IncomingMessage):
         logger.debug("Adding channel message: %r", event)

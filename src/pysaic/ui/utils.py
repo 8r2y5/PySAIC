@@ -127,6 +127,10 @@ def apply_color_tags_to_text(
         font.configure(weight="bold")
 
     widget.tag_config("Time", foreground=colors.content.time)
+    # "─── 2026-12-04 ───" between messages from different days
+    widget.tag_config(
+        "DateDivider", foreground=colors.content.time, justify="center"
+    )
     widget.tag_config("Text", foreground=colors.content.text)
     widget.tag_config(
         "Highlight",

@@ -1,4 +1,5 @@
 import logging
+from datetime import datetime
 from functools import wraps
 from tkinter import END, Text
 
@@ -25,9 +26,11 @@ from pysaic.enums import (
     HistoryMessageEnum,
     InformationType,
 )
+from pysaic.history.types import MessageType
 from pysaic.router.utils import send_saic_avatar
 from pysaic.settings import END_OF_ACTOR_CHARACTER
 from pysaic.state import State
+from pysaic.ui.history.renderer import ChatLine, render_messages
 from pysaic.ui.hyper_links import HyperlinkManager
 from pysaic.use_cases.avatar import calculate_icon_based_on_faction_and_name
 from pysaic.use_cases.common import join_previous_channel
@@ -35,7 +38,6 @@ from pysaic.use_cases.text import make_content_malformed
 from pysaic.use_cases.ui.update_users import UpdateUsersUseCase
 from pysaic.use_cases.ui.utils import (
     add_content_of_message_to_messages_list,
-    enable_disable,
     normalize_content,
     prepare_date,
 )
@@ -106,10 +108,7 @@ class Router:
 
     def _add_information_text(self, text):
         event = InformationEvent(content=normalize_content(text))
-
-        with enable_disable(self.messages_list):
-            self._add_date_to_message(event)
-            self._add_content_of_message(event.content, tags=["Information"])
+        self._show_notice(event.created_at, event.content, "Information")
 
         add_information_message_to_game(event.content)
         self.state.add_message(
@@ -120,15 +119,36 @@ class Router:
 
     def _add_error_text(self, text):
         event = ErrorEvent(content=normalize_content(text))
-
-        with enable_disable(self.messages_list):
-            self._add_date_to_message(event)
-            self._add_content_of_message(event.content, tags=["Error"])
+        self._show_notice(event.created_at, event.content, "Error")
         add_error_message_to_game(event.content)
         self.state.add_message(
             HistoryMessageEnum.error,
             self.state.player.create_chat_user(),
             event.content,
+        )
+
+    def _main_channel(self) -> str:
+        return self.config.server.previous_channel
+
+    def _show_notice(self, created_at: datetime, content: str, tag: str):
+        """An app notice (information or error) in the main chat."""
+        render_messages(
+            self.messages_list,
+            self.hyperlinks,
+            [
+                ChatLine(
+                    created_at=created_at,
+                    content=content,
+                    content_tags=[tag],
+                    normalize=False,
+                )
+            ],
+        )
+        self.state.history.record(
+            channel=self._main_channel(),
+            msg_type=MessageType.system,
+            content=content,
+            created_at=created_at,
         )
 
     def _add_date_to_message(
@@ -193,12 +213,11 @@ class Router:
                 add_information_message_to_game,
             )
         )
-        with enable_disable(self.messages_list):
-            self._add_date_to_message(event)
-            self._add_content_of_message(
-                event.event.content,
-                tags=[tag],
-            )
+        self._show_notice(
+            getattr(event, "created_at", None) or datetime.now(),
+            event.event.content,
+            tag,
+        )
 
         if event.target != "only_chat":
             game_callback(event.event.content)
