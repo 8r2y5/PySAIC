@@ -4,7 +4,7 @@ waits for the region of the new map (or goes out without it).
 """
 
 import asyncio
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 
@@ -38,6 +38,21 @@ def route(mock_state, mock_config, mock_ui, chat_users):
         return router
 
     return _route
+
+
+@pytest.fixture
+def drop_debouncer():
+    # the region goes through the player-update debouncer; no loop runs it
+    # in these sync tests, so do not leave its coroutine pending
+    def _drop(coro, loop):
+        coro.close()
+        return Mock()
+
+    with patch(
+        "pysaic.router.game_event_router.asyncio.run_coroutine_threadsafe",
+        side_effect=_drop,
+    ):
+        yield
 
 
 def _change_map(route, mock_state, to="l02_garbage"):
@@ -79,7 +94,7 @@ def test_no_message_when_roll_misses(_randint, route, mock_state):
 @patch("pysaic.router.game_event_router.add_user_update_to_game")
 @patch.object(game_event_router, "randint", return_value=1)
 def test_region_sends_waiting_message(
-    _randint, _update, route, mock_state, mock_ui
+    _randint, _update, route, mock_state, mock_ui, drop_debouncer
 ):
     _change_map(route, mock_state)
     route(GameEvents.PLAYER_REGION, VEHICLE_GRAVEYARD).route()
@@ -92,7 +107,9 @@ def test_region_sends_waiting_message(
 
 
 @patch("pysaic.router.game_event_router.add_user_update_to_game")
-def test_region_fills_message(_update, route, mock_state, mock_ui):
+def test_region_fills_message(
+    _update, route, mock_state, mock_ui, drop_debouncer
+):
     mock_state.player.location = LocationEnum.l02_garbage
     mock_state.pending_travel = TravelInfo(
         "l01_escape", "l02_garbage", ROOKIE_VILLAGE
@@ -109,7 +126,7 @@ def test_region_fills_message(_update, route, mock_state, mock_ui):
 
 @patch("pysaic.router.game_event_router.add_user_update_to_game")
 def test_region_of_other_map_does_not_send(
-    _update, route, mock_state, mock_ui
+    _update, route, mock_state, mock_ui, drop_debouncer
 ):
     mock_state.player.location = LocationEnum.l01_escape
     travel = TravelInfo("l01_escape", "l02_garbage")

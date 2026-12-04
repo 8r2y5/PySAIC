@@ -242,21 +242,21 @@ class GameEventRouter(Router):
         )
 
     def _handle_player_region(self):
+        logger.debug("Handling PLAYER_REGION event")
         region = self.event.event.payload or ""
         if not is_valid_region_id(region):
             logger.warning("Invalid region from game: %r", region)
             return
         self.state.player.region = region
         self._send_pending_travel_message(region)
-        try:
-            user = self.chat_users[self.state.nick]
-        except KeyError:
-            return
-        if user.region == region:
-            return
-        user.region = region
-        add_user_update_to_game(user)
-        self._send_saic_region()
+        # goes through the debouncer, so a region that comes right after a
+        # map change is sent together with the location in one SAICSYNC
+        self._handle_player_generic_field_update(
+            "region",
+            method=lambda payload: region,
+            callback=self._send_saic_region,
+            exception_handler=lambda _error: True,
+        )
 
     @send_only_when_connected
     def _send_saic_region(self):

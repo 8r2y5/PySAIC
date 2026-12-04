@@ -3,6 +3,8 @@ The map region (smart terrain id) travels: game -> app -> other players
 (SAICREGION CTCP) -> their app -> their in-game user list.
 """
 
+import asyncio
+import contextlib
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -23,6 +25,16 @@ def _sent_contents(mock_ui):
         call.args[0].content.strip("\x01")
         for call in mock_ui.outgoing_queue.put_nowait.call_args_list
     ]
+
+
+@contextlib.contextmanager
+def run_debouncer():
+    # the debouncer's coroutine runs on the test's own loop
+    with patch(
+        "pysaic.router.game_event_router.asyncio.run_coroutine_threadsafe",
+        side_effect=lambda coro, loop: asyncio.ensure_future(coro),
+    ):
+        yield
 
 
 @pytest.fixture
@@ -81,16 +93,47 @@ async def test_empty_region_line_from_game(mock_state):
     assert use_case.await_args.args[0] == Region("")
 
 
+@pytest.mark.asyncio
 @patch("pysaic.router.game_event_router.add_user_update_to_game")
-def test_new_region_is_sent_to_channel(
+async def test_new_region_is_sent_to_channel(
     update_game, game_router, mock_state, mock_ui, chat_users
 ):
-    game_router(GameEvents.PLAYER_REGION, ROOKIE_VILLAGE).route()
+    with run_debouncer():
+        game_router(GameEvents.PLAYER_REGION, ROOKIE_VILLAGE).route()
+        assert mock_state.player.region == ROOKIE_VILLAGE
+        assert chat_users["test nick"].region == ROOKIE_VILLAGE
+        update_game.assert_called_once_with(chat_users["test nick"])
+        # nothing goes out before the debouncer fires
+        assert _sent_contents(mock_ui) == []
+        await mock_state.player_update_task
 
-    assert mock_state.player.region == ROOKIE_VILLAGE
-    assert chat_users["test nick"].region == ROOKIE_VILLAGE
-    update_game.assert_called_once_with(chat_users["test nick"])
-    assert f"SAICREGION 1/{ROOKIE_VILLAGE}" in _sent_contents(mock_ui)
+    assert _sent_contents(mock_ui) == [f"SAICREGION 1/{ROOKIE_VILLAGE}"]
+    assert mock_state.pending_updates == {}
+
+
+@pytest.mark.asyncio
+@patch("pysaic.router.game_event_router.randint", return_value=2)
+@patch("pysaic.router.game_event_router.add_user_update_to_game")
+async def test_map_change_sends_location_and_region_in_one_sync(
+    _update_game, _randint, game_router, mock_state, mock_ui, chat_users
+):
+    mock_state.player.get_avatar.return_value = "crc_icon_stalker_1"
+    mock_state.get_player_state.return_value = "0"
+    chat_users["test nick"].location = LocationEnum.l01_escape
+    chat_users["test nick"].region = ROOKIE_VILLAGE
+    mock_state.player.region = ROOKIE_VILLAGE
+    garbage_region = "gar_smart_terrain_3_5"
+
+    with run_debouncer():
+        game_router(GameEvents.PLAYER_LOCATION, "l02_garbage").route()
+        game_router(GameEvents.PLAYER_REGION, garbage_region).route()
+        await mock_state.player_update_task
+
+    sent = _sent_contents(mock_ui)
+    assert len(sent) == 1
+    assert sent[0].startswith("SAICSYNC 3/l02_garbage/")
+    assert sent[0].endswith(f"/{garbage_region}")
+    assert chat_users["test nick"].region == garbage_region
 
 
 @patch("pysaic.router.game_event_router.add_user_update_to_game")
@@ -102,12 +145,15 @@ def test_same_region_is_not_sent_again(
     assert not any("SAICREGION" in c for c in _sent_contents(mock_ui))
 
 
+@pytest.mark.asyncio
 @patch("pysaic.router.game_event_router.add_user_update_to_game")
-def test_region_is_not_sent_outside_channel(
+async def test_region_is_not_sent_outside_channel(
     _update_game, game_router, mock_state, mock_ui, chat_users
 ):
     mock_state.is_in_channel.is_set.return_value = False
-    game_router(GameEvents.PLAYER_REGION, ROOKIE_VILLAGE).route()
+    with run_debouncer():
+        game_router(GameEvents.PLAYER_REGION, ROOKIE_VILLAGE).route()
+        await mock_state.player_update_task
     assert chat_users["test nick"].region == ROOKIE_VILLAGE
     assert not any("SAICREGION" in c for c in _sent_contents(mock_ui))
 
