@@ -508,44 +508,91 @@ function parseItem(body)
 	end
 end
 
+-- Trade item check (Trade/Check from PySAIC). Our game checks whether the
+-- partner's item and its parts/upgrades/attachments exist before showing it.
+-- A missing section is always missing in OUR game, never the partner's, so
+-- every message names whose game lacks it.
+
+-- item_id plus the comma-separated extra sections ("none" = no extras)
+local function trade_check_sections(item_id, extra)
+	local sections = { item_id }
+	if extra and extra ~= "" and extra ~= "none" then
+		for sec in extra:gmatch("([^,]+)") do
+			sections[#sections + 1] = sec
+		end
+	end
+	return sections
+end
+
+-- Sections our game has no config for (spawning them would CTD)
+local function find_missing_sections(sections)
+	local missing = {}
+	for _, sec in ipairs(sections) do
+		printf('[PySAIC] Checking existence of %s', sec)
+		if not ini_sys:section_exist(sec) then
+			missing[#missing + 1] = sec
+		end
+	end
+	return missing
+end
+
+local function quote_list(list)
+	return "'" .. table.concat(list, "', '") .. "'"
+end
+
+-- Why the item can't be shown, e.g. "it is" or "its part/upgrade/attachment 'scope_x' is"
+local function describe_missing(item_id, missing)
+	if missing[1] == item_id then
+		return "it is"
+	end
+	local verb = (#missing == 1) and "is" or "are"
+	return string.format("its part/upgrade/attachment %s %s", quote_list(missing), verb)
+end
+
+-- Local-only notice for the player whose game lacks the sections
+local function trade_check_local_text(partner_nick, item_id, reason)
+	return string.format("Skipped %s's item '%s': %s missing in your game. You are probably missing a mod %s has.", partner_nick, item_id, reason, partner_nick)
+end
+
+-- DM for the partner: the problem is on our side, not theirs
+local function trade_check_partner_text(item_id, reason)
+	return string.format("[auto] Your item '%s' was removed from the trade: %s missing in MY game, not yours. I'm probably missing a mod you have.", item_id, reason)
+end
+
+-- Tells both players whose game lacks the item
+local function notify_trade_check_failed(item_id, missing)
+	local window = pysaic_trade and pysaic_trade.trade_window
+	if not window then
+		return
+	end
+	local reason = describe_missing(item_id, missing)
+	window:AddSystemMessage(trade_check_local_text(window.partner_nick, item_id, reason))
+	pysaic_io.send(string.format("Query/%s %s", window.partner_nick, trade_check_partner_text(item_id, reason)))
+end
+
+-- Payload: session_id/ref_id/item_id[/extra_sections]
+-- extra_sections = comma-separated sections or "none": attachments for
+-- the initial CHECK, parts/upgrades/attachments after ITEMDONE
+local function handle_trade_check(rest)
+	local session_id, ref_id, item_rest = rest:match("([^/]+)/([^/]+)/(.+)")
+	if not (session_id and ref_id and item_rest) then
+		return
+	end
+	local item_id, extra = item_rest:match("([^/]+)/(.*)")
+	item_id = item_id or item_rest
+	local missing = find_missing_sections(trade_check_sections(item_id, extra))
+	local exists = (#missing == 0) and "1" or "0"
+	pysaic_io.send(string.format("TradeCheckResult/%s/%s/%s", session_id, ref_id, exists))
+	if #missing > 0 then
+		notify_trade_check_failed(item_id, missing)
+	end
+end
+
 function parseTrade(body)
 	local sub_action, rest = body:match("([^/]+)/(.*)")
 	printf("[PySAIC] Trade action: %s, payload: %s", sub_action or "nil", rest or body)
 	if sub_action == "Check" and rest then
-		-- Payload: session_id/ref_id/item_id[/extra_sections]
-		-- extra_sections = comma-separated sections or "none": attachments for
-		-- the initial CHECK, parts/upgrades/attachments after ITEMDONE
-		local session_id, ref_id, item_rest = rest:match("([^/]+)/([^/]+)/(.+)")
-		if session_id and ref_id and item_rest then
-			local item_id, extra = item_rest:match("([^/]+)/(.*)")
-			item_id = item_id or item_rest
-			local to_check = { item_id }
-			if extra and extra ~= "" and extra ~= "none" then
-				for sec in extra:gmatch("([^,]+)") do
-					to_check[#to_check + 1] = sec
-				end
-			end
-			local missing = {}
-			for _, sec in ipairs(to_check) do
-				printf('[PySAIC] Checking existence of %s', sec)
-				if not ini_sys:section_exist(sec) then
-					missing[#missing + 1] = sec
-				end
-			end
-			local exists = (#missing == 0) and "1" or "0"
-			pysaic_io.send(string.format("TradeCheckResult/%s/%s/%s", session_id, ref_id, exists))
-			if exists == "0" and pysaic_trade and pysaic_trade.trade_window then
-				-- Tell the partner via DM (also shown in our own trade chat)
-				local text
-				if missing[1] == item_id then
-					text = string.format("Sorry, my game does not understand item '%s'.", item_id)
-				else
-					text = string.format("Sorry, my game does not understand '%s' (part/upgrade/attachment of '%s').",
-						table.concat(missing, "', '"), item_id)
-				end
-				pysaic_trade.trade_window:SendDirectMessage(text)
-			end
-		end
+		handle_trade_check(rest)
 	elseif pysaic_trade and pysaic_trade.handle_trade_command then
 		pysaic_trade.handle_trade_command(body)
 	end
