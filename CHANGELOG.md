@@ -6,6 +6,7 @@
    - PySAIC now remembers your chat. When you start the app, the last messages from your channel are already there, and opening a private chat shows your earlier conversation with that player.
    - A date line shows where a new day starts in the chat.
    - Scroll to the top of the chat to keep reading older messages, as far back as your history goes.
+   - When you switch to another channel, the chat now shows that channel's earlier messages instead of the old channel's.
    - While you read older messages the chat stays where you are. A **Jump to Present** button in the corner takes you back to the newest messages and shows how many new ones came in meanwhile.
    - Press `Ctrl+F` to find words in the chat: all matches are marked, `Enter` goes to the previous match, `Shift+Enter` to the next, `Esc` closes the search.
    - Press `Ctrl+Shift+F` to search your whole chat history. The search takes the place of the player list: look for words, a player (names are suggested as you type), a faction or dates, and choose whether to include other channels, deaths, travels and notices, and messages from blocked players or words. Click a result to see it in the chat with the messages around it; **Jump to Present** takes you back. `Esc` or the close button brings the player list back.

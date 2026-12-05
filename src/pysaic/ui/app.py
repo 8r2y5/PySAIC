@@ -340,6 +340,10 @@ class App(Tk):
             back_to_present=lambda: self._back_to_present(tab_id, tab),
         )
 
+    def reload_main_tab(self):
+        """Show the stored messages of the channel we just switched to."""
+        self._back_to_present("main", self.tabbed_chat.get_tab("main"))
+
     def _back_to_present(self, tab_id: str, tab):
         leave_history_window(tab)
         clear_messages(tab.messages_list)

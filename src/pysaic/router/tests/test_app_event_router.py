@@ -2,6 +2,7 @@ from unittest.mock import Mock, call, patch
 
 import pytest
 
+from pysaic.config import Channel
 from pysaic.entities import ChatUser, IncomingEvent
 from pysaic.enums import AppEventEnum
 from pysaic.router.app_event_router import AppEventRouter
@@ -162,3 +163,51 @@ def test__handle_nickname_changed_happy_path_no_password_no_other_nick(
     mock_state.player.create_chat_user.assert_called_once_with()
     assert mock_state.chat_users.keys() == {"test_new_nick"}
     assert mock_state.chat_users["test_new_nick"].name == "test_new_nick"
+
+
+def _channel_change_router(mock_config, mock_ui):
+    mock_config.server.channels = [
+        Channel(name="#old", description="Old"),
+        Channel(name="#new", description="New", password="secret"),
+    ]
+    mock_config.server.previous_channel = "#old"
+    router = AppEventRouter(Mock(), mock_config, mock_ui, Mock())
+    return router, mock_ui.outgoing_queue
+
+
+@patch("pysaic.router.app_event_router.AppEventRouter._add_information_text")
+def test_channel_change_reloads_main_tab_with_new_channel(
+    mock__add_information_text, mock_config, mock_ui
+):
+    # given
+    router, outgoing_queue = _channel_change_router(mock_config, mock_ui)
+    order = Mock()
+    order.attach_mock(mock_ui.reload_main_tab, "reload")
+    order.attach_mock(mock__add_information_text, "notice")
+
+    # when
+    router._handle_game_channel_change("New")
+
+    # then
+    assert mock_config.server.previous_channel == "#new"
+    assert order.mock_calls == [
+        call.reload(),
+        call.notice("Channel changed to New"),
+    ]
+    assert outgoing_queue.put_nowait.call_count == 2
+
+
+@patch("pysaic.router.app_event_router.AppEventRouter._add_information_text")
+def test_same_channel_does_not_reload_main_tab(
+    mock__add_information_text, mock_config, mock_ui
+):
+    # given
+    router, outgoing_queue = _channel_change_router(mock_config, mock_ui)
+
+    # when
+    router._handle_game_channel_change("Old")
+
+    # then
+    mock_ui.reload_main_tab.assert_not_called()
+    mock__add_information_text.assert_not_called()
+    outgoing_queue.put_nowait.assert_not_called()

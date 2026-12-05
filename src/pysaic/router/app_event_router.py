@@ -306,6 +306,9 @@ class AppEventRouter(Router):
 
         self.config.server.previous_channel = new_channel_name
         self.config.save_config()
+        # the main tab shows the new channel's stored messages, not the old
+        # channel's, so scrolling back and search stay in one channel
+        self.ui.reload_main_tab()
 
         self.outgoing_queue.put_nowait(part)
         logger.debug('Game asks to join channel "%s"', payload)
