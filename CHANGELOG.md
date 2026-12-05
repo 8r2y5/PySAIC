@@ -8,6 +8,7 @@
    - New options in `Options` -> `Gameplay` -> **Chat history**: how long to keep messages (forever by default, or 30, 90 or 180 days), how many messages to show when the app starts (100 by default), and a **Clear History** button that deletes everything saved.
    - Messages are saved only on your own computer.
 ### What changed:
+ - **In-game user list:** with the **PySAIC card** style, each player now shows their nick, the full map name and, on a third line, where on the map they are (e.g. "Rookie Village"). The compact style shows the nick and the map. The short map names like "(AW)" and the **Show map region instead of map** option are gone.
 ### What fixed:
 
 ## `0.3.0b17` - 2026-12-01

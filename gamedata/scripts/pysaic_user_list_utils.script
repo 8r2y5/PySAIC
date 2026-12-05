@@ -25,9 +25,8 @@ function set_pysaic_compact(xml_init, data, user_static)
 	xml_init:InitStatic("pysaic_compact:reputation", user_static):TextControl():SetText(tostring(data.reputation))
 end
 
--- The location line under a nick fits about this many characters,
--- "(AW) " included.
-local LOCATION_MAX_CHARS = 26
+-- The region line on the PySAIC card fits about this many characters.
+local REGION_MAX_CHARS = 26
 
 -- The game's region names start with the map: "Cordon. Rookie Village", and
 -- in some mods "Dark Valley - Northern Factory". Keep the place only.
@@ -43,27 +42,25 @@ local function strip_map_from_region(region, map_name)
         or region
 end
 
--- Location comes as "<map id>" or "<map id>:<region id>:<short map name>".
--- The region is only there when the player turned on showing regions in
--- PySAIC's options. Shown as "(AW) Freedom Base".
-local function location_text(location)
-    local level_id, region_id, short_name = location:match("^([^:]+):([^:]+):?(.*)$")
+-- Location comes as "<map id>" or "<map id>:<region id>" (older apps add
+-- ":<short map name>", ignored). Returns the map name and the region name,
+-- or nil when the region is unknown.
+local function location_texts(location)
+    local level_id, region_id = location:match("^([^:]+):([^:]+)")
     if not level_id then
-        return game.translate_string(location)
+        return game.translate_string(location), nil
     end
+    local map_name = game.translate_string(level_id)
     local key = "st_" .. region_id .. "_name"
     local region = game.translate_string(key)
     if not region or region == "" or region == key then
-        return game.translate_string(level_id)
+        return map_name, nil
     end
-    region = strip_map_from_region(region, game.translate_string(level_id))
-    if short_name and short_name ~= "" then
-        region = "(" .. short_name .. ") " .. region
+    region = strip_map_from_region(region, map_name)
+    if #region > REGION_MAX_CHARS then
+        region = region:sub(1, REGION_MAX_CHARS - 2) .. ".."
     end
-    if #region > LOCATION_MAX_CHARS then
-        region = region:sub(1, LOCATION_MAX_CHARS - 2) .. ".."
-    end
-    return region
+    return map_name, region
 end
 
 function add_user_to_list(xml_init, scroll_view, user_node_name, user_data)
@@ -96,19 +93,22 @@ function add_user_to_list(xml_init, scroll_view, user_node_name, user_data)
             status_static:TextControl():SetTextColor(pysaic_config.NOT_IN_GAME_ARGB)
         end
     else
-        local text
+        local text, region
         if pysaic_config.option.userDisplayStyle == "CRCR" then
             text = game.translate_string("crc_ingame")
         elseif user_data.location ~= 'unknown' then
-            text = location_text(user_data.location)
+            text, region = location_texts(user_data.location)
         else
             text = game.translate_string("crc_ingame")
         end
+        local color = user_data.afk and pysaic_config.AFK_ARGB or pysaic_config.IN_GAME_ARGB
         status_static:TextControl():SetText(text)
-        if user_data.afk then
-            status_static:TextControl():SetTextColor(pysaic_config.AFK_ARGB)
-        else
-            status_static:TextControl():SetTextColor(pysaic_config.IN_GAME_ARGB)
+        status_static:TextControl():SetTextColor(color)
+        -- Only the PySAIC card has room for the region
+        if region and pysaic_config.option.userDisplayStyle == pysaic_constants.UserDisplayStyleEnum.PySAIC_Card then
+            local region_static = xml_init:InitStatic(user_node_name .. ":region", user_static)
+            region_static:TextControl():SetText(region)
+            region_static:TextControl():SetTextColor(color)
         end
     end
     scroll_view:AddWindow(user_static, true)
