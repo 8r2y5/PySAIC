@@ -43,16 +43,6 @@ FOX = _User("Fox", "fox", "free.dom")
 
 
 @pytest.fixture()
-def root():
-    try:
-        root = tkinter.Tk()
-    except tkinter.TclError:
-        pytest.skip("no display for Tk")
-    yield root
-    root.destroy()
-
-
-@pytest.fixture()
 def history(tmp_path):
     history = ChatHistory.open(tmp_path / "history.db", "irc.example.org")
     history.touch(WOLF)

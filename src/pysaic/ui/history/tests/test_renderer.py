@@ -16,15 +16,9 @@ from pysaic.ui.hyper_links import HyperlinkManager
 
 
 @pytest.fixture()
-def text():
-    try:
-        root = tkinter.Tk()
-    except tkinter.TclError:
-        pytest.skip("no display for Tk")
+def text(root):
     root.withdraw()
-    widget = tkinter.Text(root)
-    yield widget
-    root.destroy()
+    return tkinter.Text(root)
 
 
 def _lines(widget):

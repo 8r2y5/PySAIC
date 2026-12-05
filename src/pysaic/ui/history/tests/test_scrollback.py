@@ -26,14 +26,9 @@ DAY2 = datetime(2026, 12, 2, 12, 0)
 
 
 @pytest.fixture()
-def root():
-    try:
-        root = tkinter.Tk()
-    except tkinter.TclError:
-        pytest.skip("no display for Tk")
+def root(root):
     root.geometry("500x200")
-    yield root
-    root.destroy()
+    return root
 
 
 @pytest.fixture()

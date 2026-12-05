@@ -66,14 +66,9 @@ FOX = _User("Fox", "fox", "free.dom")
 
 
 @pytest.fixture()
-def root():
-    try:
-        root = tkinter.Tk()
-    except tkinter.TclError:
-        pytest.skip("no display for Tk")
+def root(root):
     root.geometry("700x400")
-    yield root
-    root.destroy()
+    return root
 
 
 @pytest.fixture()
