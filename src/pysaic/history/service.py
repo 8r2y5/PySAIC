@@ -8,7 +8,13 @@ from typing import Any, Optional
 
 from pysaic.history.migrations import open_and_migrate
 from pysaic.history.repository import HistoryRepository
-from pysaic.history.types import HistoryRow, MessageType
+from pysaic.history.types import (
+    AuthorSuggestion,
+    HistoryRow,
+    IdentityInfo,
+    MessageType,
+    SearchFilter,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -153,6 +159,50 @@ class ChatHistory:
         self, channel: str, before_id: Optional[int], limit: int
     ) -> list[HistoryRow]:
         return self.repository.older_than(channel, before_id, limit)
+
+    @_never_breaks_chat(default=list)
+    def newer_than(
+        self, channel: str, after_id: int, limit: int
+    ) -> list[HistoryRow]:
+        return self.repository.newer_than(channel, after_id, limit)
+
+    @_never_breaks_chat(default=list)
+    def context(self, message_id: int, around: int) -> list[HistoryRow]:
+        return self.repository.context(message_id, around)
+
+    @_never_breaks_chat(default=list)
+    def search(self, search: SearchFilter, limit: int) -> list[HistoryRow]:
+        return self.repository.search(search, limit)
+
+    @_never_breaks_chat(default=list)
+    def author_suggestions(
+        self, prefix: str, limit: int = 8
+    ) -> list[AuthorSuggestion]:
+        return self.repository.author_suggestions(prefix, limit)
+
+    @_never_breaks_chat()
+    def identity_info(
+        self,
+        nick: str,
+        username: Optional[str] = None,
+        host: Optional[str] = None,
+    ) -> Optional[IdentityInfo]:
+        return self.repository.identity_info(nick, username, host)
+
+    def identity_of(self, irc_user) -> Optional[tuple[str, str, str]]:
+        """(nick, user, host) of an IrcUser when the address is complete."""
+        nick, username, host = self._address(irc_user)
+        if nick and username and host:
+            return nick, username, host
+        return None
+
+    def is_unrecognised(self, irc_user) -> bool:
+        """This address of a known nick was hardly ever seen before."""
+        identity = self.identity_of(irc_user)
+        if identity is None:
+            return False
+        info = self.identity_info(*identity)
+        return bool(info and info.unrecognised)
 
     @_never_breaks_chat()
     def next_message_id(self) -> Optional[int]:

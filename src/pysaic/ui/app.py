@@ -23,15 +23,20 @@ from winotify import Notification, audio
 from pysaic.config import Config
 from pysaic.entities import AppEvent, IncomingEvent
 from pysaic.enums import AppEventEnum
+from pysaic.history.types import HistoryRow, MessageType
 from pysaic.settings import APP_IDENTITY, DEBUG
 from pysaic.state import State
 from pysaic.ui.constants import WM_DELETE_WINDOW
+from pysaic.ui.history.interactions import ChatInteractions
 from pysaic.ui.history.renderer import (
+    clear_messages,
     prepend_messages,
     render_messages,
     row_to_line,
 )
 from pysaic.ui.history.scrollback import Scrollback
+from pysaic.ui.history.search_panel import HistorySearchPanel
+from pysaic.ui.history.window import leave_history_window, show_history_window
 from pysaic.ui.options import Options
 from pysaic.ui.tabbed_chat import TabbedChat
 from pysaic.ui.utils import (
@@ -47,6 +52,10 @@ HEIGHT = 550
 
 MIN_WIDTH = 400
 MIN_HEIGHT = 300
+USER_LIST_MIN_WIDTH = 210
+SEARCH_PANEL_MIN_WIDTH = 330
+# messages shown before and after a search result picked in the panel
+CONTEXT_AROUND = 50
 
 TK_BREAK = "break"
 
@@ -120,6 +129,8 @@ class App(Tk):
         self.tabbed_chat.on_tab_created = self.load_tab_history
         self.load_tab_history("main", self.tabbed_chat.get_tab("main"))
         self.bind_all("<Control-f>", self._open_find_bar)
+        # Ctrl+Shift+F
+        self.bind_all("<Control-F>", self._open_search_shortcut)
 
     def on_close(self):
         self.pysaic_state.shutting_down.set()
@@ -133,11 +144,25 @@ class App(Tk):
             return self.pysaic_config.server.previous_channel
         return tab_id
 
+    def _lines(self, rows: list[HistoryRow]) -> list:
+        return [row_to_line(row, self.pysaic_state.nick) for row in rows]
+
+    def _older_page_loader(self, channel: str):
+        history = self.pysaic_state.history
+        page_size = self.pysaic_config.history_initial_messages
+
+        def load_page(before):
+            older = history.older_than(channel, before, page_size)
+            return self._lines(older), (older[0].id if older else before)
+
+        return load_page
+
     def load_tab_history(self, tab_id: str, tab):
         """
         Show the latest stored messages in a freshly opened tab and let the
         user scroll further back.
         """
+        self._attach_interactions(tab)
         history = self.pysaic_state.history
         channel = self.history_channel(tab_id)
         page_size = self.pysaic_config.history_initial_messages
@@ -147,23 +172,139 @@ class App(Tk):
             render_messages(
                 tab.messages_list,
                 tab.hyperlinks,
-                [row_to_line(row, self.pysaic_state.nick) for row in rows],
+                self._lines(rows),
                 divider_before_first=True,
             )
-
-        def load_page(before):
-            older = history.older_than(channel, before, page_size)
-            lines = [row_to_line(row, self.pysaic_state.nick) for row in older]
-            return lines, (older[0].id if older else before)
 
         tab.scrollback = Scrollback(
             tab.messages_list,
             lambda lines: prepend_messages(
                 tab.messages_list, tab.hyperlinks, lines
             ),
-            load_page,
+            self._older_page_loader(channel),
             before_id,
         )
+
+    def _attach_interactions(self, tab):
+        if getattr(tab, "interactions", None) is not None:
+            return
+        tab.interactions = ChatInteractions(
+            tab.messages_list,
+            self.pysaic_config,
+            self._identity_info,
+            on_filter_author=lambda author: self.open_search(author=author),
+        )
+
+    def _identity_info(self, nick, username=None, host=None):
+        return self.pysaic_state.history.identity_info(nick, username, host)
+
+    # history search (Ctrl+Shift+F)
+
+    def _open_search_shortcut(self, event):
+        if event.widget.winfo_toplevel() is not self:
+            return None
+        self.open_search()
+        return TK_BREAK
+
+    def open_search(self, author: str | None = None):
+        """Show the history search where the user list is."""
+        if self.search_panel is None:
+            self.search_panel = HistorySearchPanel(
+                self.right_bottom_frame,
+                self.pysaic_config,
+                history_provider=lambda: self.pysaic_state.history,
+                current_channel=lambda: self.history_channel(
+                    self.tabbed_chat.get_current_tab_id()
+                ),
+                own_nick=lambda: self.pysaic_state.nick,
+                identity_lookup=self._identity_info,
+                on_show_in_chat=self.show_in_chat,
+                on_close=self.close_search,
+            )
+        if not self.search_panel.winfo_ismapped():
+            self.users_list.pack_forget()
+            self.users_list_scroll.pack_forget()
+            self.search_panel.pack(side="left", expand=True, fill="both")
+            self.main_frame.columnconfigure(1, minsize=SEARCH_PANEL_MIN_WIDTH)
+        self.search_panel.open(author=author)
+
+    def close_search(self):
+        """Bring the user list back."""
+        if self.search_panel is None:
+            return
+        self.search_panel.pack_forget()
+        self.users_list.pack(side="left", expand=True, fill="both")
+        self.users_list_scroll.pack(side="left", fill="y")
+        self.main_frame.columnconfigure(1, minsize=USER_LIST_MIN_WIDTH)
+        self.input_message.focus_set()
+
+    def _tab_for_row(self, row: HistoryRow) -> tuple[str, object]:
+        """The chat tab a stored message belongs in (opened if needed)."""
+        if row.msg_type != MessageType.pm:
+            return "main", self.tabbed_chat.get_tab("main")
+        partner = row.channel
+        if row.nick and row.nick != self.pysaic_state.nick:
+            partner = row.nick  # keeps the nick's capital letters
+        for tab_id in self.tabbed_chat.tabs:
+            if tab_id != "main" and tab_id.lower() == partner.lower():
+                return tab_id, self.tabbed_chat.get_tab(tab_id)
+        tab, _ = self.tabbed_chat.add_tab(partner, partner, is_app_tab=True)
+        return partner, tab
+
+    def show_in_chat(self, row: HistoryRow):
+        """Show a search result with the messages around it in its tab."""
+        history = self.pysaic_state.history
+        rows = history.context(row.id, CONTEXT_AROUND)
+        target = next(
+            (index for index, item in enumerate(rows) if item.id == row.id),
+            None,
+        )
+        if target is None:
+            return
+        tab_id, tab = self._tab_for_row(row)
+        self.tabbed_chat.notebook.select(tab)
+        channel = row.channel
+        page_size = self.pysaic_config.history_initial_messages
+
+        def load_newer(after):
+            newer = history.newer_than(channel, after, page_size)
+            newest = newer[-1].id if newer else after
+            return self._lines(newer), newest, len(newer) < page_size
+
+        def append(lines):
+            render_messages(
+                tab.messages_list,
+                tab.hyperlinks,
+                lines,
+                tail=False,
+                from_history=True,
+            )
+
+        scrollback = Scrollback(
+            tab.messages_list,
+            lambda lines: prepend_messages(
+                tab.messages_list, tab.hyperlinks, lines
+            ),
+            self._older_page_loader(channel),
+            rows[0].id,
+            append=append,
+            load_newer_page=load_newer,
+            after_id=rows[-1].id,
+            on_reached_present=lambda: leave_history_window(tab),
+        )
+        show_history_window(
+            tab,
+            self._lines(rows),
+            target,
+            scrollback,
+            back_to_present=lambda: self._back_to_present(tab_id, tab),
+        )
+
+    def _back_to_present(self, tab_id: str, tab):
+        leave_history_window(tab)
+        clear_messages(tab.messages_list)
+        self.load_tab_history(tab_id, tab)
+        tab.find_bar.text_changed()
 
     def _open_find_bar(self, event):
         if event.widget.winfo_toplevel() is not self:
@@ -247,6 +388,9 @@ class App(Tk):
             right_frame, background=self.pysaic_config.colors.background.app
         )
         right_bottom_frame.pack(fill="both", expand=True, pady=(0, 2))
+        # the user list and the history search take turns in here
+        self.right_bottom_frame = right_bottom_frame
+        self.search_panel: HistorySearchPanel | None = None
 
         channels_and_option_section = Frame(
             right_top_frame,
@@ -448,7 +592,9 @@ class App(Tk):
         # self.rowconfigure(2, minsize=18, weight=1)
 
         self.main_frame.columnconfigure(0, minsize=MIN_WIDTH, weight=8)
-        self.main_frame.columnconfigure(1, minsize=210, weight=1)
+        self.main_frame.columnconfigure(
+            1, minsize=USER_LIST_MIN_WIDTH, weight=1
+        )
         # self.columnconfigure(1, minsize=10, weight=0)
 
     def _send_message(self, *_args, input_entry):
@@ -566,10 +712,14 @@ class App(Tk):
             self.pysaic_config.use_static_nick_color,
         )
         self.tabbed_chat.update_styles()
+        if getattr(self, "search_panel", None) is not None:
+            self.search_panel.apply_styles()
 
     def update_colors(self):
         update_style(self, self.pysaic_config)
         self.tabbed_chat.update_styles()
+        if self.search_panel is not None:
+            self.search_panel.apply_styles()
         if self._options_window:
             self._options_window.update_colors()
 

@@ -30,6 +30,17 @@ UNSEEN_LINES_CALLBACK = "pysaic_on_unseen_lines"
 LINES_ADDED_CALLBACK = "pysaic_on_lines_added"
 _PREPEND_MARK = "pysaic_prepend"
 NO_TAGS = ()
+# every author name carries this tag (hover, right-click menu)
+AUTHOR_TAG = "Author"
+# ... and, when known, "ident:nick!user@host"
+IDENTITY_TAG_PREFIX = "ident:"
+# "(!)" in front of a nick written from an address hardly ever seen
+# (plain characters: the chat font has no warning sign)
+UNKNOWN_HOST_TAG = "UnknownHost"
+UNKNOWN_HOST_MARK = "(!) "
+# set on a widget while it shows an old stretch of history: live lines
+# are not added then (they're counted for the Jump to Present button)
+HISTORY_WINDOW_ATTRIBUTE = "pysaic_history_window"
 
 
 @dataclass
@@ -45,6 +56,25 @@ class ChatLine:
     highlight: bool = False
     message_id: Optional[int] = None
     normalize: bool = True
+    # (nick, user, host) of whoever sent it, when known
+    identity: Optional[tuple[str, str, str]] = None
+    unrecognised_host: bool = False
+
+
+def identity_tag(identity: tuple[str, str, str]) -> str:
+    nick, username, host = identity
+    return f"{IDENTITY_TAG_PREFIX}{nick}!{username}@{host}"
+
+
+def parse_identity_tag(tag: str) -> Optional[tuple[str, str, str]]:
+    if not tag.startswith(IDENTITY_TAG_PREFIX):
+        return None
+    address = tag[len(IDENTITY_TAG_PREFIX) :]
+    nick, _, rest = address.partition("!")
+    username, _, host = rest.rpartition("@")
+    if not (nick and username and host):
+        return None
+    return nick, username, host
 
 
 def date_divider_text(day: date) -> str:
@@ -90,7 +120,14 @@ def _insert_body(widget: Text, hyperlinks, line: ChatLine, at: str):
         content = normalize_content(content)
 
     if line.author is not None:
-        widget.insert(at, line.author, list(line.author_tags))
+        author_tags = list(line.author_tags) + [AUTHOR_TAG]
+        if line.identity:
+            author_tags.append(identity_tag(line.identity))
+        if line.unrecognised_host:
+            widget.insert(
+                at, UNKNOWN_HOST_MARK, [UNKNOWN_HOST_TAG] + author_tags
+            )
+        widget.insert(at, line.author, author_tags)
         if line.target is not None:
             widget.insert(at, " -> ", "DM")
             widget.insert(at, line.target, list(line.target_tags))
@@ -125,6 +162,7 @@ def render_messages(
     *,
     tail: bool = True,
     divider_before_first: bool = False,
+    from_history: bool = False,
 ):
     """
     Append lines at the bottom of the widget. Keeps following the chat if
@@ -132,7 +170,16 @@ def render_messages(
     is reading and the widget's UNSEEN_LINES_CALLBACK hears how many lines
     came in. A date divider goes between two lines from different days
     (and before the first one if divider_before_first).
+
+    While the widget shows an old stretch of history, live lines are only
+    counted; `from_history` lines (that stretch itself) are added quietly.
     """
+    if not from_history and getattr(widget, HISTORY_WINDOW_ATTRIBUTE, False):
+        lines = list(lines)
+        callback = getattr(widget, UNSEEN_LINES_CALLBACK, None)
+        if lines and callback is not None:
+            callback(len(lines))
+        return
     follow = _is_empty(widget) or is_at_bottom(widget)
     count = 0
     widget.config(state=NORMAL)
@@ -152,7 +199,7 @@ def render_messages(
 
     if not count:
         return
-    if not (follow and tail):
+    if not (follow and tail) and not from_history:
         callback = getattr(widget, UNSEEN_LINES_CALLBACK, None)
         if callback is not None:
             callback(count)
@@ -255,6 +302,7 @@ def row_to_line(row: HistoryRow, own_nick: str) -> ChatLine:
         if row.nick:
             line.author = row.nick
             line.author_tags = [faction_tag(row.faction)]
+            line.identity = row.identity
         return line
 
     author = row.author or "?"
@@ -270,6 +318,8 @@ def row_to_line(row: HistoryRow, own_nick: str) -> ChatLine:
         message_id=row.id,
         # the live chat shows our own text as typed
         normalize=not (own_nick and row.nick == own_nick),
+        identity=row.identity,
+        unrecognised_host=row.unrecognised_host,
     )
     if row.msg_type == MessageType.pm:
         sent_by_us = bool(own_nick) and row.nick == own_nick

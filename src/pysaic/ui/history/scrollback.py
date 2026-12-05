@@ -141,6 +141,11 @@ class Scrollback:
     Loads older messages when the user reaches the top of a chat tab.
     `load_page(before_id)` returns (lines, oldest_id) for the messages
     before `before_id`, oldest first.
+
+    While the tab shows an old stretch of history, it also loads newer
+    messages at the bottom: `load_newer_page(after_id)` returns
+    (lines, newest_id, reached_present). Once the present is reached,
+    `on_reached_present` is called and the live chat takes over.
     """
 
     def __init__(
@@ -149,6 +154,12 @@ class Scrollback:
         prepend: Callable[[list], int],
         load_page: Callable[[Optional[int]], tuple[list, Optional[int]]],
         before_id: Optional[int],
+        append: Optional[Callable[[list], object]] = None,
+        load_newer_page: Optional[
+            Callable[[int], tuple[list, Optional[int], bool]]
+        ] = None,
+        after_id: Optional[int] = None,
+        on_reached_present: Optional[Callable[[], None]] = None,
     ):
         self.text_widget = text_widget
         self.prepend = prepend
@@ -156,6 +167,11 @@ class Scrollback:
         self.before_id = before_id
         self.exhausted = before_id is None
         self._loading = False
+        self.append = append
+        self.load_newer_page = load_newer_page
+        # None: the bottom of the tab is the live chat
+        self.after_id = after_id if load_newer_page is not None else None
+        self.on_reached_present = on_reached_present
 
     def at_top(self) -> bool:
         return self.text_widget.yview()[0] <= 0.0
@@ -185,3 +201,31 @@ class Scrollback:
         """Called after the user scrolled up."""
         if self.at_top():
             self.load_older()
+
+    def load_newer(self) -> int:
+        """Add the next page below an old stretch of history."""
+        if self.after_id is None or self._loading:
+            return 0
+        self._loading = True
+        try:
+            lines, newest_id, reached_present = self.load_newer_page(
+                self.after_id
+            )
+            if lines:
+                self.append(lines)
+                self.after_id = newest_id
+            if reached_present:
+                self.after_id = None
+                if self.on_reached_present is not None:
+                    self.on_reached_present()
+            return len(lines)
+        except Exception:
+            logger.exception("Could not load newer messages")
+            return 0
+        finally:
+            self._loading = False
+
+    def check_bottom(self):
+        """Called after the user scrolled down."""
+        if self.after_id is not None and is_at_bottom(self.text_widget):
+            self.load_newer()

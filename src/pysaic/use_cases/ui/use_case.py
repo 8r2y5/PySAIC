@@ -36,6 +36,13 @@ class UiUseCase:
     def execute(self):
         raise NotImplementedError
 
+    def _mark_identity(self, line: ChatLine, irc_user):
+        """Let hovering the author show their IRC address, and warn about
+        a known nick written from an address hardly ever seen."""
+        line.identity = self.history.identity_of(irc_user)
+        if getattr(irc_user, "nick", None) != self.state.nick:
+            line.unrecognised_host = self.history.is_unrecognised(irc_user)
+
     def _render(self, line: ChatLine):
         render_messages(self.messages_list, self.hyperlinks, [line])
 

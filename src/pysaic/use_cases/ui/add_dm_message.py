@@ -61,16 +61,16 @@ class AddDmMessage(UiUseCase):
 
     def _add_dm_message(self):
         logger.debug("Adding dm message: %r", self.event)
-        self._render(
-            ChatLine(
-                created_at=self.event.created_at,
-                content=self._message_text(self.event),
-                author=self.event.author.nick,
-                author_tags=self._get_faction_color(self.event.author.nick),
-                target=self.event.target,
-                target_tags=self._get_faction_color(self.event.target),
-            )
+        line = ChatLine(
+            created_at=self.event.created_at,
+            content=self._message_text(self.event),
+            author=self.event.author.nick,
+            author_tags=self._get_faction_color(self.event.author.nick),
+            target=self.event.target,
+            target_tags=self._get_faction_color(self.event.target),
         )
+        self._mark_identity(line, self.event.author)
+        self._render(line)
         if self.ui.should_show_popups:
             self._show_popup(self.event)
 

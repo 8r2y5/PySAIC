@@ -47,6 +47,7 @@ class AddMessageUseCase(UiUseCase):
                 author_tags=self._get_faction_color(author_nick),
             )
         line.highlight = highlight
+        self._mark_identity(line, self.event.author)
         self._render(line)
         if show_popup and not self._is_death_message:
             self._show_popup(self.event)

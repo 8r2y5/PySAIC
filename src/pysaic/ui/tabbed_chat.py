@@ -4,7 +4,7 @@ from tkinter.ttk import Notebook, Scrollbar
 
 from pysaic.config import Config
 from pysaic.ui.history.find_bar import FindBar
-from pysaic.ui.history.renderer import LINES_ADDED_CALLBACK
+from pysaic.ui.history.renderer import LINES_ADDED_CALLBACK, is_at_bottom
 from pysaic.ui.history.scrollback import JumpToPresentButton, Scrollback
 from pysaic.ui.hyper_links import HyperlinkManager
 from pysaic.ui.utils import MessagesListText, apply_color_tags_to_text
@@ -51,11 +51,15 @@ class ChatTab(Frame):
         self.find_bar.on_close = self.messages_list.focus_set
         setattr(self.messages_list, LINES_ADDED_CALLBACK, self.lines_added)
 
-        for sequence in ("<MouseWheel>", "<Button-4>"):
+        for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
             self.messages_list.bind(sequence, self._on_wheel, add="+")
         self.messages_list.bind("<Prior>", self._on_scrolled_up, add="+")
         self.messages_list.bind(
             "<Control-Home>", self._on_scrolled_up, add="+"
+        )
+        self.messages_list.bind("<Next>", self._on_scrolled_down, add="+")
+        self.messages_list.bind(
+            "<Control-End>", self._on_scrolled_down, add="+"
         )
 
         self.apply_styles()
@@ -67,11 +71,23 @@ class ChatTab(Frame):
     def _on_scrollbar(self, *args):
         self.messages_list.yview(*args)
         self._on_scrolled_up()
+        self._on_scrolled_down()
 
     def _on_wheel(self, event):
         delta = getattr(event, "delta", 0)
         if event.num == 4 or delta > 0:
             self._on_scrolled_up()
+        elif event.num == 5 or delta < 0:
+            self._on_scrolled_down()
+
+    def _on_scrolled_down(self, _event=None):
+        self.after_idle(self._load_newer_if_at_bottom)
+
+    def _load_newer_if_at_bottom(self):
+        if self.scrollback is None or self.scrollback.after_id is None:
+            return
+        if is_at_bottom(self.messages_list) and self.scrollback.load_newer():
+            self.find_bar.text_changed()
 
     def _on_scrolled_up(self, _event=None):
         # after Tk has applied the scroll

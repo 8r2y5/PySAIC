@@ -1,15 +1,26 @@
 import sqlite3
 import time
+from datetime import date, datetime, timedelta
 from typing import Optional
 
-from pysaic.history.types import HistoryRow
+from pysaic.history.types import (
+    EVENT_TYPES,
+    AuthorSuggestion,
+    HistoryRow,
+    IdentityInfo,
+    SearchFilter,
+)
 
 SECONDS_PER_DAY = 24 * 60 * 60
 
 _ROW_COLUMNS = """
     m.id, m.timestamp, m.server, m.channel, m.msg_type, m.content,
     m.faction, m.display_name, m.hidden, m.user_id,
-    u.nick, u.username, u.host, u.hits
+    u.nick, u.username, u.host, u.hits,
+    (
+        SELECT MAX(o.hits) FROM users o
+        WHERE o.server = u.server AND o.nick = u.nick AND o.id != u.id
+    ) AS other_hits
 """
 
 
@@ -33,7 +44,24 @@ def _to_row(record: sqlite3.Row) -> HistoryRow:
         username=record["username"],
         host=record["host"],
         hits=record["hits"],
+        other_hits=record["other_hits"],
     )
+
+
+def _like_pattern(text: str) -> str:
+    """Substring pattern for LIKE ... ESCAPE '\\', casefolded."""
+    escaped = (
+        text.casefold()
+        .replace("\\", "\\\\")
+        .replace("%", "\\%")
+        .replace("_", "\\_")
+    )
+    return f"%{escaped}%"
+
+
+def _day_start(day: date) -> int:
+    """Local midnight, as a Unix timestamp."""
+    return int(datetime(day.year, day.month, day.day).timestamp())
 
 
 def normalize_channel(channel: str) -> str:
@@ -193,6 +221,188 @@ class HistoryRepository:
         return self.connection.execute(
             "SELECT COUNT(*) FROM messages"
         ).fetchone()[0]
+
+    def newer_than(
+        self, channel: str, after_id: int, limit: int
+    ) -> list[HistoryRow]:
+        """`limit` visible messages after the message `after_id`, oldest
+        first (scrolling down out of an old stretch of history)."""
+        records = self.connection.execute(
+            f"""
+            SELECT {_ROW_COLUMNS}
+            FROM messages m LEFT JOIN users u ON u.id = m.user_id
+            WHERE m.server = ? AND m.channel = ? AND m.hidden = 0
+              AND m.id > ?
+            ORDER BY m.timestamp ASC, m.id ASC
+            LIMIT ?
+            """,
+            (self.server, normalize_channel(channel), after_id, int(limit)),
+        ).fetchall()
+        return [_to_row(record) for record in records]
+
+    def message(self, message_id: int) -> Optional[HistoryRow]:
+        record = self.connection.execute(
+            f"""
+            SELECT {_ROW_COLUMNS}
+            FROM messages m LEFT JOIN users u ON u.id = m.user_id
+            WHERE m.id = ?
+            """,
+            (message_id,),
+        ).fetchone()
+        return _to_row(record) if record else None
+
+    def context(self, message_id: int, around: int) -> list[HistoryRow]:
+        """
+        The message with `around` visible messages before and after it in
+        the same channel, oldest first. Empty if the message is gone.
+        """
+        target = self.message(message_id)
+        if target is None:
+            return []
+        older = self.older_than(target.channel, message_id, around)
+        newer = self.newer_than(target.channel, message_id, around)
+        return older + [target] + newer
+
+    # search
+
+    def _search_where(self, search: SearchFilter) -> tuple[str, list]:
+        """WHERE clause (and its parameters) for a SearchFilter."""
+        conditions = ["m.server = ?"]
+        params: list = [self.server]
+        if search.channel:
+            conditions.append("m.channel = ?")
+            params.append(normalize_channel(search.channel))
+        if search.text.strip():
+            conditions.append("casefold(m.content) LIKE ? ESCAPE '\\'")
+            params.append(_like_pattern(search.text.strip()))
+        if search.author.strip():
+            author = search.author.strip().casefold()
+            conditions.append(
+                "(casefold(u.nick) = ? OR casefold(m.display_name) = ?)"
+            )
+            params += [author, author]
+        if search.faction:
+            conditions.append("m.faction = ?")
+            params.append(search.faction)
+        if search.date_from:
+            conditions.append("m.timestamp >= ?")
+            params.append(_day_start(search.date_from))
+        if search.date_to:
+            conditions.append("m.timestamp < ?")
+            params.append(_day_start(search.date_to + timedelta(days=1)))
+        if not search.include_events:
+            conditions.append(
+                f"m.msg_type NOT IN ({', '.join('?' * len(EVENT_TYPES))})"
+            )
+            params += [str(kind) for kind in EVENT_TYPES]
+        if not search.include_hidden:
+            conditions.append("m.hidden = 0")
+        return " AND ".join(conditions), params
+
+    def search(self, search: SearchFilter, limit: int) -> list[HistoryRow]:
+        """Matching messages, newest first."""
+        where, params = self._search_where(search)
+        records = self.connection.execute(
+            f"""
+            SELECT {_ROW_COLUMNS}
+            FROM messages m LEFT JOIN users u ON u.id = m.user_id
+            WHERE {where}
+            ORDER BY m.timestamp DESC, m.id DESC
+            LIMIT ?
+            """,
+            params + [int(limit)],
+        ).fetchall()
+        return [_to_row(record) for record in records]
+
+    def author_suggestions(
+        self, prefix: str, limit: int
+    ) -> list[AuthorSuggestion]:
+        """
+        Nicks starting with `prefix` (any case), an exact match first, each
+        address of a nick on its own row, most used first.
+        """
+        prefix = prefix.strip()
+        if not prefix:
+            return []
+        pattern = _like_pattern(prefix)[1:]  # "starts with", not "contains"
+        records = self.connection.execute(
+            """
+            SELECT u.nick, u.username, u.host, u.hits,
+                (
+                    SELECT COUNT(*) FROM users o
+                    WHERE o.server = u.server AND o.nick = u.nick
+                      AND o.host != ''
+                ) AS address_count
+            FROM users u
+            WHERE u.server = ? AND casefold(u.nick) LIKE ? ESCAPE '\\'
+            ORDER BY casefold(u.nick) = ? DESC, casefold(u.nick),
+                u.hits DESC
+            LIMIT ?
+            """,
+            (self.server, pattern, prefix.casefold(), int(limit)),
+        ).fetchall()
+        suggestions = []
+        seen_single = set()
+        for record in records:
+            suggestion = AuthorSuggestion(
+                nick=record["nick"],
+                username=record["username"],
+                host=record["host"],
+                hits=record["hits"],
+                address_count=record["address_count"],
+            )
+            # a nick with one known address is listed once
+            if suggestion.address_count <= 1 or not suggestion.host:
+                if suggestion.nick in seen_single:
+                    continue
+                seen_single.add(suggestion.nick)
+            suggestions.append(suggestion)
+        return suggestions
+
+    def identity_info(
+        self,
+        nick: str,
+        username: Optional[str] = None,
+        host: Optional[str] = None,
+    ) -> Optional[IdentityInfo]:
+        """
+        Hits of nick!username@host next to the nick's most used address.
+        Without username/host, the most used address itself.
+        """
+        known = [row for row in self.identities(nick) if row["host"]]
+        if not known:
+            return None
+        primary = known[0]
+        current = primary
+        if username and host:
+            current = next(
+                (
+                    row
+                    for row in known
+                    if row["username"] == username and row["host"] == host
+                ),
+                None,
+            )
+            if current is None:
+                # not stored yet: never seen before
+                return IdentityInfo(
+                    nick=nick,
+                    username=username,
+                    host=host,
+                    hits=0,
+                    primary_username=primary["username"],
+                    primary_host=primary["host"],
+                    primary_hits=primary["hits"],
+                )
+        return IdentityInfo(
+            nick=nick,
+            username=current["username"],
+            host=current["host"],
+            hits=current["hits"],
+            primary_username=primary["username"],
+            primary_host=primary["host"],
+            primary_hits=primary["hits"],
+        )
 
     # clean up
 

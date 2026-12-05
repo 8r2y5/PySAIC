@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
 from typing import Optional
 
@@ -63,6 +63,8 @@ class HistoryRow:
     username: Optional[str] = None
     host: Optional[str] = None
     hits: Optional[int] = None
+    # most hits of any other user@host seen with the same nick
+    other_hits: Optional[int] = None
 
     @property
     def author(self) -> Optional[str]:
@@ -73,3 +75,122 @@ class HistoryRow:
     def created_at(self) -> datetime:
         """Local time, like the live chat shows."""
         return datetime.fromtimestamp(self.timestamp)
+
+    @property
+    def identity(self) -> Optional[tuple[str, str, str]]:
+        """(nick, user, host) when the full IRC address is known."""
+        if self.nick and self.username and self.host:
+            return self.nick, self.username, self.host
+        return None
+
+    @property
+    def unrecognised_host(self) -> bool:
+        return is_unrecognised_host(self.hits, self.other_hits)
+
+
+# A nick's usual address is the one with the most hits. A message from
+# another address that was hardly ever seen, while the usual one was seen
+# a lot, may be someone borrowing the nick.
+UNRECOGNISED_HOST_MAX_HITS = 5
+KNOWN_HOST_MIN_HITS = 20
+
+
+def is_unrecognised_host(
+    hits: Optional[int], other_hits: Optional[int]
+) -> bool:
+    if hits is None or other_hits is None:
+        return False
+    return (
+        hits < UNRECOGNISED_HOST_MAX_HITS and other_hits >= KNOWN_HOST_MIN_HITS
+    )
+
+
+def compact_hits(hits: Optional[int]) -> str:
+    """1 hit, 950 hits, 1.4k hits, 2.1M hits."""
+    hits = int(hits or 0)
+    if hits == 1:
+        return "1 hit"
+    if hits < 1000:
+        return f"{hits} hits"
+    for divisor, suffix in ((1_000_000, "M"), (1000, "k")):
+        if hits >= divisor:
+            value = f"{hits / divisor:.1f}".removesuffix(".0")
+            if hits < divisor * 10 or suffix == "M":
+                return f"{value}{suffix} hits"
+            return f"{hits // divisor}{suffix} hits"
+    return f"{hits} hits"
+
+
+# kinds of messages behind the "Death/travel events" search toggle
+EVENT_TYPES = (MessageType.death, MessageType.travel, MessageType.system)
+
+
+@dataclass
+class SearchFilter:
+    """What the history search panel (and later the export) asks for."""
+
+    text: str = ""
+    author: str = ""
+    faction: Optional[str] = None  # FactionsEnum name, None = all
+    date_from: Optional[date] = None
+    date_to: Optional[date] = None  # inclusive
+    channel: Optional[str] = None  # None = all channels
+    include_events: bool = True
+    include_hidden: bool = False
+
+    @property
+    def is_empty(self) -> bool:
+        """Nothing to search for yet (toggles alone don't count)."""
+        return not (
+            self.text.strip()
+            or self.author.strip()
+            or self.faction
+            or self.date_from
+            or self.date_to
+        )
+
+
+@dataclass
+class IdentityInfo:
+    """One nick!user@host and how it compares to the nick's usual one."""
+
+    nick: str
+    username: str
+    host: str
+    hits: int
+    primary_username: str
+    primary_host: str
+    primary_hits: int
+
+    @property
+    def address(self) -> str:
+        return f"{self.nick}!{self.username}@{self.host}"
+
+    @property
+    def is_primary(self) -> bool:
+        return (self.username, self.host) == (
+            self.primary_username,
+            self.primary_host,
+        )
+
+    @property
+    def unrecognised(self) -> bool:
+        return not self.is_primary and is_unrecognised_host(
+            self.hits, self.primary_hits
+        )
+
+
+@dataclass
+class AuthorSuggestion:
+    nick: str
+    username: str
+    host: str
+    hits: int
+    # how many addresses this nick was seen with
+    address_count: int
+
+    @property
+    def label(self) -> str:
+        if self.address_count > 1 and self.host:
+            return f"{self.nick}  {self.username}@{self.host} · {compact_hits(self.hits)}"
+        return self.nick

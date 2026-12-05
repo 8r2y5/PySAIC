@@ -264,6 +264,16 @@ def apply_color_tags_to_text(
     else:
         widget.tag_lower("OwnMessage")
 
+    # "(!)" before a nick written from an address hardly ever seen
+    widget.tag_config("UnknownHost", foreground=colors.content.error)
+    widget.tag_raise("UnknownHost")
+    # the message picked in the history search
+    widget.tag_config("HistoryTarget", background="#2f4a66")
+    widget.tag_raise("HistoryTarget", aboveThis="Highlight")
+    widget.tag_raise("FindMatch", aboveThis="HistoryTarget")
+    widget.tag_raise("FindCurrent", aboveThis="FindMatch")
+    widget.tag_raise("sel")
+
 
 def configure_widget(widget, config: Config):
     if isinstance(widget, tkinter.Button):
