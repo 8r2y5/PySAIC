@@ -226,7 +226,10 @@ def test_context_menu_items(text, root):
         on_filter_author=filtered.append,
     )
     menu = interactions.build_menu(message_at(text, "2.0"))
-    labels = [menu.entrycget(i, "label") for i in range(menu.index("end") + 1)]
+    labels = [
+        menu.entrycget(index, "label")
+        for index in range(menu.index("end") + 1)
+    ]
     assert labels == [
         "Copy with timestamp",
         "Copy IRC identity",
@@ -261,7 +264,7 @@ def _panel(root, history, shown=None, closed=None):
         own_nick=lambda: "Me",
         identity_lookup=history.identity_info,
         on_show_in_chat=(
-            shown.append if shown is not None else lambda r: None
+            shown.append if shown is not None else lambda row: None
         ),
         on_close=(
             (lambda: closed.append(True))
@@ -326,6 +329,16 @@ def test_panel_searches_and_maps_result_lines(root, history):
     assert panel.results.tag_ranges(TARGET_TAG)
 
     panel.faction_var.set(ALL_FACTIONS)
+    assert panel.build_filter()[0].faction is None
+    panel.faction_var.set("Clear Sky")
+    assert panel.build_filter()[0].faction == "Clear_Sky"
+    menu = panel.faction_menu["menu"]
+    labels = [
+        menu.entrycget(index, "label")
+        for index in range(menu.index("end") + 1)
+    ]
+    assert "Clear Sky" in labels and "Clear_Sky" not in labels
+    panel.faction_var.set(ALL_FACTIONS)
     panel.from_var.set("2026-12-02")
     panel.run_search()
     assert panel.status.cget("text") == "1 result"
@@ -356,7 +369,7 @@ def test_panel_author_suggestions_and_filter(root, history):
 
     panel.author_var.set("wo")
     root.update()
-    assert [s.label for s in panel.suggestions] == [
+    assert [suggestion.label for suggestion in panel.suggestions] == [
         "Wolf  wolf@duty.base · 25 hits",
         "Wolf  evil@bad.host · 1 hit",
     ]
@@ -365,15 +378,45 @@ def test_panel_author_suggestions_and_filter(root, history):
     panel._pick_suggestion()
     assert panel.author_var.get() == "Wolf"
     assert not panel.suggestion_list.winfo_ismapped()
-    assert [r.content for r in panel.rows_by_line.values()] == ["hello"]
+    assert [row.content for row in panel.rows_by_line.values()] == ["hello"]
 
     panel.text_var.set("nothing like this")
     panel.filter_by_author("Fox")
     assert panel.text_var.get() == ""
-    assert [r.content for r in panel.rows_by_line.values()] == ["hey"]
+    assert [row.content for row in panel.rows_by_line.values()] == ["hey"]
 
     panel.close()
     assert closed == [True]
+
+
+def test_history_tags_use_theme_colors(text):
+    from pysaic.ui.utils import apply_color_tags_to_text
+
+    theme = _Color("#cccccc")
+    content = SimpleNamespace(
+        warning="#123456",
+        find_match="#111111",
+        find_current="#222222",
+        selected_message="#444444",
+    )
+    themed = SimpleNamespace(
+        content=_Themed(content, theme), factions=theme, background=theme
+    )
+    apply_color_tags_to_text(text, themed)
+    assert text.tag_cget("UnknownHost", "foreground") == "#123456"
+    assert text.tag_cget("FindMatch", "background") == "#111111"
+    assert text.tag_cget("FindCurrent", "background") == "#222222"
+    assert text.tag_cget("HistoryTarget", "background") == "#444444"
+
+
+class _Themed:
+    """A theme section with some colors set, the rest default."""
+
+    def __init__(self, values, default):
+        self._values, self._default = values, default
+
+    def __getattr__(self, name):
+        return getattr(self._values, name, self._default)
 
 
 # old stretch of history in a chat
@@ -436,9 +479,13 @@ def test_history_window_counts_live_lines_and_reaches_present(root, history):
     # the whole line, newline included, so it fills the width
     assert widget.get(*widget.tag_ranges(TARGET_TAG)).endswith("Wolf: m10\n")
     body = [
-        l for l in widget.get("1.0", "end-1c").split("\n") if l.startswith("[")
+        line
+        for line in widget.get("1.0", "end-1c").split("\n")
+        if line.startswith("[")
     ]
-    assert [l.split(": ")[1] for l in body] == [f"m{i}" for i in range(5, 16)]
+    assert [line.split(": ")[1] for line in body] == [
+        f"m{i}" for i in range(5, 16)
+    ]
     assert tab.jump_button.winfo_ismapped()
 
     render_messages(
@@ -456,7 +503,9 @@ def test_history_window_counts_live_lines_and_reaches_present(root, history):
     assert scrollback.after_id is None
     assert not getattr(widget, HISTORY_WINDOW_ATTRIBUTE)
     body = [
-        l for l in widget.get("1.0", "end-1c").split("\n") if l.startswith("[")
+        line
+        for line in widget.get("1.0", "end-1c").split("\n")
+        if line.startswith("[")
     ]
     assert body[-1].endswith("m29")
 
@@ -477,7 +526,10 @@ def test_jump_button_leaves_history_window(root, history):
     tab = _tab(root)
     back = []
     scrollback = Scrollback(
-        tab.messages_list, lambda l: 0, lambda b: ([], b), rows[0].id
+        tab.messages_list,
+        lambda lines: 0,
+        lambda before: ([], before),
+        rows[0].id,
     )
     show_history_window(
         tab,

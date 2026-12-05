@@ -46,6 +46,17 @@ DATE_HINT = "YYYY-MM-DD"
 TK_BREAK = "break"
 
 
+def faction_label(name: str) -> str:
+    """What the faction list shows: "Clear Sky", not "Clear_Sky"."""
+    return name.replace("_", " ")
+
+
+# shown name -> FactionsEnum name (what the history stores)
+FACTIONS_BY_LABEL = {
+    faction_label(faction.name): faction.name for faction in FactionsEnum
+}
+
+
 def parse_day(text: str) -> tuple[Optional[date], bool]:
     """(day, ok): an empty field is fine and means no limit."""
     text = text.strip()
@@ -150,7 +161,7 @@ class HistorySearchPanel(Frame):
             self,
             self.faction_var,
             ALL_FACTIONS,
-            *sorted([faction.name for faction in FactionsEnum]),
+            *sorted(FACTIONS_BY_LABEL),
         )
         self.faction_menu.grid(
             row=4, column=1, columnspan=2, sticky="ew", pady=1
@@ -335,7 +346,7 @@ class HistorySearchPanel(Frame):
         search = SearchFilter(
             text=self.text_var.get(),
             author=self.author_var.get(),
-            faction=None if faction == ALL_FACTIONS else faction,
+            faction=FACTIONS_BY_LABEL.get(faction),
             date_from=date_from,
             date_to=date_to,
             channel=(

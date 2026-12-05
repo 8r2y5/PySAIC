@@ -37,6 +37,13 @@ from pysaic.ui.constants import WM_DELETE_WINDOW
 from pysaic.ui.utils import BoldLabel, ContentFrame, add_separator
 
 PATH = Path(os.path.abspath(os.path.dirname(__file__)))
+# text colors used as backgrounds behind chat text, previewed that way
+BACKGROUND_TEXT_COLORS = {
+    "highlight",
+    "find_match",
+    "find_current",
+    "selected_message",
+}
 
 
 def invert(value):
@@ -59,10 +66,15 @@ class ElementColorData(NamedTuple):
     colors: ColorsConfig | FactionColors | ContentColors | BackgroundColors
     invert_colors: bool
     window: Misc
+    # a background color: preview it behind normal text
+    as_background: bool = False
 
     def reapply(self, colors: ColorsConfig):
         color = getattr(self.colors, self.name.lower())
-        if not self.invert_colors:
+        if self.as_background:
+            fg = colors.content.text
+            bg = color
+        elif not self.invert_colors:
             fg = color
             bg = colors.background.content
         else:
@@ -127,10 +139,15 @@ class ColorsOptions:
         config_key,
         is_bold=False,
         invert_background_color=False,
+        as_background=False,
     ):
         """Helper to create a standard label, entry, and picker button row."""
         color = getattr(colors, config_key.lower())
-        if invert_background_color:
+        label_foreground = color
+        if as_background:
+            label_foreground = self.config.colors.content.text
+            label_background = color
+        elif invert_background_color:
             label_background = _invert_color(self.this_window, color)
         else:
             label_background = self.config.colors.background.content
@@ -138,7 +155,7 @@ class ColorsOptions:
             master,
             text=label_text,
             font=self.font_bold if is_bold else self.font,
-            foreground=color,
+            foreground=label_foreground,
             background=label_background,
         )
         ent = Entry(
@@ -168,6 +185,7 @@ class ColorsOptions:
             colors,
             invert_background_color,
             self.this_window,
+            as_background,
         )
         return row + 1
 
@@ -218,6 +236,10 @@ class ColorsOptions:
             ("Highlight", "highlight"),
             ("Information", "information"),
             ("Error", "error"),
+            ("(!) Warning", "warning"),
+            ("Find match", "find_match"),
+            ("Current find match", "find_current"),
+            ("Picked search result", "selected_message"),
             ("Standard Text", "text"),
             ("Hyperlink", "hyper_link"),
             (f"{ONLINE_ICON} {OFFLINE_ICON} AFK", "afk"),
@@ -231,7 +253,12 @@ class ColorsOptions:
         ]
         for i, (label, key) in enumerate(text_items):
             self._create_color_row(
-                text_cont, i, label, self.config.colors.content, key
+                text_cont,
+                i,
+                label,
+                self.config.colors.content,
+                key,
+                as_background=key in BACKGROUND_TEXT_COLORS,
             )
 
         # 2. PySAIC UI Section

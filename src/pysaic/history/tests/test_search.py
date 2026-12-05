@@ -206,7 +206,7 @@ def test_author_suggestions(repo):
 
     suggestions = repo.author_suggestions("WOL", 10)
 
-    assert [(s.nick, s.host) for s in suggestions] == [
+    assert [(item.nick, item.host) for item in suggestions] == [
         ("Wolf", "a.host"),
         ("Wolf", "b.host"),
         ("Wolfram", "w.host"),
@@ -215,7 +215,9 @@ def test_author_suggestions(repo):
     assert suggestions[2].label == "Wolfram"
     # exact match first
     assert repo.author_suggestions("wolfram", 10)[0].nick == "Wolfram"
-    assert [s.nick for s in repo.author_suggestions("фо", 10)] == ["Фокс"]
+    assert [item.nick for item in repo.author_suggestions("фо", 10)] == [
+        "Фокс"
+    ]
     assert repo.author_suggestions(" ", 10) == []
     assert repo.author_suggestions("_", 10) == []
 

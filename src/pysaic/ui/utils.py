@@ -132,10 +132,8 @@ def apply_color_tags_to_text(
         "DateDivider", foreground=colors.content.time, justify="center"
     )
     # Ctrl+F matches; the selected one stands out more
-    widget.tag_config("FindMatch", background="#6b5a00")
-    widget.tag_config(
-        "FindCurrent", background="#e0a000", foreground="#000000"
-    )
+    widget.tag_config("FindMatch", background=colors.content.find_match)
+    widget.tag_config("FindCurrent", background=colors.content.find_current)
     widget.tag_config("Text", foreground=colors.content.text)
     widget.tag_config(
         "Highlight",
@@ -265,10 +263,12 @@ def apply_color_tags_to_text(
         widget.tag_lower("OwnMessage")
 
     # "(!)" before a nick written from an address hardly ever seen
-    widget.tag_config("UnknownHost", foreground=colors.content.error)
+    widget.tag_config("UnknownHost", foreground=colors.content.warning)
     widget.tag_raise("UnknownHost")
     # the message picked in the history search
-    widget.tag_config("HistoryTarget", background="#2f4a66")
+    widget.tag_config(
+        "HistoryTarget", background=colors.content.selected_message
+    )
     widget.tag_raise("HistoryTarget", aboveThis="Highlight")
     widget.tag_raise("FindMatch", aboveThis="HistoryTarget")
     widget.tag_raise("FindCurrent", aboveThis="FindMatch")
