@@ -26,7 +26,12 @@ from pysaic.enums import AppEventEnum
 from pysaic.settings import APP_IDENTITY, DEBUG
 from pysaic.state import State
 from pysaic.ui.constants import WM_DELETE_WINDOW
-from pysaic.ui.history.renderer import render_messages, row_to_line
+from pysaic.ui.history.renderer import (
+    prepend_messages,
+    render_messages,
+    row_to_line,
+)
+from pysaic.ui.history.scrollback import Scrollback
 from pysaic.ui.options import Options
 from pysaic.ui.tabbed_chat import TabbedChat
 from pysaic.ui.utils import (
@@ -114,6 +119,7 @@ class App(Tk):
         self._options_window: None | Options = None
         self.tabbed_chat.on_tab_created = self.load_tab_history
         self.load_tab_history("main", self.tabbed_chat.get_tab("main"))
+        self.bind_all("<Control-f>", self._open_find_bar)
 
     def on_close(self):
         self.pysaic_state.shutting_down.set()
@@ -128,20 +134,44 @@ class App(Tk):
         return tab_id
 
     def load_tab_history(self, tab_id: str, tab):
-        """Show the latest stored messages in a freshly opened tab."""
-        rows = self.pysaic_state.history.recent(
-            self.history_channel(tab_id),
-            self.pysaic_config.history_initial_messages,
-        )
-        if not rows:
-            return
-        own_nick = self.pysaic_state.nick
-        render_messages(
+        """
+        Show the latest stored messages in a freshly opened tab and let the
+        user scroll further back.
+        """
+        history = self.pysaic_state.history
+        channel = self.history_channel(tab_id)
+        page_size = self.pysaic_config.history_initial_messages
+        rows = history.recent(channel, page_size)
+        before_id = rows[0].id if rows else history.next_message_id()
+        if rows:
+            render_messages(
+                tab.messages_list,
+                tab.hyperlinks,
+                [row_to_line(row, self.pysaic_state.nick) for row in rows],
+                divider_before_first=True,
+            )
+
+        def load_page(before):
+            older = history.older_than(channel, before, page_size)
+            lines = [row_to_line(row, self.pysaic_state.nick) for row in older]
+            return lines, (older[0].id if older else before)
+
+        tab.scrollback = Scrollback(
             tab.messages_list,
-            tab.hyperlinks,
-            [row_to_line(row, own_nick) for row in rows],
-            divider_before_first=True,
+            lambda lines: prepend_messages(
+                tab.messages_list, tab.hyperlinks, lines
+            ),
+            load_page,
+            before_id,
         )
+
+    def _open_find_bar(self, event):
+        if event.widget.winfo_toplevel() is not self:
+            return None
+        tab = self.tabbed_chat.get_tab(self.tabbed_chat.get_current_tab_id())
+        if tab is not None:
+            tab.open_find()
+        return TK_BREAK
 
     def lift_and_focus(self):
         # makes app light up on the taskbar

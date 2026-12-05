@@ -46,6 +46,7 @@ def add_content_of_message_to_messages_list(
     hyperlinks: HyperlinkManager,
     content: str,
     tags: list[str],
+    at: str = END,
 ):
     content = content.lstrip("\n")
     split_content = content.split(" ")
@@ -54,13 +55,13 @@ def add_content_of_message_to_messages_list(
         url = URL_REGEXP.search(part)
         if url:
             before, after = URL_REGEXP.split(part, maxsplit=1)
-            messages_list.insert(END, f"{before}", tags)
+            messages_list.insert(at, f"{before}", tags)
             messages_list.insert(
-                END, url[0], tags + hyperlinks.prepare_tags(url[0])
+                at, url[0], tags + hyperlinks.prepare_tags(url[0])
             )
-            messages_list.insert(END, f"{after}", tags)
+            messages_list.insert(at, f"{after}", tags)
         else:
-            messages_list.insert(END, part, tags)
+            messages_list.insert(at, part, tags)
 
         if index < count:
-            messages_list.insert(END, " ", tags)
+            messages_list.insert(at, " ", tags)

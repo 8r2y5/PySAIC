@@ -5,6 +5,9 @@
  - **Chat history:**
    - PySAIC now remembers your chat. When you start the app, the last messages from your channel are already there, and opening a private chat shows your earlier conversation with that player.
    - A date line shows where a new day starts in the chat.
+   - Scroll to the top of the chat to keep reading older messages, as far back as your history goes.
+   - While you read older messages the chat stays where you are. A **Jump to Present** button in the corner takes you back to the newest messages and shows how many new ones came in meanwhile.
+   - Press `Ctrl+F` to find words in the chat: all matches are marked, `Enter` goes to the previous match, `Shift+Enter` to the next, `Esc` closes the search.
    - New options in `Options` -> `Gameplay` -> **Chat history**: how long to keep messages (forever by default, or 30, 90 or 180 days), how many messages to show when the app starts (100 by default), and a **Clear History** button that deletes everything saved.
    - Messages are saved only on your own computer.
 ### What changed:

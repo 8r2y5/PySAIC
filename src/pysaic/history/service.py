@@ -154,6 +154,14 @@ class ChatHistory:
     ) -> list[HistoryRow]:
         return self.repository.older_than(channel, before_id, limit)
 
+    @_never_breaks_chat()
+    def next_message_id(self) -> Optional[int]:
+        """
+        Messages stored from now on get this id or higher; scrolling up
+        from a tab that showed no history starts below it.
+        """
+        return self.repository.next_message_id()
+
     @_never_breaks_chat(default=0)
     def prune(self, retention_days: int) -> int:
         deleted = self.repository.prune(retention_days)

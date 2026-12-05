@@ -147,3 +147,14 @@ def test_casefold_function_handles_cyrillic(repo):
         ("%сталкер%",),
     ).fetchall()
     assert len(found) == 1
+
+
+def test_older_than_skips_hidden_and_other_channels(repo):
+    ids = [
+        repo.insert_message("#c", "chat", f"m{n}", timestamp=n)
+        for n in range(3)
+    ]
+    repo.insert_message("#c", "chat", "secret", timestamp=1, hidden=True)
+    repo.insert_message("#d", "chat", "elsewhere", timestamp=1)
+    rows = repo.older_than("#c", ids[-1] + 10, 10)
+    assert [row.content for row in rows] == ["m0", "m1", "m2"]

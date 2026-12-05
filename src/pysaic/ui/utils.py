@@ -131,6 +131,11 @@ def apply_color_tags_to_text(
     widget.tag_config(
         "DateDivider", foreground=colors.content.time, justify="center"
     )
+    # Ctrl+F matches; the selected one stands out more
+    widget.tag_config("FindMatch", background="#6b5a00")
+    widget.tag_config(
+        "FindCurrent", background="#e0a000", foreground="#000000"
+    )
     widget.tag_config("Text", foreground=colors.content.text)
     widget.tag_config(
         "Highlight",
@@ -142,6 +147,8 @@ def apply_color_tags_to_text(
         underline=True,
     )
     widget.tag_raise("sel", aboveThis="Highlight")
+    widget.tag_raise("FindMatch", aboveThis="Highlight")
+    widget.tag_raise("FindCurrent", aboveThis="FindMatch")
     widget.tag_config(
         "Information",
         foreground=colors.content.information,

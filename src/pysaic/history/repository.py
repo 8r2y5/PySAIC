@@ -182,6 +182,13 @@ class HistoryRepository:
         ).fetchall()
         return [_to_row(record) for record in reversed(records)]
 
+    def next_message_id(self) -> int:
+        """ID the next stored message will get (or a bit lower)."""
+        record = self.connection.execute(
+            "SELECT MAX(id) FROM messages"
+        ).fetchone()
+        return (record[0] or 0) + 1
+
     def count_messages(self) -> int:
         return self.connection.execute(
             "SELECT COUNT(*) FROM messages"

@@ -3,6 +3,9 @@ from tkinter import Frame, Menu
 from tkinter.ttk import Notebook, Scrollbar
 
 from pysaic.config import Config
+from pysaic.ui.history.find_bar import FindBar
+from pysaic.ui.history.renderer import LINES_ADDED_CALLBACK
+from pysaic.ui.history.scrollback import JumpToPresentButton, Scrollback
 from pysaic.ui.hyper_links import HyperlinkManager
 from pysaic.ui.utils import MessagesListText, apply_color_tags_to_text
 
@@ -21,17 +24,71 @@ class ChatTab(Frame):
         self.chat_scroll = Scrollbar(self)
         self.messages_list = MessagesListText(
             self,
-            yscrollcommand=self.chat_scroll.set,
+            yscrollcommand=self._on_view_changed,
             background=self.pysaic_config.colors.background.content,
             wrap="word",
         )
         self.messages_list.grid(row=0, column=0, sticky="nsew")
-        self.chat_scroll.config(command=self.messages_list.yview)
+        self.chat_scroll.config(command=self._on_scrollbar)
         self.chat_scroll.grid(row=0, column=1, sticky="ns")
         self.messages_list.list_scroll = self.chat_scroll
         self.hyperlinks = HyperlinkManager(self.messages_list)
 
+        # set by the app once it knows where this tab's history lives
+        self.scrollback: Scrollback | None = None
+        self.jump_button = JumpToPresentButton(self, self.messages_list)
+        self.find_bar = FindBar(
+            self,
+            self.messages_list,
+            self.pysaic_config.colors,
+            font=(
+                self.pysaic_config.font.name,
+                self.pysaic_config.font.size - 1,
+            ),
+        )
+        self.find_bar.grid(row=1, column=0, columnspan=2, sticky="ew")
+        self.find_bar.grid_remove()
+        self.find_bar.on_close = self.messages_list.focus_set
+        setattr(self.messages_list, LINES_ADDED_CALLBACK, self.lines_added)
+
+        for sequence in ("<MouseWheel>", "<Button-4>"):
+            self.messages_list.bind(sequence, self._on_wheel, add="+")
+        self.messages_list.bind("<Prior>", self._on_scrolled_up, add="+")
+        self.messages_list.bind(
+            "<Control-Home>", self._on_scrolled_up, add="+"
+        )
+
         self.apply_styles()
+
+    def _on_view_changed(self, first, last):
+        self.chat_scroll.set(first, last)
+        self.jump_button.view_changed()
+
+    def _on_scrollbar(self, *args):
+        self.messages_list.yview(*args)
+        self._on_scrolled_up()
+
+    def _on_wheel(self, event):
+        delta = getattr(event, "delta", 0)
+        if event.num == 4 or delta > 0:
+            self._on_scrolled_up()
+
+    def _on_scrolled_up(self, _event=None):
+        # after Tk has applied the scroll
+        self.after_idle(self._load_older_if_at_top)
+
+    def _load_older_if_at_top(self):
+        if self.scrollback is None:
+            return
+        if self.scrollback.at_top() and self.scrollback.load_older():
+            self.find_bar.text_changed()
+
+    def open_find(self):
+        self.find_bar.open()
+
+    def lines_added(self):
+        """New messages were appended at the bottom."""
+        self.find_bar.text_changed()
 
     def apply_styles(self):
         self.messages_list.configure(
@@ -43,6 +100,15 @@ class ChatTab(Frame):
             self.pysaic_config.colors,
             bold_font=not self.pysaic_config.font.turn_off_bold_font_username_in_chat,
             own_above_faction=self.pysaic_config.use_static_nick_color,
+        )
+        colors = self.pysaic_config.colors
+        font = (self.pysaic_config.font.name, self.pysaic_config.font.size - 1)
+        self.jump_button.config(
+            background=colors.background.active_background,
+            foreground=colors.background.active_foreground,
+            activebackground=colors.background.in_between,
+            activeforeground=colors.content.text,
+            font=font,
         )
 
 

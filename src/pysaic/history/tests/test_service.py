@@ -118,3 +118,10 @@ def test_clamps():
     assert clamp_retention_days(90) == 90
     assert clamp_retention_days(7) == 0
     assert clamp_retention_days(None) == 0
+
+
+def test_next_message_id(history):
+    assert history.next_message_id() == 1
+    first = history.record("#c", MessageType.chat, "a")
+    assert history.next_message_id() == first + 1
+    assert ChatHistory().next_message_id() is None

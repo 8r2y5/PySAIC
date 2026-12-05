@@ -20,8 +20,16 @@ from pysaic.use_cases.ui.utils import (
 
 DATE_DIVIDER_TAG = "DateDivider"
 TIME_FORMAT = "%H:%M:%S"
-# the widget remembers the day of its last line here
+# the widget remembers the day of its first and last line here
 _LAST_DATE_ATTRIBUTE = "_pysaic_last_rendered_date"
+_FIRST_DATE_ATTRIBUTE = "_pysaic_first_rendered_date"
+# called with the number of lines that arrived while the user was reading
+# further up (the view did not follow them)
+UNSEEN_LINES_CALLBACK = "pysaic_on_unseen_lines"
+# called after any lines were appended at the bottom
+LINES_ADDED_CALLBACK = "pysaic_on_lines_added"
+_PREPEND_MARK = "pysaic_prepend"
+NO_TAGS = ()
 
 
 @dataclass
@@ -43,6 +51,21 @@ def date_divider_text(day: date) -> str:
     return f"─── {day:%Y-%m-%d} ───"
 
 
+def is_at_bottom(widget: Text) -> bool:
+    """The newest line is in view (the chat follows new messages)."""
+    if widget.yview()[1] >= 0.999:
+        return True
+    # The fraction is not exact: Tk estimates the height of lines it has
+    # not drawn yet, and in a short chat a few pixels already push it
+    # below the threshold. So also ask where the last line is drawn: at
+    # least half of it on screen counts as the bottom.
+    info = widget.dlineinfo("end-1c")
+    if info is None:
+        return False
+    _, y, _, height, _ = info
+    return y + height / 2 <= widget.winfo_height()
+
+
 def _is_empty(widget: Text) -> bool:
     return widget.compare("end-1c", "==", "1.0")
 
@@ -58,8 +81,30 @@ def _insert_date_divider(widget: Text, day: date):
     widget.insert(END, date_divider_text(day), DATE_DIVIDER_TAG)
 
 
+def _insert_body(widget: Text, hyperlinks, line: ChatLine, at: str):
+    """Time, author and text of one line, inserted at `at`."""
+    widget.insert(at, f"[{line.created_at.strftime(TIME_FORMAT)}] ", "Time")
+
+    content = line.content or ""
+    if line.normalize:
+        content = normalize_content(content)
+
+    if line.author is not None:
+        widget.insert(at, line.author, list(line.author_tags))
+        if line.target is not None:
+            widget.insert(at, " -> ", "DM")
+            widget.insert(at, line.target, list(line.target_tags))
+        content = f": {content}"
+
+    add_content_of_message_to_messages_list(
+        widget, hyperlinks, content, list(line.content_tags), at=at
+    )
+
+
 def _append_line(widget: Text, hyperlinks, line: ChatLine, divider: bool):
     day = line.created_at.date()
+    if _is_empty(widget):
+        setattr(widget, _FIRST_DATE_ATTRIBUTE, day)
     last_day = getattr(widget, _LAST_DATE_ATTRIBUTE, None)
     if divider or (last_day is not None and day != last_day):
         _insert_date_divider(widget, day)
@@ -67,22 +112,7 @@ def _append_line(widget: Text, hyperlinks, line: ChatLine, divider: bool):
 
     _start_new_line(widget)
     line_start = widget.index("end-1c")
-    widget.insert(END, f"[{line.created_at.strftime(TIME_FORMAT)}] ", "Time")
-
-    content = line.content or ""
-    if line.normalize:
-        content = normalize_content(content)
-
-    if line.author is not None:
-        widget.insert(END, line.author, list(line.author_tags))
-        if line.target is not None:
-            widget.insert(END, " -> ", "DM")
-            widget.insert(END, line.target, list(line.target_tags))
-        content = f": {content}"
-
-    add_content_of_message_to_messages_list(
-        widget, hyperlinks, content, list(line.content_tags)
-    )
+    _insert_body(widget, hyperlinks, line, END)
 
     if line.highlight:
         widget.tag_add("Highlight", line_start, "end")
@@ -98,10 +128,13 @@ def render_messages(
 ):
     """
     Append lines at the bottom of the widget. Keeps following the chat if
-    the view was at the bottom. A date divider goes between two lines from
-    different days (and before the first one if divider_before_first).
+    the newest line was in view; otherwise the view stays where the user
+    is reading and the widget's UNSEEN_LINES_CALLBACK hears how many lines
+    came in. A date divider goes between two lines from different days
+    (and before the first one if divider_before_first).
     """
-    is_at_bottom = widget.yview()[1] > 0.95
+    follow = _is_empty(widget) or is_at_bottom(widget)
+    count = 0
     widget.config(state=NORMAL)
     try:
         for index, line in enumerate(lines):
@@ -111,10 +144,91 @@ def render_messages(
                 line,
                 divider=divider_before_first and index == 0,
             )
+            count += 1
     finally:
-        if is_at_bottom and tail:
+        if follow and tail:
             widget.see(END)
         widget.config(state=DISABLED)
+
+    if not count:
+        return
+    if not (follow and tail):
+        callback = getattr(widget, UNSEEN_LINES_CALLBACK, None)
+        if callback is not None:
+            callback(count)
+    callback = getattr(widget, LINES_ADDED_CALLBACK, None)
+    if callback is not None:
+        callback()
+
+
+def prepend_messages(widget: Text, hyperlinks, lines: Iterable[ChatLine]):
+    """
+    Insert older lines (oldest first) above everything in the widget, with
+    date dividers, and merge the divider at the old top when both sides of
+    it are the same day. Returns how many lines were added.
+    """
+    lines = list(lines)
+    if not lines:
+        return 0
+    widget.config(state=NORMAL)
+    try:
+        had_content = not _is_empty(widget)
+        old_first_day = getattr(widget, _FIRST_DATE_ATTRIBUTE, None)
+        top_is_divider = had_content and DATE_DIVIDER_TAG in widget.tag_names(
+            "1.0"
+        )
+        last_day = lines[-1].created_at.date()
+        if top_is_divider and old_first_day == last_day:
+            widget.delete("1.0", "2.0")
+            top_is_divider = False
+
+        widget.mark_set(_PREPEND_MARK, "1.0")
+        widget.mark_gravity(_PREPEND_MARK, "right")
+        previous_day = None
+        for line in lines:
+            day = line.created_at.date()
+            if day != previous_day:
+                widget.insert(
+                    _PREPEND_MARK, date_divider_text(day), DATE_DIVIDER_TAG
+                )
+                widget.insert(_PREPEND_MARK, "\n", NO_TAGS)
+            previous_day = day
+            line_start = widget.index(_PREPEND_MARK)
+            _insert_body(widget, hyperlinks, line, _PREPEND_MARK)
+            widget.insert(_PREPEND_MARK, "\n", NO_TAGS)
+            if line.highlight:
+                widget.tag_add("Highlight", line_start, _PREPEND_MARK)
+
+        if had_content:
+            if (
+                not top_is_divider
+                and old_first_day is not None
+                and old_first_day != last_day
+            ):
+                widget.insert(
+                    _PREPEND_MARK,
+                    date_divider_text(old_first_day),
+                    DATE_DIVIDER_TAG,
+                )
+                widget.insert(_PREPEND_MARK, "\n", NO_TAGS)
+        else:
+            # nothing below: drop the newline after the last line
+            widget.delete("end-2c", "end-1c")
+            setattr(widget, _LAST_DATE_ATTRIBUTE, last_day)
+        widget.mark_unset(_PREPEND_MARK)
+        setattr(widget, _FIRST_DATE_ATTRIBUTE, lines[0].created_at.date())
+    finally:
+        widget.config(state=DISABLED)
+    return len(lines)
+
+
+def clear_messages(widget: Text):
+    widget.config(state=NORMAL)
+    widget.delete("1.0", END)
+    widget.config(state=DISABLED)
+    for attribute in (_FIRST_DATE_ATTRIBUTE, _LAST_DATE_ATTRIBUTE):
+        if hasattr(widget, attribute):
+            delattr(widget, attribute)
 
 
 def faction_tag(faction) -> str:

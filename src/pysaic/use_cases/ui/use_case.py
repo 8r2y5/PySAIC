@@ -53,8 +53,11 @@ class UiUseCase:
             return None
 
     def _show_popup(self, event: IncomingMessage):
+        source_from = (
+            "Private message" if event.target == self.state.nick else "Ping"
+        )
         self.ui.show_popup(
-            f"Private message from {event.author.nick}",
+            f"{source_from} from {event.author.nick}",
             f"{prepare_date(event)}: "
             f"{normalize_content(self._message_text(event))}",
         )
