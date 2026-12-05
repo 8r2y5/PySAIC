@@ -3,12 +3,16 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from pysaic.config import Config, FontConfig, ColorsConfig
+from pysaic.config import ColorsConfig, Config, FontConfig
+from pysaic.history.service import ChatHistory
 
 
 @pytest.fixture
 def mock_state():
-    return Mock()
+    state = Mock()
+    # no database: every history call does nothing and returns nothing
+    state.history = ChatHistory()
+    return state
 
 
 @pytest.fixture(scope="session")
