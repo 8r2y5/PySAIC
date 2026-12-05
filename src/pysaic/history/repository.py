@@ -314,6 +314,20 @@ class HistoryRepository:
         ).fetchall()
         return [_to_row(record) for record in records]
 
+    def export_rows(self, search: SearchFilter) -> list[HistoryRow]:
+        """Every matching message, oldest first (no limit)."""
+        where, params = self._search_where(search)
+        records = self.connection.execute(
+            f"""
+            SELECT {_ROW_COLUMNS}
+            FROM messages m LEFT JOIN users u ON u.id = m.user_id
+            WHERE {where}
+            ORDER BY m.timestamp ASC, m.id ASC
+            """,
+            params,
+        ).fetchall()
+        return [_to_row(record) for record in records]
+
     def author_suggestions(
         self, prefix: str, limit: int
     ) -> list[AuthorSuggestion]:

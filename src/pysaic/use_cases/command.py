@@ -162,7 +162,15 @@ class CommandUseCase:
             "reply": self.handle_reply,
             "r": self.handle_reply,
             "trade": self.handle_trade,
+            "export": self.handle_export,
         }
+
+    def handle_export(self, params):
+        """
+        Saves chat or chat history as a text or Markdown file. Usage: /export [txt|md]
+        """
+        export_format = (params or "").strip().lower().lstrip(".") or None
+        self.ui.open_export(export_format=export_format)
 
     def handle_trade(self, params):
         """

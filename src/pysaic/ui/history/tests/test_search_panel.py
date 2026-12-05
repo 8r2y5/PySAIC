@@ -369,13 +369,15 @@ def test_panel_author_suggestions_and_filter(root, history):
 
     panel.author_var.set("wo")
     root.update()
-    assert [suggestion.label for suggestion in panel.suggestions] == [
+    assert [
+        suggestion.label for suggestion in panel.autocomplete.suggestions
+    ] == [
         "Wolf  wolf@duty.base · 25 hits",
         "Wolf  evil@bad.host · 1 hit",
     ]
     assert panel.suggestion_list.winfo_ismapped()
     panel.suggestion_list.selection_set(0)
-    panel._pick_suggestion()
+    panel.autocomplete.pick()
     assert panel.author_var.get() == "Wolf"
     assert not panel.suggestion_list.winfo_ismapped()
     assert [row.content for row in panel.rows_by_line.values()] == ["hello"]

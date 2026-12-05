@@ -12,6 +12,7 @@ from tkinter import (
     Frame,
     OptionMenu,
     StringVar,
+    TclError,
     Text,
     Tk,
     Toplevel,
@@ -27,6 +28,11 @@ from pysaic.history.types import HistoryRow, MessageType
 from pysaic.settings import APP_IDENTITY, DEBUG
 from pysaic.state import State
 from pysaic.ui.constants import WM_DELETE_WINDOW
+from pysaic.ui.history.export_window import (
+    SCOPE_SEARCH,
+    ExportWindow,
+    entries_from_chat,
+)
 from pysaic.ui.history.interactions import ChatInteractions
 from pysaic.ui.history.renderer import (
     clear_messages,
@@ -193,6 +199,7 @@ class App(Tk):
             self.pysaic_config,
             self._identity_info,
             on_filter_author=lambda author: self.open_search(author=author),
+            more_items=[("Export chat…", self.open_export)],
         )
 
     def _identity_info(self, nick, username=None, host=None):
@@ -220,6 +227,7 @@ class App(Tk):
                 identity_lookup=self._identity_info,
                 on_show_in_chat=self.show_in_chat,
                 on_close=self.close_search,
+                on_export=lambda: self.open_export(scope=SCOPE_SEARCH),
             )
         if not self.search_panel.winfo_ismapped():
             self.users_list.pack_forget()
@@ -237,6 +245,38 @@ class App(Tk):
         self.users_list_scroll.pack(side="left", fill="y")
         self.main_frame.columnconfigure(1, minsize=USER_LIST_MIN_WIDTH)
         self.input_message.focus_set()
+
+    # export (button, right-click menu, /export)
+
+    def open_export(
+        self, scope: str | None = None, export_format: str | None = None
+    ):
+        """Open the export window (or bring the open one to the front)."""
+        if self.export_window is not None:
+            try:
+                if self.export_window.window.winfo_exists():
+                    self.export_window.window.lift()
+                    self.export_window.window.focus_set()
+                    return
+            except TclError:
+                pass
+        tab_id = self.tabbed_chat.get_current_tab_id()
+        tab = self.tabbed_chat.get_tab(tab_id)
+        tab_name = "Main" if tab_id == "main" else tab_id
+        search_filter = (
+            self.search_panel.last_filter if self.search_panel else None
+        )
+        self.export_window = ExportWindow(
+            self,
+            self.pysaic_config,
+            history_provider=lambda: self.pysaic_state.history,
+            own_nick=lambda: self.pysaic_state.nick,
+            tab_name=tab_name,
+            tab_entries=lambda: entries_from_chat(tab.messages_list),
+            search_filter=search_filter,
+            scope=scope,
+            export_format=export_format,
+        )
 
     def _tab_for_row(self, row: HistoryRow) -> tuple[str, object]:
         """The chat tab a stored message belongs in (opened if needed)."""
@@ -391,6 +431,7 @@ class App(Tk):
         # the user list and the history search take turns in here
         self.right_bottom_frame = right_bottom_frame
         self.search_panel: HistorySearchPanel | None = None
+        self.export_window: ExportWindow | None = None
 
         channels_and_option_section = Frame(
             right_top_frame,

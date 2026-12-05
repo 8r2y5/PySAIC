@@ -23,7 +23,8 @@ from tkinter.ttk import Scrollbar
 from typing import Callable, Optional
 
 from pysaic.enums import FactionsEnum
-from pysaic.history.types import AuthorSuggestion, HistoryRow, SearchFilter
+from pysaic.history.types import HistoryRow, SearchFilter
+from pysaic.ui.history.author_autocomplete import AuthorAutocomplete
 from pysaic.ui.history.find_bar import MATCH_TAG
 from pysaic.ui.history.interactions import ChatInteractions, IdentityLookup
 from pysaic.ui.history.renderer import (
@@ -38,7 +39,6 @@ from pysaic.ui.utils import apply_color_tags_to_text
 logger = logging.getLogger(__name__)
 
 RESULT_LIMIT = 200
-SUGGESTION_LIMIT = 8
 SEARCH_DELAY_MS = 300
 ALL_FACTIONS = "All factions"
 DATE_FORMAT = "%Y-%m-%d"
@@ -87,6 +87,7 @@ class HistorySearchPanel(Frame):
         identity_lookup: IdentityLookup,
         on_show_in_chat: Callable[[HistoryRow], None],
         on_close: Callable[[], None],
+        on_export: Optional[Callable[[], None]] = None,
     ):
         super().__init__(master)
         self.pysaic_config = pysaic_config
@@ -95,11 +96,11 @@ class HistorySearchPanel(Frame):
         self.own_nick = own_nick
         self.on_show_in_chat = on_show_in_chat
         self.on_close = on_close
+        self.on_export = on_export
         self.rows_by_line: dict[int, HistoryRow] = {}
-        self.suggestions: list[AuthorSuggestion] = []
+        # what the shown results were searched with (for the export)
+        self.last_filter: Optional[SearchFilter] = None
         self._search_job = None
-        self._hide_suggestions_job = None
-        self._filling_author = False
 
         self.text_var = StringVar()
         self.author_var = StringVar()
@@ -130,7 +131,16 @@ class HistorySearchPanel(Frame):
             self.hidden_var,
         ):
             var.trace_add("write", self._schedule_search)
-        self.author_var.trace_add("write", self._author_changed)
+        self.author_var.trace_add("write", self._schedule_search)
+        self.autocomplete = AuthorAutocomplete(
+            self.author_entry,
+            self.suggestion_list,
+            self.author_var,
+            lambda prefix, limit: self.history_provider().author_suggestions(
+                prefix, limit
+            ),
+            on_pick=self.run_search,
+        )
 
     # layout
 
@@ -140,10 +150,24 @@ class HistorySearchPanel(Frame):
 
         self.title = Label(self, text="History search", anchor="w")
         self.title.grid(row=0, column=0, columnspan=2, sticky="ew")
-        self.close_button = Button(
-            self, text="✕", command=self.close, relief="flat", width=2
+        header_buttons = Frame(self)
+        header_buttons.grid(row=0, column=2, sticky="e")
+        self.header_buttons = header_buttons
+        self.export_button = Button(
+            header_buttons,
+            text="Export…",
+            command=self._export,
+            relief="flat",
         )
-        self.close_button.grid(row=0, column=2, sticky="e")
+        self.export_button.pack(side="left")
+        self.close_button = Button(
+            header_buttons,
+            text="✕",
+            command=self.close,
+            relief="flat",
+            width=2,
+        )
+        self.close_button.pack(side="left")
 
         self.labels = []
         self.text_entry = self._entry_row(1, "Text", self.text_var)
@@ -218,12 +242,6 @@ class HistorySearchPanel(Frame):
             entry.bind("<Escape>", self._escape)
         self.results.bind("<Escape>", self._escape)
         self.results.bind("<Button-1>", self._result_clicked)
-        self.author_entry.bind("<Down>", self._focus_suggestions)
-        self.author_entry.bind("<FocusOut>", self._author_focus_out)
-        self.suggestion_list.bind("<Return>", self._pick_suggestion)
-        self.suggestion_list.bind("<ButtonRelease-1>", self._pick_suggestion)
-        self.suggestion_list.bind("<Escape>", self._suggestions_escape)
-        self.suggestion_list.bind("<FocusOut>", self._author_focus_out)
 
     def _entry_row(self, row: int, text: str, var: StringVar) -> Entry:
         label = Label(self, text=text, anchor="w")
@@ -249,13 +267,15 @@ class HistorySearchPanel(Frame):
             background=app_bg, foreground=colors.content.time, font=small
         )
         self.status.configure(font=small)
-        self.close_button.configure(
-            background=app_bg,
-            foreground=colors.content.text,
-            activebackground=colors.background.active_background,
-            activeforeground=colors.background.active_foreground,
-            font=font,
-        )
+        self.header_buttons.configure(background=app_bg)
+        for button in (self.export_button, self.close_button):
+            button.configure(
+                background=app_bg,
+                foreground=colors.content.text,
+                activebackground=colors.background.active_background,
+                activeforeground=colors.background.active_foreground,
+                font=font,
+            )
         for entry in (
             self.text_entry,
             self.author_entry,
@@ -316,18 +336,19 @@ class HistorySearchPanel(Frame):
             self.faction_var.set(ALL_FACTIONS)
             self.from_var.set("")
             self.to_var.set("")
-            self._filling_author = True
-            self.author_var.set(author)
-            self._filling_author = False
-            self._hide_suggestions()
+            self.autocomplete.set(author)
             self.run_search()
         self.text_entry.focus_set()
         self.text_entry.select_range(0, "end")
 
     def close(self):
         self._cancel_search()
-        self._hide_suggestions()
+        self.autocomplete.hide()
         self.on_close()
+
+    def _export(self):
+        if self.on_export is not None:
+            self.on_export()
 
     def _escape(self, _event=None):
         self.close()
@@ -367,7 +388,7 @@ class HistorySearchPanel(Frame):
             self._search_job = None
 
     def _search_now(self, _event=None):
-        self._hide_suggestions()
+        self.autocomplete.hide()
         self.run_search()
         return TK_BREAK
 
@@ -386,6 +407,7 @@ class HistorySearchPanel(Frame):
         search, dates_ok = self.build_filter()
         self._mark_dates()
         if search.is_empty:
+            self.last_filter = None
             self.show_rows([], more=False)
             self.status.configure(
                 text=(
@@ -395,6 +417,7 @@ class HistorySearchPanel(Frame):
                 )
             )
             return
+        self.last_filter = search
         rows = self.history_provider().search(search, RESULT_LIMIT + 1)
         more = len(rows) > RESULT_LIMIT
         self.show_rows(rows[:RESULT_LIMIT], more)
@@ -471,75 +494,3 @@ class HistorySearchPanel(Frame):
         if self.row_at(ref.line_start) is None:
             return []
         return [("Show in chat", lambda: self.show_in_chat(ref.line_start))]
-
-    # author autocomplete
-
-    def _author_changed(self, *_args):
-        self._schedule_search()
-        if self._filling_author:
-            return
-        prefix = self.author_var.get().strip()
-        suggestions = (
-            self.history_provider().author_suggestions(
-                prefix, SUGGESTION_LIMIT
-            )
-            if prefix
-            else []
-        )
-        if (
-            len(suggestions) == 1
-            and suggestions[0].nick == prefix
-            and suggestions[0].address_count <= 1
-        ):
-            suggestions = []
-        self.suggestions = suggestions
-        self.suggestion_list.delete(0, "end")
-        if not suggestions:
-            self._hide_suggestions()
-            return
-        for suggestion in suggestions:
-            self.suggestion_list.insert("end", suggestion.label)
-        self.suggestion_list.configure(height=min(len(suggestions), 6))
-        self.suggestion_list.grid()
-
-    def _focus_suggestions(self, _event=None):
-        if not self.suggestions:
-            return None
-        self.suggestion_list.focus_set()
-        self.suggestion_list.selection_clear(0, "end")
-        self.suggestion_list.selection_set(0)
-        self.suggestion_list.activate(0)
-        return TK_BREAK
-
-    def _pick_suggestion(self, _event=None):
-        selection = self.suggestion_list.curselection()
-        if not selection:
-            return TK_BREAK
-        suggestion = self.suggestions[selection[0]]
-        self._filling_author = True
-        self.author_var.set(suggestion.nick)
-        self._filling_author = False
-        self._hide_suggestions()
-        self.author_entry.focus_set()
-        self.author_entry.icursor("end")
-        self.run_search()
-        return TK_BREAK
-
-    def _suggestions_escape(self, _event=None):
-        self._hide_suggestions()
-        self.author_entry.focus_set()
-        return TK_BREAK
-
-    def _author_focus_out(self, _event=None):
-        if self._hide_suggestions_job is not None:
-            self.after_cancel(self._hide_suggestions_job)
-        self._hide_suggestions_job = self.after(150, self._hide_unless_focused)
-
-    def _hide_unless_focused(self):
-        self._hide_suggestions_job = None
-        focused = self.focus_get()
-        if focused not in (self.author_entry, self.suggestion_list):
-            self._hide_suggestions()
-
-    def _hide_suggestions(self):
-        self.suggestion_list.grid_remove()

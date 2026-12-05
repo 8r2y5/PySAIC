@@ -175,6 +175,10 @@ class ChatHistory:
         return self.repository.search(search, limit)
 
     @_never_breaks_chat(default=list)
+    def export_rows(self, search: SearchFilter) -> list[HistoryRow]:
+        return self.repository.export_rows(search)
+
+    @_never_breaks_chat(default=list)
     def author_suggestions(
         self, prefix: str, limit: int = 8
     ) -> list[AuthorSuggestion]:

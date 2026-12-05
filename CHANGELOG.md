@@ -12,6 +12,7 @@
    - Right-click a message to copy it with its date and time, copy the player's IRC address, or search everything that player wrote.
    - Hover over a player's name to see their IRC address and how often PySAIC has seen it. A (!) in front of a name, in the theme's new **Warning** color, means the message came from an address that player hardly ever uses, so it may be someone else using their name.
    - New options in `Options` -> `Gameplay` -> **Chat history**: how long to keep messages (forever by default, or 30, 90 or 180 days), how many messages to show when the app starts (100 by default), and a **Clear History** button that deletes everything saved.
+   - Save your chat as a text or Markdown file: right-click the chat and pick **Export chat…**, use the **Export…** button in the history search, or type `/export`. You can save the chat you have open, all results of your history search, or messages picked by date, player and faction, optionally with each player's IRC address for reports.
    - The new colors (**Warning**, find matches and the picked search result) are part of your theme, so you can change them like any other color.
    - Messages are saved only on your own computer.
 ### What changed:

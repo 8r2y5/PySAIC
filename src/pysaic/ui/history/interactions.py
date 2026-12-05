@@ -166,12 +166,15 @@ class ChatInteractions:
         extra_items: Optional[
             Callable[[MessageRef], list[tuple[str, Callable[[], None]]]]
         ] = None,
+        more_items: Optional[list[tuple[str, Callable[[], None]]]] = None,
     ):
         self.widget = widget
         self.pysaic_config = pysaic_config
         self.identity_lookup = identity_lookup
         self.on_filter_author = on_filter_author
         self.extra_items = extra_items
+        # always at the bottom of the menu, e.g. "Export chat…"
+        self.more_items = more_items or []
         self.tooltip = AuthorToolTip(widget, pysaic_config, self)
         widget.tag_bind(AUTHOR_TAG, "<Enter>", self.tooltip.showtip)
         widget.tag_bind(AUTHOR_TAG, "<Motion>", self.tooltip.showtip)
@@ -220,8 +223,16 @@ class ChatInteractions:
             menu.add_command(
                 label="Copy", command=lambda: self._copy(selected)
             )
-        if ref is None:
-            return menu
+        if ref is not None:
+            self._add_message_items(menu, ref)
+        if self.more_items:
+            if menu.index("end") is not None:
+                menu.add_separator()
+            for label, command in self.more_items:
+                menu.add_command(label=label, command=command)
+        return menu
+
+    def _add_message_items(self, menu: Menu, ref: MessageRef):
         if self.extra_items is not None:
             for label, command in self.extra_items(ref):
                 menu.add_command(label=label, command=command)
@@ -243,7 +254,6 @@ class ChatInteractions:
                 command=lambda: self.on_filter_author(ref.author),
                 state="normal" if ref.author else "disabled",
             )
-        return menu
 
     def show_menu(self, event):
         self._hide_tip()
