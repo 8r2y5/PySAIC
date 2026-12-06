@@ -55,27 +55,45 @@ local function _get_item_upgrades_string(item)
 end
 
 
--- Builds "s:<sec>:<cost>|sn:<sec>:<cost>|gl:<sec>:<cost>" for detachable
--- addons currently attached to the weapon, or "none".
-local function _get_item_attachments_string(item)
-    local atts = get_weapon_attachments(item)
+-- Attachment kinds in the order they are sent, as { wire kind, field of
+-- get_weapon_attachments' result }: s = scope, sn = silencer,
+-- gl = grenade launcher, cs = GAMMA 3DSS canted (side) sight, ls = laser.
+-- The receiver spawns every attachment section as a separate item.
+ATTACHMENT_KINDS = {
+    { "s", "scope" },
+    { "sn", "silencer" },
+    { "gl", "grenade_launcher" },
+    { "cs", "canted_sight" },
+    { "ls", "laser" },
+}
+
+-- "s:<sec>|sn:<sec>|cs:<sec>..." (with_cost adds ":<cost>" to each entry)
+-- for the attachments returned by get_weapon_attachments, or "none".
+function attachments_to_string(atts, with_cost)
     if not atts then
         return "none"
     end
     local att_list = {}
-    if atts.scope then
-        att_list[#att_list + 1] = string.format('s:%s:%s', atts.scope, get_section_base_cost(atts.scope))
-    end
-    if atts.silencer then
-        att_list[#att_list + 1] = string.format('sn:%s:%s', atts.silencer, get_section_base_cost(atts.silencer))
-    end
-    if atts.grenade_launcher then
-        att_list[#att_list + 1] = string.format('gl:%s:%s', atts.grenade_launcher, get_section_base_cost(atts.grenade_launcher))
+    for _, kind_pair in ipairs(ATTACHMENT_KINDS) do
+        local att_section = atts[kind_pair[2]]
+        if att_section then
+            if with_cost then
+                att_list[#att_list + 1] = string.format("%s:%s:%s", kind_pair[1], att_section, get_section_base_cost(att_section))
+            else
+                att_list[#att_list + 1] = string.format("%s:%s", kind_pair[1], att_section)
+            end
+        end
     end
     if #att_list == 0 then
         return "none"
     end
     return table.concat(att_list, "|")
+end
+
+local function _get_item_attachments_string(item)
+    local attachments_string = attachments_to_string(get_weapon_attachments(item), true)
+    printf("[PySAIC] ATT inventory string %s id=%s: %s", item:section(), tostring(item:id()), attachments_string)
+    return attachments_string
 end
 
 
@@ -246,6 +264,11 @@ local function handle_add_item(item_id, game_id, amount, amount_type, condition,
                 -- Apply base condition
                 obj:set_condition(condition)
 
+                if IsWeapon(obj) then
+                    printf("[PySAIC] ATT receive spawned weapon %s id=%s, sent attachments_string=%s", obj:section(), tostring(se_id), tostring(attachments_string))
+                    get_weapon_attachments(obj)
+                end
+
                 ---------------------------------------------------------
                 -- 4. INTERNAL PARTS
                 ---------------------------------------------------------
@@ -283,11 +306,15 @@ local function handle_add_item(item_id, game_id, amount, amount_type, condition,
         ---------------------------------------------------------
         -- 6. ATTACHMENTS
         ---------------------------------------------------------
+        printf("[PySAIC] ATT receive %s x%s attachments_string=%s", item_id, tostring(amount), tostring(attachments_string))
         if attachments_string and attachments_string ~= "none" then
             for att_str in string.gmatch(attachments_string, "([^|]+)") do
                 local att_type, att_sec = att_str:match("([^:]+):([^:]+)")
                 if att_sec then
-                    alife_create_item(att_sec, db.actor)
+                    local att_se_obj = alife_create_item(att_sec, db.actor)
+                    printf("[PySAIC] ATT receive entry '%s' type=%s section=%s section_exist=%s spawned_id=%s", att_str, tostring(att_type), att_sec, tostring(ini_sys:section_exist(att_sec)), tostring(att_se_obj and att_se_obj.id))
+                else
+                    printf("[PySAIC] ATT receive entry '%s' could not be parsed (expected type:section[:cost])", att_str)
                 end
             end
         end
@@ -395,8 +422,69 @@ function get_section_scope(sec)
     return nil
 end
 
+-- Debug: every LTX key of the weapon section that looks addon related, so
+-- the log shows how a mod (e.g. GAMMA 3DSS) describes its sights.
+local ADDON_KEY_PATTERNS = { "scope", "sight", "addon", "mount", "attach", "canted", "silencer", "launcher", "laser", "flashlight" }
+local function log_weapon_addon_keys(sec)
+    local ok_count, line_count = pcall(function() return ini_sys:line_count(sec) end)
+    if not ok_count or not line_count then
+        printf("[PySAIC] ATT ltx keys %s: line_count failed (%s)", sec, tostring(line_count))
+        return
+    end
+    local key_list = {}
+    for line_index = 0, line_count - 1 do
+        local ok_line, _, key_name, key_value = pcall(function() return ini_sys:r_line_ex(sec, line_index) end)
+        if ok_line and key_name then
+            local lower_key = string.lower(key_name)
+            for _, pattern in ipairs(ADDON_KEY_PATTERNS) do
+                if string.find(lower_key, pattern, 1, true) then
+                    key_list[#key_list + 1] = string.format("%s=%s", key_name, tostring(key_value))
+                    break
+                end
+            end
+        end
+    end
+    printf("[PySAIC] ATT ltx keys %s (%s lines): %s", sec, tostring(line_count), table.concat(key_list, " ; "))
+end
+
+-- GAMMA 3DSS keeps canted (side) sights and lasers in script state, not in
+-- the weapon section or addon flags: scripted_canted_irons tracks the sight
+-- by weapon id (the sight item itself is released), lasers sit in the se var
+-- "ver_laser". Both return a section or nil (nil without 3DSS).
+local function get_canted_sight_section(wpn)
+    if not (scripted_canted_irons and scripted_canted_irons.get_installed_section) then
+        return nil
+    end
+    local ok_canted, canted_section = pcall(scripted_canted_irons.get_installed_section, wpn)
+    if not ok_canted then
+        printf("[PySAIC] ATT canted sight lookup failed for %s: %s", wpn:section(), tostring(canted_section))
+        return nil
+    end
+    if canted_section and ini_sys:section_exist(canted_section) then
+        return canted_section
+    end
+    return nil
+end
+
+local function get_laser_section(wpn)
+    if not se_load_var then
+        return nil
+    end
+    local ok_laser, laser_state = pcall(se_load_var, wpn:id(), wpn:name(), "ver_laser")
+    if not ok_laser then
+        printf("[PySAIC] ATT laser lookup failed for %s: %s", wpn:section(), tostring(laser_state))
+        return nil
+    end
+    local laser_section = type(laser_state) == "table" and laser_state.section or nil
+    if laser_section and ini_sys:section_exist(laser_section) then
+        return laser_section
+    end
+    return nil
+end
+
 -- Returns the detachable addons attached to a weapon:
 --   scope, silencer, grenade_launcher = addon section or nil
+--   canted_sight, laser = GAMMA 3DSS side sight / laser section or nil
 --   integrated_scope = scope baked into the weapon section (info only)
 -- Only detachable addons are returned, because the receiving side spawns
 -- each returned section as a separate item. Built-in addons and section
@@ -433,6 +521,17 @@ function get_weapon_attachments(wpn)
         return status == ADDON_DETACHABLE and flags % (bit * 2) >= bit
     end
 
+    do -- debug: scope detection inputs
+        local scope_method = wpn.weapon_is_scope
+        local ok_scope, scope_res = false, "no method"
+        if scope_method then ok_scope, scope_res = pcall(scope_method, wpn) end
+        printf("[PySAIC] ATT detect %s id=%s: parent_section=%s integrated_scope=%s scope_status=%s scope_name=%s scopes=%s scopes_sect=%s weapon_is_scope ok=%s res=%s flags=%s", sec, tostring(wpn:id()), tostring(ini_sys:r_string_ex(sec, "parent_section")), tostring(result.integrated_scope), tostring(ini_sys:r_string_ex(sec, "scope_status")), tostring(ini_sys:r_string_ex(sec, "scope_name")), tostring(ini_sys:r_string_ex(sec, "scopes")), tostring(ini_sys:r_string_ex(sec, "scopes_sect")), tostring(ok_scope), tostring(scope_res), tostring(flags))
+        log_weapon_addon_keys(sec)
+    end
+
+    result.canted_sight = get_canted_sight_section(wpn)
+    result.laser = get_laser_section(wpn)
+
     if not result.integrated_scope
         and attached("weapon_is_scope", 1, "scope_status")
     then
@@ -454,9 +553,7 @@ function get_weapon_attachments(wpn)
         result.grenade_launcher = ini_sys:r_string_ex(sec, "grenade_launcher_name")
     end
 
-    printf("[PySAIC] get_weapon_attachments %s: integrated_scope=%s scope=%s silencer=%s gl=%s (silencer_status=%s, flags=%s)",
-        sec, tostring(result.integrated_scope), tostring(result.scope), tostring(result.silencer),
-        tostring(result.grenade_launcher), tostring(ini_sys:r_string_ex(sec, "silencer_status")), tostring(flags))
+    printf("[PySAIC] get_weapon_attachments %s: integrated_scope=%s scope=%s silencer=%s gl=%s canted_sight=%s laser=%s (silencer_status=%s, flags=%s)", sec, tostring(result.integrated_scope), tostring(result.scope), tostring(result.silencer), tostring(result.grenade_launcher), tostring(result.canted_sight), tostring(result.laser), tostring(ini_sys:r_string_ex(sec, "silencer_status")), tostring(flags))
 
     return result
 end

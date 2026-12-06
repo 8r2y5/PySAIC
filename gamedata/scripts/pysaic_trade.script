@@ -408,11 +408,8 @@ function TradeWindow:AddSelectedToOffer()
             if IsWeapon(nil, clsid) and pysaic_item_utils.get_weapon_attachments then
                 local atts = pysaic_item_utils.get_weapon_attachments(itm.obj)
                 if atts then
-                    local att_list = {}
-                    if atts.scope then att_list[#att_list + 1] = "s:" .. atts.scope end
-                    if atts.silencer then att_list[#att_list + 1] = "sn:" .. atts.silencer end
-                    if atts.grenade_launcher then att_list[#att_list + 1] = "gl:" .. atts.grenade_launcher end
-                    if #att_list > 0 then att_str = table.concat(att_list, "|") end
+                    att_str = pysaic_item_utils.attachments_to_string(atts, false)
+                    printf("[PySAIC] ATT offer string %s id=%s: %s", itm.obj:section(), tostring(itm.obj:id()), tostring(att_str))
                 end
             end
         end

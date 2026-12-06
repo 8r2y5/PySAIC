@@ -229,7 +229,7 @@ local function strip_suffix(sec)
     return (sec:gsub(":%d+$", ""))
 end
 
--- "s:<scope>|sn:<silencer>|gl:<launcher>" -> { s = ..., sn = ..., gl = ... }
+-- "s:<scope>|sn:<silencer>|gl:<launcher>|cs:<canted sight>|ls:<laser>" -> { s = ..., sn = ..., ... }
 local function parse_attachments(str)
     local atts = {}
     for _, part in ipairs(split_list(str)) do
@@ -378,7 +378,7 @@ local function decorate_virtual_cell(ci, itm)
     if #itm.upgrades > 0 then
         info[#info + 1] = string.format("%d upg", #itm.upgrades)
     end
-    for _, kind in ipairs({ "s", "sn", "gl" }) do
+    for _, kind in ipairs({ "s", "sn", "gl", "cs", "ls" }) do
         local a = itm.attachments[kind]
         if a then
             info[#info + 1] = "+" .. short_name(a)
@@ -493,11 +493,8 @@ local function build_offer_payload(obj)
         if IsWeapon(nil, clsid) and pysaic_item_utils and pysaic_item_utils.get_weapon_attachments then
             local atts = pysaic_item_utils.get_weapon_attachments(obj)
             if atts then
-                local att_list = {}
-                if atts.scope then att_list[#att_list + 1] = "s:" .. atts.scope end
-                if atts.silencer then att_list[#att_list + 1] = "sn:" .. atts.silencer end
-                if atts.grenade_launcher then att_list[#att_list + 1] = "gl:" .. atts.grenade_launcher end
-                if #att_list > 0 then att_str = table.concat(att_list, "|") end
+                att_str = pysaic_item_utils.attachments_to_string(atts, false)
+                printf("[PySAIC] ATT offer string %s id=%s: %s", obj:section(), tostring(obj:id()), tostring(att_str))
             end
         end
     end
