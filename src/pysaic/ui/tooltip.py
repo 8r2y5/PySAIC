@@ -79,6 +79,8 @@ class ToolTip(metaclass=ABCMeta):
 class UserListToolTip(ToolTip):
     def _get_tooltip_text(self, event):
         try:
+            if not self._is_pointer_over_line_text(event):
+                return ""
             index = self.widget.index(f"@{event.x},{event.y}")
             line_start = self.widget.index(f"{index} linestart")
             line_end = self.widget.index(f"{index} lineend")
@@ -113,6 +115,21 @@ class UserListToolTip(ToolTip):
         except TclError:
             pass
         return ""
+
+    def _is_pointer_over_line_text(self, event) -> bool:
+        """
+        Tk snaps "@x,y" to the nearest character, so empty space below the
+        last user (or right of a short line) would still pick that line.
+        Only count the pointer when it is inside the line's drawn text.
+        """
+        line_info = self.widget.dlineinfo(f"@{event.x},{event.y}")
+        if line_info is None:
+            return False
+        line_x, line_y, line_width, line_height, _baseline = line_info
+        return (
+            line_y <= event.y < line_y + line_height
+            and line_x <= event.x < line_x + line_width
+        )
 
     @staticmethod
     def _get_location_text(user_info: ChatUser) -> str:
