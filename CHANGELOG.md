@@ -19,6 +19,7 @@
 ### What changed:
  - **In-game user list:** with the **PySAIC card** style, each player now shows their nick, the full map name and, on a third line, where on the map they are (e.g. "Rookie Village"). The compact style shows the nick and the map. The short map names like "(AW)" and the **Show map region instead of map** option are gone.
 ### What fixed:
+ - **Death reports:** a player's nick at the start of a death report keeps its exact spelling ("brzys died..." no longer becomes "Brzys died...").
 
 ## `0.3.0b17` - 2026-12-01
 ### What's new:

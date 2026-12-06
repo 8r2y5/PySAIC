@@ -154,3 +154,29 @@ def test_unknown_killer_gets_general_death(monkeypatch, death_by):
     )._load_random_death()
     assert phrase in generic
     assert DeathMessageUseCase(Mock(), config, "nick", death).execute()
+
+
+def _message_from_format(monkeypatch, format_text):
+    config = Mock()
+    config.death_report_type = "Random"
+    monkeypatch.setattr(
+        DeathMessageUseCase,
+        "_load_formats",
+        classmethod(lambda cls: [use_case.tags_regexp.findall(format_text)]),
+    )
+    monkeypatch.setattr(use_case, "choice", lambda sequence: sequence[0])
+    monkeypatch.setattr(use_case, "randint", lambda low, high: 1)
+    return DeathMessageUseCase(
+        Mock(), config, "brzys", _death(location="grimwood")
+    ).execute()
+
+
+def test_nick_at_start_keeps_its_case(monkeypatch):
+    message = _message_from_format(monkeypatch, "$name $death $level.")
+    assert "brzys " in message
+    assert "Brzys" not in message
+
+
+def test_other_sentence_start_is_capitalised(monkeypatch):
+    message = _message_from_format(monkeypatch, "$level $name $death.")
+    assert "In Grimwood brzys " in message

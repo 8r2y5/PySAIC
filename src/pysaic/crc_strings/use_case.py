@@ -274,11 +274,9 @@ class DeathMessageUseCase(StringsController):
         }
 
     def execute(self):
+        format_tags = choice(self._load_formats())
         message = " ".join(
-            [
-                self._tags_handlers.get(tag, SENTINEL)()
-                for tag in choice(self._load_formats())
-            ]
+            [self._tags_handlers.get(tag, SENTINEL)() for tag in format_tags]
         )
         if message is SENTINEL or not message:
             logger.error(
@@ -287,7 +285,8 @@ class DeathMessageUseCase(StringsController):
             raise ValueError(death)
 
         message = f"{message}."
-        message = message[0].upper() + message[1:]
+        if format_tags[0] != "name":  # nicks keep their case
+            message = message[0].upper() + message[1:]
         if randint(0, 8) == 0:
             message = f"{message} {self._load_random_comment()}"
         if "{{day}}" in message:
