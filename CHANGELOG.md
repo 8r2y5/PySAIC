@@ -11,10 +11,10 @@
    - Press `Ctrl+F` to find words in the chat: all matches are marked, `Enter` goes to the previous match, `Shift+Enter` to the next, `Esc` closes the search.
    - Press `Ctrl+Shift+F` to search your whole chat history. The search takes the place of the player list: look for words, a player (names are suggested as you type), a faction or dates, and choose whether to include other channels, deaths, travels and notices, and messages from blocked players or words. Click a result to see it in the chat with the messages around it; **Jump to Present** takes you back. `Esc` or the close button brings the player list back.
    - Right-click a message to copy it with its date and time, copy the player's IRC address, or search everything that player wrote.
-   - Hover over a player's name to see their IRC address and how often PySAIC has seen it. A (!) in front of a name, in the theme's new **Warning** color, means the message came from an address that player hardly ever uses, so it may be someone else using their name.
+   - Hover over a player's name to see their IRC address and how often PySAIC has seen it. If the message came from an address that player hardly ever uses, the tooltip warns you, since it may be someone else using their name.
    - New options in `Options` -> `Gameplay` -> **Chat history**: how long to keep messages (forever by default, or 30, 90 or 180 days), how many messages to show when the app starts (100 by default), and a **Clear History** button that deletes everything saved.
    - Save your chat as a text or Markdown file: right-click the chat and pick **Export chat…**, use the **Export…** button in the history search, or type `/export`. You can save the chat you have open, all results of your history search, or messages picked by date, player and faction, optionally with each player's IRC address for reports.
-   - The new colors (**Warning**, find matches and the picked search result) are part of your theme, so you can change them like any other color.
+   - The new colors (find matches and the picked search result) are part of your theme, so you can change them like any other color.
    - Messages are saved only on your own computer.
 ### What changed:
  - **In-game user list:** with the **PySAIC card** style, each player now shows their nick, the full map name and, on a third line, where on the map they are (e.g. "Rookie Village"). The compact style shows the nick and the map. The short map names like "(AW)" and the **Show map region instead of map** option are gone.

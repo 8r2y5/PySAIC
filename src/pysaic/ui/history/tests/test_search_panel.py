@@ -109,7 +109,6 @@ def test_message_at_reads_time_day_author_faction_and_identity(text):
                 author="Wolf",
                 author_tags=["Duty"],
                 identity=("Wolf", "evil", "bad.host"),
-                unrecognised_host=True,
             ),
             ChatLine(
                 _at(2, 9, 6), "You are now AFK.", content_tags=["Information"]
@@ -391,7 +390,6 @@ def test_history_tags_use_theme_colors(text):
 
     theme = _Color("#cccccc")
     content = SimpleNamespace(
-        warning="#123456",
         find_match="#111111",
         find_current="#222222",
         selected_message="#444444",
@@ -400,7 +398,6 @@ def test_history_tags_use_theme_colors(text):
         content=_Themed(content, theme), factions=theme, background=theme
     )
     apply_color_tags_to_text(text, themed)
-    assert text.tag_cget("UnknownHost", "foreground") == "#123456"
     assert text.tag_cget("FindMatch", "background") == "#111111"
     assert text.tag_cget("FindCurrent", "background") == "#222222"
     assert text.tag_cget("HistoryTarget", "background") == "#444444"
@@ -540,7 +537,7 @@ def test_jump_button_leaves_history_window(root, history):
     assert not is_showing_history_window(tab)
 
 
-def test_live_lines_get_identity_and_warning(history):
+def test_live_lines_get_identity(history):
     from pysaic.use_cases.ui.use_case import UiUseCase
 
     use_case = UiUseCase(
@@ -552,6 +549,4 @@ def test_live_lines_get_identity_and_warning(history):
     use_case._mark_identity(fake, FAKE)
 
     assert real.identity == ("Wolf", "wolf", "duty.base")
-    assert not real.unrecognised_host
     assert fake.identity == ("Wolf", "evil", "bad.host")
-    assert fake.unrecognised_host

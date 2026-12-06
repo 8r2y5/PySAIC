@@ -15,7 +15,6 @@ from pysaic.history.types import IdentityInfo, compact_hits
 from pysaic.ui.history.renderer import (
     AUTHOR_TAG,
     DATE_DIVIDER_TAG,
-    UNKNOWN_HOST_MARK,
     parse_identity_tag,
 )
 from pysaic.ui.tooltip import ToolTip
@@ -81,13 +80,13 @@ def message_at(widget: Text, index: str) -> Optional[MessageRef]:
     ref = MessageRef(
         day=_day_above(widget, line_start),
         time=time,
-        text=text.removeprefix(UNKNOWN_HOST_MARK),
+        text=text,
         line_start=line_start,
     )
     found = widget.tag_nextrange(AUTHOR_TAG, line_start, line_end)
     if found:
         start, end = found
-        ref.author = widget.get(start, end).removeprefix(UNKNOWN_HOST_MARK)
+        ref.author = widget.get(start, end)
         for tag in widget.tag_names(f"{end} -1c"):
             if tag in FactionsEnum.__members__:
                 ref.faction = tag

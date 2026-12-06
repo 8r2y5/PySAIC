@@ -154,8 +154,6 @@ def test_rows_know_other_hits_of_their_nick(repo):
 
     assert (real_row.hits, real_row.other_hits) == (25, 2)
     assert (fake_row.hits, fake_row.other_hits) == (2, 25)
-    assert not real_row.unrecognised_host
-    assert fake_row.unrecognised_host
     assert fake_row.identity == ("Wolf", "evil", "b.host")
 
 
@@ -232,9 +230,6 @@ def test_service_identity_helpers(tmp_path):
 
     assert history.identity_of(real) == ("Wolf", "wolf", "a.host")
     assert history.identity_of("Wolf") is None
-    assert not history.is_unrecognised(real)
-    assert history.is_unrecognised(fake)
-    assert not history.is_unrecognised("Wolf")
     history.close()
 
 
@@ -244,4 +239,3 @@ def test_disabled_service_search_returns_nothing():
     assert history.author_suggestions("a") == []
     assert history.context(1, 50) == []
     assert history.identity_info("Wolf") is None
-    assert not history.is_unrecognised("Wolf")

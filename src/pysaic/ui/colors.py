@@ -236,7 +236,6 @@ class ColorsOptions:
             ("Highlight", "highlight"),
             ("Information", "information"),
             ("Error", "error"),
-            ("(!) Warning", "warning"),
             ("Find match", "find_match"),
             ("Current find match", "find_current"),
             ("Picked search result", "selected_message"),

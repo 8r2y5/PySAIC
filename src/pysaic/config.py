@@ -339,8 +339,6 @@ class ContentColors(Colors):
     hyper_link: str = "#3b8ed0"
     information: str = "#add8e6"
     error: str = "#cd0000"
-    # e.g. "(!)" before a nick written from an unusual address
-    warning: str = "#ffa500"
     # backgrounds of Ctrl+F matches and of the selected one; their text
     # keeps its own color, so these must stay readable under it
     find_match: str = "#6b5a00"

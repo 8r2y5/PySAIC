@@ -262,9 +262,6 @@ def apply_color_tags_to_text(
     else:
         widget.tag_lower("OwnMessage")
 
-    # "(!)" before a nick written from an address hardly ever seen
-    widget.tag_config("UnknownHost", foreground=colors.content.warning)
-    widget.tag_raise("UnknownHost")
     # the message picked in the history search
     widget.tag_config(
         "HistoryTarget", background=colors.content.selected_message

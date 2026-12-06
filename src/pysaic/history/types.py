@@ -83,10 +83,6 @@ class HistoryRow:
             return self.nick, self.username, self.host
         return None
 
-    @property
-    def unrecognised_host(self) -> bool:
-        return is_unrecognised_host(self.hits, self.other_hits)
-
 
 # A nick's usual address is the one with the most hits. A message from
 # another address that was hardly ever seen, while the usual one was seen

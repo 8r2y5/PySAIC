@@ -200,14 +200,6 @@ class ChatHistory:
             return nick, username, host
         return None
 
-    def is_unrecognised(self, irc_user) -> bool:
-        """This address of a known nick was hardly ever seen before."""
-        identity = self.identity_of(irc_user)
-        if identity is None:
-            return False
-        info = self.identity_info(*identity)
-        return bool(info and info.unrecognised)
-
     @_never_breaks_chat()
     def next_message_id(self) -> Optional[int]:
         """

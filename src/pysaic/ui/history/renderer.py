@@ -34,10 +34,6 @@ NO_TAGS = ()
 AUTHOR_TAG = "Author"
 # ... and, when known, "ident:nick!user@host"
 IDENTITY_TAG_PREFIX = "ident:"
-# "(!)" in front of a nick written from an address hardly ever seen
-# (plain characters: the chat font has no warning sign)
-UNKNOWN_HOST_TAG = "UnknownHost"
-UNKNOWN_HOST_MARK = "(!) "
 # set on a widget while it shows an old stretch of history: live lines
 # are not added then (they're counted for the Jump to Present button)
 HISTORY_WINDOW_ATTRIBUTE = "pysaic_history_window"
@@ -58,7 +54,6 @@ class ChatLine:
     normalize: bool = True
     # (nick, user, host) of whoever sent it, when known
     identity: Optional[tuple[str, str, str]] = None
-    unrecognised_host: bool = False
 
 
 def identity_tag(identity: tuple[str, str, str]) -> str:
@@ -123,10 +118,6 @@ def _insert_body(widget: Text, hyperlinks, line: ChatLine, at: str):
         author_tags = list(line.author_tags) + [AUTHOR_TAG]
         if line.identity:
             author_tags.append(identity_tag(line.identity))
-        if line.unrecognised_host:
-            widget.insert(
-                at, UNKNOWN_HOST_MARK, [UNKNOWN_HOST_TAG] + author_tags
-            )
         widget.insert(at, line.author, author_tags)
         if line.target is not None:
             widget.insert(at, " -> ", "DM")
@@ -319,7 +310,6 @@ def row_to_line(row: HistoryRow, own_nick: str) -> ChatLine:
         # the live chat shows our own text as typed
         normalize=not (own_nick and row.nick == own_nick),
         identity=row.identity,
-        unrecognised_host=row.unrecognised_host,
     )
     if row.msg_type == MessageType.pm:
         sent_by_us = bool(own_nick) and row.nick == own_nick
