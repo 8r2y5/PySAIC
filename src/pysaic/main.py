@@ -242,6 +242,8 @@ def initialize_logging():
 def open_chat_history(config: Config) -> ChatHistory:
     history = ChatHistory.open(HISTORY_DB_PATH, config.server.host)
     history.prune(config.history_retention_days)
+    # a session that was killed leaves its journal behind; fold it in now
+    history.compact()
     return history
 
 
@@ -364,30 +366,36 @@ def main():
     try:
         loop.run_until_complete(outgoing_process_task)
     finally:
-        pysaic_localserver.close()
-        game_server.close()
-        loop.run_until_complete(pysaic_localserver.wait_closed())
-        loop.run_until_complete(game_server.wait_closed())
-        logger.info("Stopping")
+        try:
+            pysaic_localserver.close()
+            game_server.close()
+            loop.run_until_complete(pysaic_localserver.wait_closed())
+            loop.run_until_complete(game_server.wait_closed())
+            logger.info("Stopping")
 
-        logger.info("Cancelling tasks")
-        outgoing_process_task.cancel()
-        app_update_task.cancel()
-        for task in asyncio.all_tasks(loop):
-            task.cancel()
+            logger.info("Cancelling tasks")
+            outgoing_process_task.cancel()
+            app_update_task.cancel()
+            for task in asyncio.all_tasks(loop):
+                task.cancel()
 
-        logger.info("Quitting irc")
-        irc._quitting = True
-        if irc.connected:
-            try:
-                loop.run_until_complete(
-                    asyncio.wait_for(irc._send("QUIT Safe"), timeout=10)
-                )
-            except Exception:
-                logger.warning("Could not send QUIT to server", exc_info=True)
+            logger.info("Quitting irc")
+            irc._quitting = True
+            if irc.connected:
+                try:
+                    loop.run_until_complete(
+                        asyncio.wait_for(irc._send("QUIT Safe"), timeout=10)
+                    )
+                except Exception:
+                    logger.warning(
+                        "Could not send QUIT to server", exc_info=True
+                    )
 
-        loop.close()
-        state.history.close()
+            loop.close()
+        finally:
+            # closing empties the -wal journal; it must run even if
+            # something above failed
+            state.history.close()
 
     app.quit()
     sys.exit(0)

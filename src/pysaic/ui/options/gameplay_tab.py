@@ -9,6 +9,7 @@ from pysaic.enums import (
     DeathReportTypeEnum,
     DisconnectOnNetworkDestructionSetting,
 )
+from pysaic.history.db import format_size
 from pysaic.history.types import (
     INITIAL_MESSAGES_MAX,
     INITIAL_MESSAGES_MIN,
@@ -211,8 +212,14 @@ class GameplayTab(OptionsTab):
             labels[0],
         )
         self.history_retention_var = StringVar(self, value=current)
-        self.add_option_menu(
-            "Keep chat history", self.history_retention_var, labels, 12
+        self.history_retention_label = self.label(
+            self, self._history_retention_text()
+        )
+        self.place_row(
+            self.history_retention_label,
+            self.options._create_option_menu(
+                self, self.history_retention_var, labels, 12
+            ),
         )
         self.history_initial_spinbox = self.add_spinbox(
             "Messages shown at start",
@@ -248,6 +255,18 @@ class GameplayTab(OptionsTab):
                 initial,
             )
 
+    def _chat_history(self):
+        main_window = getattr(self.options, "main_window", None)
+        state = getattr(main_window, "pysaic_state", None)
+        return getattr(state, "history", None)
+
+    def _history_retention_text(self) -> str:
+        history = self._chat_history()
+        if history is None or history.path is None:
+            return "Keep chat history"
+        size = format_size(history.storage_size())
+        return f"Keep chat history (current size: {size})"
+
     def _clear_history(self):
         confirmed = messagebox.askyesno(
             "Clear History",
@@ -259,3 +278,6 @@ class GameplayTab(OptionsTab):
         history = self.options.main_window.pysaic_state.history
         if history.clear():
             self.clear_history_button.config(text="Cleared", state=DISABLED)
+        self.history_retention_label.config(
+            text=self._history_retention_text()
+        )

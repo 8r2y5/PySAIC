@@ -6,6 +6,7 @@ from functools import wraps
 from pathlib import Path
 from typing import Any, Optional
 
+from pysaic.history.db import checkpoint, storage_size_bytes
 from pysaic.history.migrations import open_and_migrate
 from pysaic.history.repository import HistoryRepository
 from pysaic.history.types import (
@@ -64,8 +65,11 @@ class ChatHistory:
         connection: Optional[sqlite3.Connection] = None,
         server: str = "",
         unavailable_reason: Optional[str] = None,
+        path: Optional[Path] = None,
     ):
         self.connection = connection
+        # history file on disk, used to tell how much space it takes
+        self.path = path
         self.repository = (
             HistoryRepository(connection, server) if connection else None
         )
@@ -75,7 +79,7 @@ class ChatHistory:
     @classmethod
     def open(cls, path: Path, server: str) -> "ChatHistory":
         connection, reason = open_and_migrate(path)
-        return cls(connection, server, unavailable_reason=reason)
+        return cls(connection, server, unavailable_reason=reason, path=path)
 
     @property
     def enabled(self) -> bool:
@@ -222,12 +226,32 @@ class ChatHistory:
     @_never_breaks_chat(default=False)
     def clear(self) -> bool:
         self.repository.clear()
+        # VACUUM wrote the whole database into the -wal file
+        checkpoint(self.connection)
         logger.info("Chat history cleared")
         return True
+
+    @_never_breaks_chat(default=False)
+    def compact(self) -> bool:
+        """
+        Fold the -wal journal into the database file, e.g. what a session
+        that crashed or was killed left behind.
+        """
+        return checkpoint(self.connection)
+
+    def storage_size(self) -> int:
+        """Bytes the history file and its journal take on disk."""
+        if self.path is None:
+            return 0
+        return storage_size_bytes(self.path)
 
     def close(self):
         if self.connection is None:
             return
+        try:
+            checkpoint(self.connection)
+        except sqlite3.Error:
+            logger.exception("Chat history: checkpoint before close failed")
         try:
             self.connection.close()
         except sqlite3.Error:

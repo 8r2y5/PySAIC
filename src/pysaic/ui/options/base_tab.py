@@ -74,10 +74,14 @@ class OptionsTab(Frame):
 
     def add_row(self, text: str, widget, row: int | None = None):
         """Label on the left, widget (already created on self) on the right."""
-        row = self.next_row() if row is None else row
-        self.label(self, text).grid(row=row, column=0, sticky="w", pady=2)
-        widget.grid(row=row, column=1, sticky="e", pady=2, padx=(5, 0))
+        self.place_row(self.label(self, text), widget, row)
         return widget
+
+    def place_row(self, label: Label, widget, row: int | None = None):
+        """Like add_row, for a label the tab keeps to change its text."""
+        row = self.next_row() if row is None else row
+        label.grid(row=row, column=0, sticky="w", pady=2)
+        widget.grid(row=row, column=1, sticky="e", pady=2, padx=(5, 0))
 
     def add_check(self, text: str, variable, command=None):
         check = self.checkbox(self, text, variable, command)
