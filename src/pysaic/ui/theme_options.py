@@ -145,7 +145,7 @@ class ThemeOptions:
         ).grid(row=0, column=2, padx=2)
 
     def _load_themes(self):
-        self.themes = sorted([p.stem for p in THEMES_PATH.glob("*.yml")])
+        self.themes = sorted([path.stem for path in THEMES_PATH.glob("*.yml")])
         menu = self.theme_menu["menu"]
         menu.delete(0, "end")
         for theme in self.themes:
@@ -170,8 +170,8 @@ class ThemeOptions:
         theme_path = THEMES_PATH / f"{theme_name}.yml"
         if theme_path.exists():
             try:
-                with open(theme_path) as f:
-                    theme_data = yaml.safe_load(f)
+                with open(theme_path) as file:
+                    theme_data = yaml.safe_load(file)
                 if theme_data:
                     self.config.theme_name = theme_name
                     self.config.colors = ColorsConfig.load_from_config(
@@ -185,8 +185,8 @@ class ThemeOptions:
                     )
                     self.update_colors()
                     self.parent.update_colors()
-            except Exception as e:
-                logger.exception(f"Error loading theme {theme_name}: {e}")
+            except Exception as error:
+                logger.exception(f"Error loading theme {theme_name}: {error}")
                 messagebox.showerror(
                     "Theme Error", f"Could not load theme '{theme_name}'."
                 )
@@ -212,13 +212,13 @@ class ThemeOptions:
                 return
 
         try:
-            with open(new_theme_path, "w") as f:
-                yaml.dump(asdict(self.config.colors), f)
+            with open(new_theme_path, "w") as file:
+                yaml.dump(asdict(self.config.colors), file)
             messagebox.showinfo(
                 "Theme Saved", f"Theme '{new_name}' saved successfully."
             )
-        except Exception as e:
-            logger.exception(f"Error saving theme {new_name}: {e}")
+        except Exception as error:
+            logger.exception(f"Error saving theme {new_name}: {error}")
             messagebox.showerror(
                 "Save Error", f"Could not save theme '{new_name}'."
             )
@@ -249,9 +249,9 @@ class ThemeOptions:
                     "Theme Deleted",
                     f"Theme '{theme_to_delete}' has been deleted.",
                 )
-            except Exception as e:
+            except Exception as error:
                 logger.exception(
-                    f"Error deleting theme {theme_to_delete}: {e}"
+                    f"Error deleting theme {theme_to_delete}: {error}"
                 )
                 messagebox.showerror(
                     "Delete Error",

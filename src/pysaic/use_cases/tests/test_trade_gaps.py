@@ -4,6 +4,7 @@ removing items from the window, failed inventory checks, timeouts,
 malformed partner messages and payloads for an old session.
 """
 
+import asyncio
 from datetime import datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
@@ -12,7 +13,6 @@ import pytest
 
 from pysaic.entities import IncomingQueue, OutgoingQueue
 from pysaic.state import State
-from pysaic.use_cases import trade as trade_module
 from pysaic.use_cases.tests.test_trade_safety import (  # noqa: F401 fixtures
     Side,
     deliver,
@@ -204,8 +204,8 @@ async def test_idle_trade_times_out(sides, game, bind_side):
     # the abort runs with the injected state, so its chat notice is the
     # one game call the `game` fixture doesn't cover
     with (
-        patch.object(trade_module.asyncio, "sleep", AsyncMock()),
-        patch("pysaic.use_cases.trade.send_trade_notice_to_game"),
+        patch.object(asyncio, "sleep", AsyncMock()),
+        patch("pysaic.controllers.game.send_trade_notice_to_game"),
     ):
         await TradeUseCase._watch_inactivity(a.state.trade.session_id)
 
@@ -219,7 +219,7 @@ async def test_watchdog_stops_when_trade_was_replaced(sides, game, bind_side):
     a, _ = sides
     bind_side(a)
     a.state.trade.last_activity = datetime.now() - timedelta(days=1)
-    with patch.object(trade_module.asyncio, "sleep", AsyncMock()):
+    with patch.object(asyncio, "sleep", AsyncMock()):
         await TradeUseCase._watch_inactivity("OLD1")
 
     assert a.state.trade is not None
@@ -231,7 +231,7 @@ async def test_unanswered_trade_request_expires(game):
     TradeUseCase.initiate_trade("Actor_B", **a.kwargs())
     session_id = a.state.pending_outgoing_trades["Actor_B"][0]
 
-    with patch.object(trade_module.asyncio, "sleep", AsyncMock()):
+    with patch.object(asyncio, "sleep", AsyncMock()):
         await TradeUseCase._schedule_handshake_timeout(
             "Actor_B",
             session_id,
@@ -248,7 +248,7 @@ async def test_old_request_timeout_keeps_newer_request(game):
     TradeUseCase.initiate_trade("Actor_B", **a.kwargs())
     newer = a.state.pending_outgoing_trades["Actor_B"]
 
-    with patch.object(trade_module.asyncio, "sleep", AsyncMock()):
+    with patch.object(asyncio, "sleep", AsyncMock()):
         await TradeUseCase._schedule_handshake_timeout(
             "Actor_B",
             "OLD1",

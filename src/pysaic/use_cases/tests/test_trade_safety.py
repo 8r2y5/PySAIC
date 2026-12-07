@@ -10,8 +10,8 @@ from unittest.mock import Mock, patch
 import inject
 import pytest
 
+from pysaic.controllers import game as game_controller
 from pysaic.entities import ChatUser, OutgoingCTCP, OutgoingQueue
-from pysaic.use_cases import trade as trade_module
 from pysaic.use_cases.trade import MODIFY_CHUNK_MAX_CHARS, TradeUseCase
 
 GAME_FUNCTIONS = (
@@ -31,10 +31,11 @@ GAME_FUNCTIONS = (
 
 @pytest.fixture
 def game():
-    """All Python -> game socket calls of the trade module, mocked."""
+    """All Python -> game socket calls of the trade use case, mocked."""
     mocks = {name: Mock(return_value=True) for name in GAME_FUNCTIONS}
     patchers = [
-        patch.object(trade_module, name, mock) for name, mock in mocks.items()
+        patch.object(game_controller, name, mock)
+        for name, mock in mocks.items()
     ]
     for patcher in patchers:
         patcher.start()
@@ -179,7 +180,7 @@ def test_stale_commit_after_offer_change_is_not_applied(sides, game):
     b.game_add("1", "vodka")
     commit_from_a = a.take_ctcps()
     deliver(b, a, game)  # A learns about B's new item (CHECK)
-    for target, content in commit_from_a:
+    for _target, content in commit_from_a:
         b.receive("Actor_A", content)
 
     pump(a, b, game)

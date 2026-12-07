@@ -130,7 +130,7 @@ async def handle_notice(conn, message, config, incoming_queue, state):
         and message.prefix.nick == "NickServ"
         and message.parameters[0] == state.nick
     ):
-        await handle_notice_from_NickServ(
+        await handle_notice_from_nickserv(
             conn, message, incoming_queue, config.password, state, config
         )
     elif message.parameters[1].startswith("\x01") and message.parameters[
@@ -218,7 +218,7 @@ async def nick_is_not_held(incoming_queue, outgoing_queue, config):
 
 
 @inject.autoparams()
-async def handle_notice_from_NickServ(
+async def handle_notice_from_nickserv(
     conn,
     message,
     incoming_queue,

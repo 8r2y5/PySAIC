@@ -1,13 +1,12 @@
 --| PySAIC In-Game Trade System UI, cell grid version
---| Same protocol and public methods as pysaic_trade.TradeWindow, but the
---| backpack and both offers are Anomaly item grids (utils_ui.UICellContainer):
+--| The backpack and both offers are Anomaly item grids (utils_ui.UICellContainer):
 --|   * backpack / my offer: real game objects, full Anomaly look
 --|   * partner offer: "showcase" cells drawn from section names only, with
 --|     condition bar, upgrade arrow, attachment icons and ammo count added
 --|     from the data the partner sent (there is no game object for them).
 --| Add items by dragging backpack -> offer or double clicking; drag back or
 --| double click in the offer to remove.
---| Opened by pysaic_trade.open_trade() when pysaic_config.option.gridTradeWindow is on.
+--| Opened by pysaic_trade.open_trade().
 
 local KEY_M1 = DIK_keys.MOUSE_1
 local KEY_M2 = DIK_keys.MOUSE_2
@@ -846,7 +845,7 @@ function TradeGridWindow:OnKeyboard(dik, keyboard_action)
 end
 
 -------------------------------------------------------------------------------
--- Acceptance & finalization (same as pysaic_trade.TradeWindow)
+-- Acceptance & finalization
 -------------------------------------------------------------------------------
 
 function TradeGridWindow:OnAcceptClicked()

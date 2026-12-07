@@ -37,6 +37,7 @@ from pysaic.script_reader.entities import (
     Reputation,
 )
 from pysaic.state import State
+from pysaic.tasks.background import keep_task_reference
 from pysaic.use_cases.game_sync import sync_game
 from pysaic.use_cases.text import make_content_malformed
 
@@ -349,7 +350,9 @@ class ConnectionLostUseCase:
             )
 
         logger.debug("Faking disconnect with reason: %r", self.entity.reason)
-        loop.create_task(_task(self.entity.reason), name="fake_disconnect")
+        keep_task_reference(
+            loop.create_task(_task(self.entity.reason), name="fake_disconnect")
+        )
 
     @inject.autoparams()
     def _dont_disconnect(self, state: State):
@@ -379,8 +382,10 @@ class ConnectionLostUseCase:
         # noinspection argument-list
         send_saic_state()
         logger.debug("Set fake disconnect to False for malforming messages")
-        loop.create_task(
-            _task(self.entity.reason), name="malform_only_disconnect"
+        keep_task_reference(
+            loop.create_task(
+                _task(self.entity.reason), name="malform_only_disconnect"
+            )
         )
 
     @inject.autoparams()

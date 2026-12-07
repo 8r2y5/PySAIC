@@ -17,52 +17,52 @@ def do_merge_mode(
     Merges RGB values in overlay mode.
     """
     overlay_alpha = overlay_value[3] / 255.0
-    r = (
+    red = (
         base_rgb[0]
         * invert_color(invert_color(overlay_value[0] * overlay_alpha) * power)
     ) // 255
-    g = (
+    green = (
         base_rgb[1]
         * invert_color(invert_color(overlay_value[1] * overlay_alpha) * power)
     ) // 255
-    b = (
+    blue = (
         base_rgb[2]
         * invert_color(invert_color(overlay_value[2] * overlay_alpha) * power)
     ) // 255
 
     return (
-        int(r),
-        int(g),
-        int(b),
+        int(red),
+        int(green),
+        int(blue),
         255,  # Keep the alpha channel at full opacity
     )
 
 
 def _soft_light_blend_core_normalized(
-    Ac_norm: float, Bc_norm: float, power_strength: float
+    top_norm: float, bottom_norm: float, power_strength: float
 ) -> float:
-    Ac_norm = max(0.0, min(1.0, Ac_norm))
-    Bc_norm = max(0.0, min(1.0, Bc_norm))
+    top_norm = max(0.0, min(1.0, top_norm))
+    bottom_norm = max(0.0, min(1.0, bottom_norm))
     power_strength = max(0.0, min(1.0, power_strength))
 
     if power_strength == 0.0:
-        return Bc_norm
+        return bottom_norm
 
-    if Ac_norm <= 0.5:
-        full_soft_light_R_norm = Bc_norm - (1.0 - 2.0 * Ac_norm) * Bc_norm * (
-            1.0 - Bc_norm
-        )
+    if top_norm <= 0.5:
+        full_soft_light_norm = bottom_norm - (
+            1.0 - 2.0 * top_norm
+        ) * bottom_norm * (1.0 - bottom_norm)
     else:
-        full_soft_light_R_norm = Bc_norm + (2.0 * Ac_norm - 1.0) * (
-            math.sqrt(Bc_norm) - Bc_norm
+        full_soft_light_norm = bottom_norm + (2.0 * top_norm - 1.0) * (
+            math.sqrt(bottom_norm) - bottom_norm
         )
 
-    R_final_norm = (
-        Bc_norm * (1.0 - power_strength)
-        + full_soft_light_R_norm * power_strength
+    result_norm = (
+        bottom_norm * (1.0 - power_strength)
+        + full_soft_light_norm * power_strength
     )
 
-    return R_final_norm
+    return result_norm
 
 
 def percentage_to_255(value: float) -> int:
@@ -132,23 +132,23 @@ def do_soft_light_mode_inverted(
     """
     Applies a soft light effect to the RGB values, inverting the overlay.
     """
-    r = int(
+    red = int(
         base_rgb[0]
         + (invert_color(overlay_value[0] * power) - 128) * (base_rgb[0] / 255)
     )
-    g = int(
+    green = int(
         base_rgb[1]
         + (invert_color(overlay_value[1] * power) - 128) * (base_rgb[1] / 255)
     )
-    b = int(
+    blue = int(
         base_rgb[2]
         + (invert_color(overlay_value[2] * power) - 128) * (base_rgb[2] / 255)
     )
 
     return (
-        int(r),
-        int(g),
-        int(b),
+        int(red),
+        int(green),
+        int(blue),
         255,
     )  # Keep the alpha channel at full opacity
 
@@ -160,14 +160,14 @@ def do_add_mode(
     Adds the RGB values of the overlay image to the base image.
     """
     overlay_alpha = overlay_value[3] / 255.0
-    r = int(base_rgb[0] + (overlay_value[0] * overlay_alpha * power))
-    g = int(base_rgb[1] + (overlay_value[1] * overlay_alpha * power))
-    b = int(base_rgb[2] + (overlay_value[2] * overlay_alpha * power))
+    red = int(base_rgb[0] + (overlay_value[0] * overlay_alpha * power))
+    green = int(base_rgb[1] + (overlay_value[1] * overlay_alpha * power))
+    blue = int(base_rgb[2] + (overlay_value[2] * overlay_alpha * power))
 
     return (
-        r,
-        g,
-        b,
+        red,
+        green,
+        blue,
         255,  # Keep the alpha channel at full opacity
     )
 
@@ -179,14 +179,14 @@ def do_apply_overlay(
     Applies an overlay effect to the RGB values.
     """
     overlay_alpha = overlay_value[3] / 255.0
-    r = int(base_rgb[0] * (overlay_value[0] * overlay_alpha / 255) * power)
-    g = int(base_rgb[1] * (overlay_value[1] * overlay_alpha / 255) * power)
-    b = int(base_rgb[2] * (overlay_value[2] * overlay_alpha / 255) * power)
+    red = int(base_rgb[0] * (overlay_value[0] * overlay_alpha / 255) * power)
+    green = int(base_rgb[1] * (overlay_value[1] * overlay_alpha / 255) * power)
+    blue = int(base_rgb[2] * (overlay_value[2] * overlay_alpha / 255) * power)
 
     return (
-        r,
-        g,
-        b,
+        red,
+        green,
+        blue,
         255,  # Keep the alpha channel at full opacity
     )
 
@@ -198,20 +198,20 @@ def do_apply_blend(
     Blends the RGB values of the overlay image with the base image.
     """
     overlay_alpha = overlay_value[3] / 255.0
-    r = int(
+    red = int(
         base_rgb[0] * (1 - power) + overlay_value[0] * power * overlay_alpha
     )
-    g = int(
+    green = int(
         base_rgb[1] * (1 - power) + overlay_value[1] * power * overlay_alpha
     )
-    b = int(
+    blue = int(
         base_rgb[2] * (1 - power) + overlay_value[2] * power * overlay_alpha
     )
 
     return (
-        r,
-        g,
-        b,
+        red,
+        green,
+        blue,
         255,  # Keep the alpha channel at full opacity
     )
 
@@ -219,20 +219,20 @@ def do_apply_blend(
 def calculate_gimp_multiply_pixel(
     base_pixel_rgba, blend_pixel_rgba, opacity=1.0
 ):
-    br, bg, bb, ba = base_pixel_rgba
-    fr, fg, fb, fa = blend_pixel_rgba
+    base_red, base_green, base_blue, base_alpha = base_pixel_rgba
+    blend_red, blend_green, blend_blue, blend_alpha = blend_pixel_rgba
 
     br_norm, bg_norm, bb_norm, ba_norm = (
-        br / 255.0,
-        bg / 255.0,
-        bb / 255.0,
-        ba / 255.0,
+        base_red / 255.0,
+        base_green / 255.0,
+        base_blue / 255.0,
+        base_alpha / 255.0,
     )
     fr_norm, fg_norm, fb_norm, fa_norm = (
-        fr / 255.0,
-        fg / 255.0,
-        fb / 255.0,
-        fa / 255.0,
+        blend_red / 255.0,
+        blend_green / 255.0,
+        blend_blue / 255.0,
+        blend_alpha / 255.0,
     )
 
     multiplied_r_norm = br_norm * fr_norm

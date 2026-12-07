@@ -21,9 +21,11 @@
    - When another player sends you a trade request, you now get a message saying who it is and how to accept: type `/trade <their nick>` within 30 seconds. It shows once per request, so nobody can flood you with them.
  - **In-game player list:** right-click a player in the in-game chat window to send them a direct message or start a trade.
 ### What changed:
+ - **Trading:** the old list-style trade window is gone. Trades always open in the drag-and-drop window.
  - **In-game user list:** with the **PySAIC card** style, each player now shows their nick, the full map name and, on a third line, where on the map they are (e.g. "Rookie Village"). The compact style shows the nick and the map. The short map names like "(AW)" and the **Show map region instead of map** option are gone.
 ### What fixed:
  - **User list:** the player tooltip now shows only when you hover over a player, not over the empty space below the list.
+ - **Commands:** `/blockword del <word>` removes the word again (before, nothing happened), and `/help blockword` and `/help whowas` show the right description.
  - **Death reports:** a player's nick at the start of a death report keeps its exact spelling ("brzys died..." no longer becomes "Brzys died...").
 
 ## `0.3.0b17` - 2026-12-01

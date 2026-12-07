@@ -1,6 +1,5 @@
 import logging
 import re
-from tkinter import END
 
 import inject
 
@@ -80,7 +79,7 @@ class IncomingMoneyTransferUseCase(UiUseCase):
                 content_tags=["Information"],
             )
         )
-        self.messages_list.see(END)
+        self.ui.scroll_chat_to_end()
         self.history.record(
             channel=self.config.server.previous_channel,
             msg_type=MessageType.system,

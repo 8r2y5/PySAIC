@@ -357,14 +357,14 @@ def apply_style_to_tkinter(container, config: Config):
         for widget in container.winfo_children():
             try:
                 configure_widget(widget, config)
-            except TclError as e:
-                if "unknown option" not in str(e):
+            except TclError as error:
+                if "unknown option" not in str(error):
                     raise
 
             if widget.winfo_children():
                 apply_style_to_tkinter(widget, config)
-    except TclError as e:
-        if "bad window path name" not in str(e):
+    except TclError as error:
+        if "bad window path name" not in str(error):
             raise
 
 

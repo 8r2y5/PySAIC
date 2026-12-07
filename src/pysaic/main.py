@@ -30,6 +30,7 @@ from pysaic.settings import (
 )
 from pysaic.state import State
 from pysaic.tasks.app import update_app
+from pysaic.tasks.background import keep_task_reference
 from pysaic.tasks.common import close_everything_callback
 from pysaic.use_cases.get_user_for_irc import get_user_for_irc
 from pysaic.use_cases.local_server import (
@@ -224,14 +225,14 @@ def initialize_logging():
     if (PROJECT_PATH / "logging_conf.json").exists():
         try:
             print("Loading logging configuration from logging_conf.json")
-            with open(WORKDIR / "logging_conf.json") as f:
-                data = json.load(f)
+            with open(WORKDIR / "logging_conf.json") as file:
+                data = json.load(file)
                 pprint(data)
                 logging.config.dictConfig(data)
-        except Exception as e:
+        except Exception as error:
             print(
                 "Failed to load logging configuration from logging_conf.json, falling back to default configuration",
-                e,
+                error,
             )
             print(traceback.format_exc())
         else:
@@ -254,8 +255,8 @@ def ensure_themes_exist():
     default_theme_path = THEMES_PATH / "pysaic.yml"
     if not default_theme_path.exists():
         default_colors = ColorsConfig()
-        with open(default_theme_path, "w") as f:
-            yaml.dump(asdict(default_colors), f)
+        with open(default_theme_path, "w") as file:
+            yaml.dump(asdict(default_colors), file)
 
 
 def main():
@@ -334,7 +335,7 @@ def main():
         name="GameMessageProcessorTask",
     )
     game_message_processor_task.add_done_callback(prepared_callback)
-    loop.create_task(irc.connect(), name="IRCConnectTask")
+    keep_task_reference(loop.create_task(irc.connect(), name="IRCConnectTask"))
     inject.configure(
         partial(
             setup_inject,
@@ -351,7 +352,11 @@ def main():
     )
     from pysaic.tasks.update_checker import update_checker
 
-    loop.create_task(update_checker(incoming_queue), name="UpdateCheckerTask")
+    keep_task_reference(
+        loop.create_task(
+            update_checker(incoming_queue), name="UpdateCheckerTask"
+        )
+    )
     incoming_queue.put_nowait(
         IncomingEvent.create_information_event(f"Starting {APP_IDENTITY}.")
     )

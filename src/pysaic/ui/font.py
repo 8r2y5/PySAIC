@@ -154,18 +154,18 @@ class FontOptions:
         self._fill_data()
 
     def _fill_data(self):
-        for i, f in enumerate(sorted(font.families())):
-            self.font_family_box.insert(END, f)
-            if self.font.actual("family") == f:
-                self.font_family_box.selection_set(i)
-                self.font_family_box.see(i)
+        for index, family in enumerate(sorted(font.families())):
+            self.font_family_box.insert(END, family)
+            if self.font.actual("family") == family:
+                self.font_family_box.selection_set(index)
+                self.font_family_box.see(index)
 
         sizes = (9, 10, 11, 12, 14, 16, 18, 20)
-        for i, x in enumerate(sizes):
+        for index, x in enumerate(sizes):
             self.font_family_size.insert(END, x)
             if x == self.config.font.size:
-                self.font_family_size.selection_set(i)
-                self.font_family_size.see(i)
+                self.font_family_size.selection_set(index)
+                self.font_family_size.see(index)
 
     def _update_font_family(self, _):
         selection = self.font_family_box.curselection()

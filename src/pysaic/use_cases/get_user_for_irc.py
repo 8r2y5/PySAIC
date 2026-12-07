@@ -9,7 +9,7 @@ def get_windows_key_or_username():
         try:
             key = winreg.OpenKey(
                 winreg.HKEY_LOCAL_MACHINE,
-                "SOFTWARE\Microsoft\Windows NT\CurrentVersion",
+                r"SOFTWARE\Microsoft\Windows NT\CurrentVersion",
                 0,
                 winreg.KEY_READ | arch,
             )

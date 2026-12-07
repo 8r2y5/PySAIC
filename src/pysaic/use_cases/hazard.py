@@ -11,6 +11,7 @@ from pysaic.controllers.game import trigger_hazard_in_game
 from pysaic.entities import ChatUser, IncomingQueue
 from pysaic.enums import NetworkDestroyReasonEnum
 from pysaic.state import State
+from pysaic.tasks.background import keep_task_reference
 
 logger = logging.getLogger(__name__)
 
@@ -97,4 +98,6 @@ def handle_synced_hazards(
         await asyncio.sleep(sleep_time)
         trigger_hazard_in_game(hazard_type)
 
-    loop.create_task(_task(), name="trigger_hazard_in_game")
+    keep_task_reference(
+        loop.create_task(_task(), name="trigger_hazard_in_game")
+    )

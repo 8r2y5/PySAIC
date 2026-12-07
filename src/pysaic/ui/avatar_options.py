@@ -318,8 +318,8 @@ class AvatarOptions:
         faction_options_menu["menu"].config(
             bg=background_color,
             fg=text_color,
-            activebackground="dim gray",
-            activeforeground="black",
+            activebackground=self.config.colors.background.active_background,
+            activeforeground=self.config.colors.background.active_foreground,
         )
         faction_options_menu.pack(side="left")
 

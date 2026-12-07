@@ -6,6 +6,7 @@ from asyncio import Queue
 from functools import partial
 from pathlib import Path
 from tkinter import (
+    END,
     INSERT,
     Button,
     Entry,
@@ -35,6 +36,7 @@ from pysaic.ui.history.export_window import (
 )
 from pysaic.ui.history.interactions import ChatInteractions
 from pysaic.ui.history.renderer import (
+    ChatLine,
     clear_messages,
     prepend_messages,
     render_messages,
@@ -50,6 +52,7 @@ from pysaic.ui.utils import (
     apply_color_tags_to_text,
     update_style,
 )
+from pysaic.use_cases.ui.utils import enable_disable
 
 logger = logging.getLogger(__name__)
 
@@ -387,6 +390,18 @@ class App(Tk):
         self.set_color_tags()
         if DEBUG:
             self._create_irc_window()
+
+    def show_chat_lines(self, lines: list[ChatLine]):
+        """Adds lines at the bottom of the main chat."""
+        render_messages(self.messages_list, self.hyperlinks, lines)
+
+    def scroll_chat_to_end(self):
+        self.messages_list.see(END)
+
+    def append_irc_log(self, line: str):
+        """Adds a line to the raw IRC window (only exists in DEBUG)."""
+        with enable_disable(self.irc_messages_list):
+            self.irc_messages_list.insert(END, line, ["Text"])
 
     def disable_input(self):
         self._set_input_state("disabled")

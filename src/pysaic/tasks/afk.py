@@ -14,6 +14,7 @@ from pysaic.settings import (
     AFK_TASK_SLEEP_SECONDS,
 )
 from pysaic.state import State
+from pysaic.tasks.background import keep_task_reference
 
 logger = logging.getLogger(__name__)
 
@@ -64,8 +65,12 @@ def ensure_afk_tasks_are_running(loop: AbstractEventLoop):
     tasks = {task.get_name(): task for task in tasks}
     if AFK_GAME_PING_TASK not in tasks:
         logger.info("Starting afk_game_ping_task")
-        loop.create_task(afk_game_ping_task(), name=AFK_GAME_PING_TASK)
+        keep_task_reference(
+            loop.create_task(afk_game_ping_task(), name=AFK_GAME_PING_TASK)
+        )
 
     if AFK_SET_TASK not in tasks:
         logger.info("Starting afk_set_task")
-        loop.create_task(afk_set_task(), name=AFK_SET_TASK)
+        keep_task_reference(
+            loop.create_task(afk_set_task(), name=AFK_SET_TASK)
+        )

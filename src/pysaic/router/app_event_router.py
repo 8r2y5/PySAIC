@@ -2,7 +2,7 @@ import logging
 from asyncio import AbstractEventLoop
 from datetime import UTC, datetime
 from logging import LogRecord
-from tkinter import END, TclError
+from tkinter import TclError
 
 import inject
 
@@ -38,7 +38,7 @@ from pysaic.use_cases.common import join_previous_channel
 from pysaic.use_cases.game_sync import sync_game
 from pysaic.use_cases.trade import TradeUseCase
 from pysaic.use_cases.ui.our_message import OurMessageUseCase
-from pysaic.use_cases.ui.utils import enable_disable, normalize_content
+from pysaic.use_cases.ui.utils import normalize_content
 
 logger = logging.getLogger(__name__)
 
@@ -483,10 +483,7 @@ class AppEventRouter(Router):
         if self.config.password:
             content = content.replace(self.config.password, "********")
         date_time = datetime.fromtimestamp(record.created).strftime("%H:%M:%S")
-        with enable_disable(self.ui.irc_messages_list):
-            self.ui.irc_messages_list.insert(
-                END, f"[{date_time}] {content}", ["Text"]
-            )
+        self.ui.append_irc_log(f"[{date_time}] {content}")
 
     def _handle_focus_window(self):
         logger.info("Focusing main window")

@@ -87,8 +87,8 @@ class FindBar(Frame):
     def matches(self) -> list[tuple[str, str]]:
         ranges = self.text_widget.tag_ranges(MATCH_TAG)
         return [
-            (str(ranges[i]), str(ranges[i + 1]))
-            for i in range(0, len(ranges), 2)
+            (str(ranges[index]), str(ranges[index + 1]))
+            for index in range(0, len(ranges), 2)
         ]
 
     def refresh(self, keep_position: bool = False):

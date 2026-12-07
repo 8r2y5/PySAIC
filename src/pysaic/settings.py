@@ -72,13 +72,13 @@ DEBUG = os.environ.get("PYSAIC_DEBUG", "0") == "1"
 
 
 def get_log_config():
-    LOG_DIR = os.path.join(PROJECT_PATH, "logs")
-    LOG_FILE_PATH = os.path.join(LOG_DIR, "pysaic.log")
-    ERROR_LOG_FILE_PATH = os.path.join(LOG_DIR, "pysaic_error.log")
-    READER_LOG_FILE_PATH = os.path.join(LOG_DIR, "pysaic_reader.log")
+    log_dir = os.path.join(PROJECT_PATH, "logs")
+    log_file_path = os.path.join(log_dir, "pysaic.log")
+    error_log_file_path = os.path.join(log_dir, "pysaic_error.log")
+    reader_log_file_path = os.path.join(log_dir, "pysaic_reader.log")
 
-    if not os.path.exists(LOG_DIR):
-        os.makedirs(LOG_DIR)
+    if not os.path.exists(log_dir):
+        os.makedirs(log_dir)
 
     return {
         "version": 1,
@@ -98,7 +98,7 @@ def get_log_config():
                 "level": "DEBUG",
                 "formatter": "standard",
                 "class": "pysaic.log.handlers.PySAICRotatingFileHandler",
-                "filename": LOG_FILE_PATH,
+                "filename": log_file_path,
                 "maxBytes": MAX_BYTES,
                 "backupCount": NUMBER_OF_BACKUPS,
             },
@@ -106,7 +106,7 @@ def get_log_config():
                 "level": "ERROR",
                 "formatter": "standard",
                 "class": "pysaic.log.handlers.PySAICRotatingFileHandler",
-                "filename": ERROR_LOG_FILE_PATH,
+                "filename": error_log_file_path,
                 "maxBytes": MAX_BYTES,
                 "backupCount": NUMBER_OF_BACKUPS,
             },
@@ -114,7 +114,7 @@ def get_log_config():
                 "level": "INFO",
                 "formatter": "standard",
                 "class": "pysaic.log.handlers.PySAICRotatingFileHandler",
-                "filename": READER_LOG_FILE_PATH,
+                "filename": reader_log_file_path,
                 "maxBytes": MAX_BYTES,
                 "backupCount": NUMBER_OF_BACKUPS,
             },

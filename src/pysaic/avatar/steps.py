@@ -21,7 +21,7 @@ logger = logging.getLogger(__name__)
 def generate_xml_config(gamedata_path: Optional[Path] = None) -> None:
     w_element = Element("w")
     tree = ElementTree(w_element)
-    file_element = SubElement(w_element, "file", {"name": "ui\pysaic_player"})
+    file_element = SubElement(w_element, "file", {"name": r"ui\pysaic_player"})
     avatar = Element(
         "texture",
         {
@@ -123,8 +123,8 @@ def add_dots(composite_image):
     alpha_band = dots_blured.split()[3]
     dots_blured.putalpha(
         alpha_band.point(
-            lambda p: int(
-                p
+            lambda pixel: int(
+                pixel
                 * 0.2  # power/opacity of the blur effect, 0.2 is a good value
             )
         )

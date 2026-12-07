@@ -64,8 +64,6 @@ def no_tk_no_game():
     with (
         patch("pysaic.use_cases.ui.use_case.render_messages") as render,
         patch("pysaic.use_cases.ui.our_message.render_messages"),
-        patch("pysaic.router.router.render_messages"),
-        patch("pysaic.router.irc_event_router.render_messages"),
         patch("pysaic.use_cases.ui.add_message.add_channel_message_to_game"),
         patch("pysaic.use_cases.ui.add_dm_message.add_dm_message_to_game"),
         patch("pysaic.use_cases.ui.our_message.add_channel_message_to_game"),

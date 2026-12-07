@@ -117,8 +117,8 @@ class Server:
     def load_config(cls):
         should_save = False
         try:
-            with open(get_config_location(ConfigFileNames.server)) as f:
-                config = yaml.safe_load(f)
+            with open(get_config_location(ConfigFileNames.server)) as file:
+                config = yaml.safe_load(file)
         except Exception:
             logger.exception("Error loading config file")
             config = cls.create_default()
@@ -134,8 +134,8 @@ class Server:
         return instance
 
     def save_config(self):
-        with open(get_config_location(ConfigFileNames.server), "w") as f:
-            yaml.dump(asdict(self), f)
+        with open(get_config_location(ConfigFileNames.server), "w") as file:
+            yaml.dump(asdict(self), file)
 
     @classmethod
     def _create_instance_from_config(cls, config: dict):
@@ -462,8 +462,8 @@ class Config:
     def load_config(cls):
         should_save = False
         try:
-            with open(get_config_location(ConfigFileNames.config)) as f:
-                config = yaml.safe_load(f)
+            with open(get_config_location(ConfigFileNames.config)) as file:
+                config = yaml.safe_load(file)
         except Exception:
             logger.exception("Error loading config file")
             config = cls.default_config()
@@ -479,8 +479,8 @@ class Config:
         should_create_theme = False
         if theme_path.exists():
             try:
-                with open(theme_path) as f:
-                    theme_data = yaml.safe_load(f)
+                with open(theme_path) as file:
+                    theme_data = yaml.safe_load(file)
                     if theme_data:
                         config["colors"] = theme_data
             except Exception:
@@ -517,14 +517,14 @@ class Config:
             if value is not None:
                 data[name] = value
 
-        with open(get_config_location(ConfigFileNames.config), "w") as f:
-            yaml.dump(data, f)
+        with open(get_config_location(ConfigFileNames.config), "w") as file:
+            yaml.dump(data, file)
             for attr in separate_save:
                 attr.save_value(self)
 
         theme_path = THEMES_PATH / f"{self.theme_name}.yml"
-        with open(theme_path, "w") as f:
-            yaml.dump(asdict(self.colors), f)
+        with open(theme_path, "w") as file:
+            yaml.dump(asdict(self.colors), file)
 
     @classmethod
     def default_config(cls) -> dict:

@@ -42,7 +42,7 @@ def _queued(outgoing_queue):
     return [c[0][0] for c in outgoing_queue.put_nowait.call_args_list]
 
 
-@patch("pysaic.use_cases.trade.send_trade_notice_to_game")
+@patch("pysaic.controllers.game.send_trade_notice_to_game")
 def test_send_info_goes_to_chat_only_and_to_trade_window(mock_notice):
     incoming_queue = Mock()
 
@@ -54,7 +54,7 @@ def test_send_info_goes_to_chat_only_and_to_trade_window(mock_notice):
     mock_notice.assert_called_once_with("Trade session started with B.")
 
 
-@patch("pysaic.use_cases.trade.send_trade_partner_pending_to_game")
+@patch("pysaic.controllers.game.send_trade_partner_pending_to_game")
 def test_addcomplex_shows_pending_item_in_game(
     mock_pending, trade_state, mock_incoming_queue, mock_outgoing_queue
 ):
@@ -68,7 +68,7 @@ def test_addcomplex_shows_pending_item_in_game(
     mock_pending.assert_called_once_with("A7F2", "1", "wpn_ak74", "1", "0.85")
 
 
-@patch("pysaic.use_cases.trade.send_trade_partner_del_to_game")
+@patch("pysaic.controllers.game.send_trade_partner_del_to_game")
 def test_rejected_pending_item_is_removed_from_game(
     mock_del, trade_state, mock_incoming_queue, mock_outgoing_queue
 ):
@@ -86,8 +86,8 @@ def test_rejected_pending_item_is_removed_from_game(
     mock_del.assert_called_once_with("A7F2", "1")
 
 
-@patch("pysaic.use_cases.trade.send_trade_partner_del_to_game")
-@patch("pysaic.use_cases.trade.send_trade_check_to_game")
+@patch("pysaic.controllers.game.send_trade_partner_del_to_game")
+@patch("pysaic.controllers.game.send_trade_check_to_game")
 def test_failed_detail_check_removes_pending_item_from_game(
     mock_check, mock_del, trade_state, mock_incoming_queue, mock_outgoing_queue
 ):
@@ -110,7 +110,7 @@ def test_failed_detail_check_removes_pending_item_from_game(
     mock_del.assert_called_once_with("A7F2", "1")
 
 
-@patch("pysaic.use_cases.trade.send_trade_item_state_to_game")
+@patch("pysaic.controllers.game.send_trade_item_state_to_game")
 def test_simple_item_is_done_once_add_is_sent(
     mock_state_game, trade_state, mock_incoming_queue, mock_outgoing_queue
 ):
@@ -131,7 +131,7 @@ def test_simple_item_is_done_once_add_is_sent(
     mock_state_game.assert_called_once_with("A7F2", "1", "done", "")
 
 
-@patch("pysaic.use_cases.trade.send_trade_item_state_to_game")
+@patch("pysaic.controllers.game.send_trade_item_state_to_game")
 def test_complex_item_reports_progress_then_done(
     mock_state_game, trade_state, mock_incoming_queue, mock_outgoing_queue
 ):
@@ -201,8 +201,8 @@ def test_on_sent_does_not_affect_equality():
     assert a == b
 
 
-@patch("pysaic.use_cases.trade.send_trade_partner_pending_to_game")
-@patch("pysaic.use_cases.trade.send_trade_check_to_game")
+@patch("pysaic.controllers.game.send_trade_partner_pending_to_game")
+@patch("pysaic.controllers.game.send_trade_check_to_game")
 def test_check_shows_simple_item_as_pending(
     mock_check,
     mock_pending,
@@ -221,7 +221,7 @@ def test_check_shows_simple_item_as_pending(
     mock_pending.assert_called_once_with("A7F2", "2", "matches", "1", "1.00")
 
 
-@patch("pysaic.use_cases.trade.send_trade_partner_del_to_game")
+@patch("pysaic.controllers.game.send_trade_partner_del_to_game")
 def test_failed_check_removes_pending_item(
     mock_del, trade_state, mock_outgoing_queue
 ):
@@ -237,7 +237,7 @@ def test_failed_check_removes_pending_item(
     )
 
 
-@patch("pysaic.use_cases.trade.send_trade_partner_del_to_game")
+@patch("pysaic.controllers.game.send_trade_partner_del_to_game")
 def test_passed_check_keeps_pending_item(
     mock_del, trade_state, mock_outgoing_queue
 ):

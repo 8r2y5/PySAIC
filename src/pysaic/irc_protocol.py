@@ -62,7 +62,7 @@ class PySaicIrcProtocol(IrcProtocol):
         # swap the library's PING handler for one that awaits the send.
         # (The PONG handler must stay: it measures lag, which the library's
         # pinger uses to detect a dead connection and reconnect.)
-        for hook, (cmd, handler) in self.handlers.items():
+        for hook, (cmd, _handler) in self.handlers.items():
             if cmd == "PING":
                 # noinspection PyTypeChecker
                 self.handlers[hook] = (
@@ -170,13 +170,13 @@ class PySaicIrcProtocol(IrcProtocol):
             )
 
             return False
-        except (ConnectionError, socket.gaierror) as e:
+        except (ConnectionError, socket.gaierror) as error:
             if self.logger:
                 self.logger.exception(
                     "Error occurred while connecting to %s:%s (%s)",
                     self.server.connection.host,
                     self.server.connection.port,
-                    e,
+                    error,
                 )
             incoming_queue.put_nowait(
                 IncomingEvent.create_app_event(

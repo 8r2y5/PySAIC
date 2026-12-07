@@ -238,8 +238,8 @@ _THEMES = {
 
 def _create_theme_file(theme_data: dict, theme_path: Path):
     """Helper function to write a theme dictionary to a YAML file."""
-    with open(theme_path, "w") as f:
-        yaml.dump(theme_data, f)
+    with open(theme_path, "w") as file:
+        yaml.dump(theme_data, file)
 
 
 def create_default_themes(config: dict):

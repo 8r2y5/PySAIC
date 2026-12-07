@@ -23,5 +23,5 @@ def escape_stand_and_end(string: str) -> str:
 def mask_secrets(string: str) -> str:
     """Hide NickServ/server passwords before a line reaches any log."""
     for pattern in _SECRET_PATTERNS:
-        string = pattern.sub(lambda m: f"{m.group(1)} ****", string)
+        string = pattern.sub(lambda match: f"{match.group(1)} ****", string)
     return string

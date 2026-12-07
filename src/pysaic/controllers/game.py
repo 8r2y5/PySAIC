@@ -509,8 +509,8 @@ def add_to_crc_input_file(content: str, state: State) -> bool:
         logger.debug("Sending to game via socket: %r", content)
         try:
             state.game_transport.write((f"{content}\n").encode())
-        except Exception as e:
-            logger.exception("Failed to write to socket: %s", e)
+        except Exception as error:
+            logger.exception("Failed to write to socket: %s", error)
             state.game_transport = None
             return False
         return True

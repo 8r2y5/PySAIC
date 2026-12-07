@@ -15,10 +15,10 @@ def find_game_process():
     logger.getChild("find_game_process").debug(
         "Looking for game process in the system processes"
     )
-    for p in psutil.process_iter():
+    for process in psutil.process_iter():
         try:
-            if "AnomalyDX" in p.name():
-                return p.pid
+            if "AnomalyDX" in process.name():
+                return process.pid
         except psutil.NoSuchProcess:
             continue
     return None

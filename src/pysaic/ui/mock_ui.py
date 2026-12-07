@@ -6,8 +6,6 @@ from functools import partial
 from pprint import pprint
 from random import choice
 
-from pysaic.tasks.common import close_everything_callback
-
 import inject
 
 from pysaic.config import Config
@@ -31,6 +29,7 @@ from pysaic.script_reader.entities import Death
 from pysaic.settings import APP_IDENTITY
 from pysaic.state import State
 from pysaic.tasks.app import update_app
+from pysaic.tasks.common import close_everything_callback
 from pysaic.tasks.incoming_queue import incoming_queue_processing
 from pysaic.ui.app import App
 from pysaic.use_cases.ui.mode_change import MODE_TRANSLATOR
@@ -120,7 +119,7 @@ def get_random_event(users):
 
 def gen_messages(state, config, app):
     users = list(state.chat_users.values())
-    for x in range(10):
+    for _ in range(10):
         event = get_random_event(users)
         IncomingRouter.handle_event(state, config, app, event)
 

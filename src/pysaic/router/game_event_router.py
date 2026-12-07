@@ -35,6 +35,7 @@ from pysaic.router.router import Router, send_only_when_connected
 from pysaic.router.utils import generic_send_saic_message
 from pysaic.script_reader.entities import Achievement, Handshake
 from pysaic.settings import LOCATIONS_FOR_ENUM_PATH, SUPPORTED_SCRIPT_VERSION
+from pysaic.tasks.background import keep_task_reference
 
 logger = logging.getLogger(__name__)
 
@@ -298,7 +299,7 @@ class GameEventRouter(Router):
                 )
             )
 
-        loop.create_task(_post_achievement_to_chat())
+        keep_task_reference(loop.create_task(_post_achievement_to_chat()))
 
     def _handle_rank(self):
         logger.debug("Handling GAME_RANK event")

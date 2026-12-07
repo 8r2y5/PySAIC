@@ -47,12 +47,12 @@ class ToolTip(metaclass=ABCMeta):
         x = event.x_root + 20
         y = event.y_root + 20
 
-        self.tip_window = tw = Toplevel(self.widget)
-        tw.wm_overrideredirect(True)
-        tw.wm_geometry(f"+{x}+{y}")
+        self.tip_window = tip_window = Toplevel(self.widget)
+        tip_window.wm_overrideredirect(True)
+        tip_window.wm_geometry(f"+{x}+{y}")
 
         label = Label(
-            tw,
+            tip_window,
             text=self.text,
             background=self.pysaic_config.colors.background.app,
             foreground=self.pysaic_config.colors.content.text,
@@ -66,10 +66,10 @@ class ToolTip(metaclass=ABCMeta):
         label.pack(ipadx=1)
 
     def hidetip(self):
-        tw = self.tip_window
+        tip_window = self.tip_window
         self.tip_window = None
-        if tw:
-            tw.destroy()
+        if tip_window:
+            tip_window.destroy()
 
     @abstractmethod
     def _get_tooltip_text(self, event):

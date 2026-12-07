@@ -23,7 +23,7 @@ from pysaic.irc_protocol import PySaicIrcProtocol
 from pysaic.router.router import Router
 from pysaic.settings import END_OF_ACTOR_CHARACTER
 from pysaic.state import State
-from pysaic.ui.history.renderer import ChatLine, render_messages
+from pysaic.ui.history.renderer import ChatLine
 from pysaic.use_cases.hazard import handle_synced_hazards
 from pysaic.use_cases.text import make_content_malformed
 from pysaic.use_cases.trade import TradeUseCase
@@ -221,9 +221,7 @@ class IrcEventRouter(Router):
             pass
         if self.state.should_malform_messages:
             content = make_content_malformed(content)
-        render_messages(
-            self.messages_list,
-            self.hyperlinks,
+        self.ui.show_chat_lines(
             [
                 ChatLine(
                     created_at=self.event.created_at,
@@ -234,7 +232,7 @@ class IrcEventRouter(Router):
                     target_tags=[self._get_faction_color(self.event.target)],
                     highlight=service,
                 )
-            ],
+            ]
         )
         self.state.history.record(
             channel=self._main_channel(),

@@ -20,6 +20,7 @@ from pysaic.entities import (
 from pysaic.enums import AppEventEnum, HistoryMessageEnum, IrcEvents
 from pysaic.irc_protocol import PySaicIrcProtocol
 from pysaic.state import State
+from pysaic.tasks.background import keep_task_reference
 from pysaic.ui.app import App
 from pysaic.use_cases.money_transfer import send_money_use_case
 from pysaic.use_cases.trade import TradeUseCase
@@ -80,22 +81,23 @@ class HooksHandler:
         self.seen_end = False
         self.handler = custom_handler or self._handler
 
+    # inject supplies the extra parameters of __enter__/__exit__
     @inject.autoparams()
-    def __enter__(self, irc: PySaicIrcProtocol):
+    def __enter__(self, irc: PySaicIrcProtocol):  # noqa: PLE0302
         for event in self.listen_events:
             # noinspection PyTypeChecker
             self.hooks.append(irc.register(event, self.handler))
         return self
 
     @inject.autoparams()
-    def __exit__(
+    def __exit__(  # noqa: PLE0302
         self,
         exc_type,
         exc_val,
         exc_tb,
         async_loop: asyncio.AbstractEventLoop,
     ):
-        async_loop.create_task(self.unhook_on_timeout())
+        keep_task_reference(async_loop.create_task(self.unhook_on_timeout()))
 
     @inject.autoparams()
     async def _handler(
@@ -416,10 +418,10 @@ class CommandUseCase:
         self, params, config: Config, incoming_queue: IncomingQueue
     ):
         """
-        Blocks that contain word. Usage: /block <add/del/list> <word>
+        Blocks messages with a word. Usage: /blockword <add/del/list> <word>
         """
         if not params:
-            self.handle_help("handle_blockword")
+            self.handle_help("blockword")
             return
 
         if params == "list":
@@ -441,7 +443,7 @@ class CommandUseCase:
         try:
             sub, rest = params.split(" ", 1)
         except (AttributeError, ValueError):
-            self.handle_help("handle_blockword")
+            self.handle_help("blockword")
             return
 
         rest = rest.strip(" ")
@@ -475,14 +477,14 @@ class CommandUseCase:
                     )
                 )
                 return
-            del config.blocked_words[rest]
+            config.blocked_words.remove(rest)
             incoming_queue.put_nowait(
                 IncomingEvent.create_information_event(
                     f"{rest!r} was remove from blocked words."
                 )
             )
         else:
-            self.handle_help("handle_blockword")
+            self.handle_help("blockword")
 
     @inject.autoparams()
     def handle_mode(
@@ -602,7 +604,7 @@ class CommandUseCase:
         incoming_queue: IncomingQueue,
     ):
         """
-        Get info about users in channel. Usage: /who <channel>
+        Get info about a user who already left. Usage: /whowas <user>
         """
         if not params or params.strip() == "":
             self.handle_help("whowas")

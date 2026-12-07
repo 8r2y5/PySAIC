@@ -6,7 +6,7 @@ MODE_TRANSLATOR = {
     "q": "*",  # Channel Owner/Founder
     "r": "",
 }
-TRANSLATOR_TO_MODE = {v: k for k, v in MODE_TRANSLATOR.items()}
+TRANSLATOR_TO_MODE = {symbol: mode for mode, symbol in MODE_TRANSLATOR.items()}
 MODE_RANKS = {
     "": 0,
     "@": 4,

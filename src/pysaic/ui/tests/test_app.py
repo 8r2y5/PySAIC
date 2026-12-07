@@ -171,3 +171,35 @@ def test_nick_autocomplete_another_nick_at_the_beginning(
     ui_app._nick_auto_complete(None)
 
     assert ui_app.input_message.get() == expected_result
+
+
+def test_show_chat_lines_adds_lines_to_main_chat(ui_app):
+    from datetime import datetime
+
+    from pysaic.ui.history.renderer import ChatLine
+
+    ui_app.show_chat_lines(
+        [ChatLine(created_at=datetime(2026, 12, 7, 13, 5), content="hello")]
+    )
+
+    assert "hello" in ui_app.messages_list.get("1.0", "end")
+
+
+def test_scroll_chat_to_end_shows_last_line(ui_app):
+    with patch.object(ui_app.messages_list, "see") as see:
+        ui_app.scroll_chat_to_end()
+
+    see.assert_called_once_with("end")
+
+
+def test_append_irc_log_writes_to_irc_window(ui_app):
+    from tkinter import Text
+
+    # the real window only exists with PYSAIC_DEBUG=1
+    ui_app.irc_messages_list = Text(ui_app, state="disabled")
+
+    ui_app.append_irc_log("[13:05:00] PING :server")
+
+    text = ui_app.irc_messages_list.get("1.0", "end")
+    assert "[13:05:00] PING :server" in text
+    assert ui_app.irc_messages_list.cget("state") == "disabled"

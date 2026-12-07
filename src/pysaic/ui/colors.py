@@ -51,11 +51,11 @@ def invert(value):
 
 
 def _invert_color(window, color):
-    r, g, b = window.winfo_rgb(color)
-    r = r // 256
-    g = g // 256
-    b = b // 256
-    return f"#{invert(r):02x}{invert(g):02x}{invert(b):02x}"
+    red, green, blue = window.winfo_rgb(color)
+    red = red // 256
+    green = green // 256
+    blue = blue // 256
+    return f"#{invert(red):02x}{invert(green):02x}{invert(blue):02x}"
 
 
 class ElementColorData(NamedTuple):
@@ -72,15 +72,15 @@ class ElementColorData(NamedTuple):
     def reapply(self, colors: ColorsConfig):
         color = getattr(self.colors, self.name.lower())
         if self.as_background:
-            fg = colors.content.text
-            bg = color
+            foreground = colors.content.text
+            background = color
         elif not self.invert_colors:
-            fg = color
-            bg = colors.background.content
+            foreground = color
+            background = colors.background.content
         else:
-            fg = _invert_color(self.window, color)
-            bg = color
-        self.label.configure(fg=fg, bg=bg)
+            foreground = _invert_color(self.window, color)
+            background = color
+        self.label.configure(fg=foreground, bg=background)
         self.entry.delete(0, END)
         self.entry.insert(0, color)
         self.button.configure(fg=colors.content.text, bg=colors.background.app)
@@ -206,10 +206,10 @@ class ColorsOptions:
         container.columnconfigure(0, weight=1)
 
         factions = sorted(FactionsEnum, key=lambda x: x.name)
-        for i, enum in enumerate(factions):
+        for row, enum in enumerate(factions):
             self._create_color_row(
                 container,
-                i,
+                row,
                 enum.name.replace("_", " "),
                 self.config.colors.factions,
                 enum.name,
@@ -250,10 +250,10 @@ class ColorsOptions:
             ("[13:37] time", "time"),
             ("Own Nick", "static_nick"),
         ]
-        for i, (label, key) in enumerate(text_items):
+        for row, (label, key) in enumerate(text_items):
             self._create_color_row(
                 text_cont,
-                i,
+                row,
                 label,
                 self.config.colors.content,
                 key,
@@ -283,26 +283,30 @@ class ColorsOptions:
             background=self.config.colors.background.content,
             foreground=self.config.colors.content.text,
         ).grid(row=0, column=0, pady=(5, 0))
-        sb = Scrollbar(ui_cont, orient="horizontal")
-        sb.set(0.0, 0.9)
-        sb.grid(row=1, column=0, columnspan=3, padx=5, pady=2, sticky="ew")
+        scrollbar = Scrollbar(ui_cont, orient="horizontal")
+        scrollbar.set(0.0, 0.9)
+        scrollbar.grid(
+            row=1, column=0, columnspan=3, padx=5, pady=2, sticky="ew"
+        )
         initial_row = 1
         scroll_items = (
             ("Arrow color", "slider_arrow"),
             ("Pressed", "pressed"),
             ("Disabled", "slider_arrow_disabled"),
         )
-        for i, (label, key) in enumerate(scroll_items, start=initial_row + 1):
+        for row, (label, key) in enumerate(
+            scroll_items, start=initial_row + 1
+        ):
             self._create_color_row(
                 ui_cont,
-                i,
+                row,
                 label,
                 self.config.colors,
                 key,
                 invert_background_color=True,
             )
 
-        initial_row += i
+        initial_row += row
         # Generic background/button color pickers could be added here similarly
         text_items = [
             ("App", "app"),
@@ -311,10 +315,10 @@ class ColorsOptions:
             ("Active background", "active_background"),
             ("Active foreground", "active_foreground"),
         ]
-        for i, (label, key) in enumerate(text_items, start=initial_row + 1):
+        for row, (label, key) in enumerate(text_items, start=initial_row + 1):
             self._create_color_row(
                 ui_cont,
-                i,
+                row,
                 label,
                 self.config.colors.background,
                 key,

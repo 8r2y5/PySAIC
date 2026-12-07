@@ -58,7 +58,6 @@ class PlayerAvatarEditor:
 
         self.avatar_canvas = Canvas(
             self.window,
-            bg="gray",
             background=background_color,
             highlightthickness=0,
             bd=0,
@@ -255,10 +254,10 @@ class PlayerAvatarEditor:
         if not self.original_image:
             return
 
-        dx = event.x - self.drag_data["x"]
-        dy = event.y - self.drag_data["y"]
-        self.image_pan_x += dx
-        self.image_pan_y += dy
+        delta_x = event.x - self.drag_data["x"]
+        delta_y = event.y - self.drag_data["y"]
+        self.image_pan_x += delta_x
+        self.image_pan_y += delta_y
 
         img_w = self.avatar_image.width()
         img_h = self.avatar_image.height()
@@ -330,7 +329,12 @@ class PlayerAvatarEditor:
         if self.rectangle_item_id:
             self.avatar_canvas.delete(self.rectangle_item_id)
         self.rectangle_item_id = self.avatar_canvas.create_rectangle(
-            rect_x1, rect_y1, rect_x2, rect_y2, outline="white", width=2
+            rect_x1,
+            rect_y1,
+            rect_x2,
+            rect_y2,
+            outline=self.config.colors.content.text,
+            width=2,
         )
         self.avatar_canvas.tag_raise(self.rectangle_item_id)
 

@@ -109,7 +109,7 @@ def test_initiate_trade_first_time_sends_silent_req(
     assert "SAICTRADE.REQ" in ctcp.content
 
 
-@patch("pysaic.use_cases.trade.send_trade_open_to_game")
+@patch("pysaic.controllers.game.send_trade_open_to_game")
 def test_initiate_trade_mutual_match_accepts(
     mock_open_game, trade_state, mock_incoming_queue, mock_outgoing_queue
 ):
@@ -139,7 +139,7 @@ def test_initiate_trade_mutual_match_accepts(
     assert "SAICTRADE.ACCEPT_REQ 1/FF1A" in ctcp.content
 
 
-@patch("pysaic.use_cases.trade.send_trade_notice_to_game")
+@patch("pysaic.controllers.game.send_trade_notice_to_game")
 def test_handle_incoming_ctcp_req_stores_and_notifies(
     mock_notice_game, trade_state, mock_incoming_queue, mock_outgoing_queue
 ):
@@ -164,7 +164,7 @@ def test_handle_incoming_ctcp_req_stores_and_notifies(
     mock_notice_game.assert_called_once_with(event.event.content)
 
 
-@patch("pysaic.use_cases.trade.send_trade_notice_to_game")
+@patch("pysaic.controllers.game.send_trade_notice_to_game")
 def test_handle_incoming_ctcp_repeated_req_notifies_once(
     mock_notice_game, trade_state, mock_incoming_queue, mock_outgoing_queue
 ):
@@ -186,7 +186,7 @@ def test_handle_incoming_ctcp_repeated_req_notifies_once(
     assert mock_notice_game.call_count == 1
 
 
-@patch("pysaic.use_cases.trade.send_trade_notice_to_game")
+@patch("pysaic.controllers.game.send_trade_notice_to_game")
 def test_handle_incoming_ctcp_req_notifies_again_after_expiry(
     mock_notice_game, trade_state, mock_incoming_queue, mock_outgoing_queue
 ):
@@ -210,7 +210,7 @@ def test_handle_incoming_ctcp_req_notifies_again_after_expiry(
     assert mock_notice_game.call_count == 2
 
 
-@patch("pysaic.use_cases.trade.send_trade_open_to_game")
+@patch("pysaic.controllers.game.send_trade_open_to_game")
 def test_handle_incoming_ctcp_accept_req(
     mock_open_game, trade_state, mock_incoming_queue, mock_outgoing_queue
 ):
@@ -233,7 +233,7 @@ def test_handle_incoming_ctcp_accept_req(
     mock_open_game.assert_called_once_with("A7F2", "Actor_B")
 
 
-@patch("pysaic.use_cases.trade.send_trade_check_to_game")
+@patch("pysaic.controllers.game.send_trade_check_to_game")
 def test_handle_incoming_ctcp_check(
     mock_check_game, trade_state, mock_incoming_queue, mock_outgoing_queue
 ):
@@ -257,8 +257,8 @@ def test_handle_incoming_ctcp_check(
     mock_check_game.assert_called_once_with("A7F2", "1", "beer", "none")
 
 
-@patch("pysaic.use_cases.trade.send_trade_partner_add_to_game")
-@patch("pysaic.use_cases.trade.send_trade_reset_accept_to_game")
+@patch("pysaic.controllers.game.send_trade_partner_add_to_game")
+@patch("pysaic.controllers.game.send_trade_reset_accept_to_game")
 def test_handle_incoming_ctcp_add_simple_item(
     mock_reset, mock_add, trade_state, mock_incoming_queue, mock_outgoing_queue
 ):
@@ -292,8 +292,8 @@ def test_handle_incoming_ctcp_add_simple_item(
     mock_reset.assert_called_once_with("A7F2")
 
 
-@patch("pysaic.use_cases.trade.send_trade_check_to_game")
-@patch("pysaic.use_cases.trade.send_trade_partner_add_to_game")
+@patch("pysaic.controllers.game.send_trade_check_to_game")
+@patch("pysaic.controllers.game.send_trade_partner_add_to_game")
 def test_handle_incoming_ctcp_complex_streaming(
     mock_add, mock_check, trade_state, mock_incoming_queue, mock_outgoing_queue
 ):
@@ -385,7 +385,7 @@ def _sent_ctcp_contents(outgoing_queue):
     ]
 
 
-@patch("pysaic.use_cases.trade.send_trade_check_to_game")
+@patch("pysaic.controllers.game.send_trade_check_to_game")
 def test_handle_incoming_ctcp_check_passes_attachment_sections(
     mock_check_game, trade_state, mock_incoming_queue, mock_outgoing_queue
 ):
@@ -466,8 +466,8 @@ def test_handle_game_check_result_forwards_regular_check(
     ]
 
 
-@patch("pysaic.use_cases.trade.send_trade_check_to_game")
-@patch("pysaic.use_cases.trade.send_trade_partner_add_to_game")
+@patch("pysaic.controllers.game.send_trade_check_to_game")
+@patch("pysaic.controllers.game.send_trade_partner_add_to_game")
 def test_itemdone_detail_check_failure_rejects_item(
     mock_add, mock_check, trade_state, mock_incoming_queue, mock_outgoing_queue
 ):
@@ -513,8 +513,8 @@ def test_itemdone_detail_check_failure_rejects_item(
     ]
 
 
-@patch("pysaic.use_cases.trade.send_trade_check_to_game")
-@patch("pysaic.use_cases.trade.send_trade_partner_add_to_game")
+@patch("pysaic.controllers.game.send_trade_check_to_game")
+@patch("pysaic.controllers.game.send_trade_partner_add_to_game")
 def test_itemdone_without_details_skips_detail_check(
     mock_add, mock_check, trade_state, mock_incoming_queue, mock_outgoing_queue
 ):
@@ -542,9 +542,9 @@ def test_itemdone_without_details_skips_detail_check(
     assert "1" in trade_state.trade.partner_items
 
 
-@patch("pysaic.use_cases.trade.send_trade_partner_del_to_game")
-@patch("pysaic.use_cases.trade.send_trade_check_to_game")
-@patch("pysaic.use_cases.trade.send_trade_partner_add_to_game")
+@patch("pysaic.controllers.game.send_trade_partner_del_to_game")
+@patch("pysaic.controllers.game.send_trade_check_to_game")
+@patch("pysaic.controllers.game.send_trade_partner_add_to_game")
 def test_del_during_detail_check_ignores_late_result(
     mock_add,
     mock_check,
@@ -591,8 +591,8 @@ def test_del_during_detail_check_ignores_late_result(
     assert "1" not in trade_state.trade.partner_items
 
 
-@patch("pysaic.use_cases.trade.add_item_to_inventory")
-@patch("pysaic.use_cases.trade.send_trade_success_to_game")
+@patch("pysaic.controllers.game.add_item_to_inventory")
+@patch("pysaic.controllers.game.send_trade_success_to_game")
 def test_handle_incoming_ctcp_commit_swaps_items(
     mock_success,
     mock_add_item,
@@ -636,8 +636,8 @@ def test_handle_incoming_ctcp_commit_swaps_items(
     assert trade_state.trade is None
 
 
-@patch("pysaic.use_cases.trade.add_item_to_inventory")
-@patch("pysaic.use_cases.trade.send_trade_success_to_game")
+@patch("pysaic.controllers.game.add_item_to_inventory")
+@patch("pysaic.controllers.game.send_trade_success_to_game")
 def test_commit_requires_both_finalized(
     mock_success,
     mock_add_item,
@@ -689,7 +689,7 @@ def test_commit_requires_both_finalized(
     assert trade_state.trade is None
 
 
-@patch("pysaic.use_cases.trade.send_trade_abort_to_game")
+@patch("pysaic.controllers.game.send_trade_abort_to_game")
 def test_cancel_code_sanitization(
     mock_abort_game,
     trade_state,
@@ -721,7 +721,7 @@ def test_cancel_code_sanitization(
     assert trade_state.trade is None
 
 
-@patch("pysaic.use_cases.trade.send_trade_open_to_game")
+@patch("pysaic.controllers.game.send_trade_open_to_game")
 def test_initiate_trade_mutual_match_with_bot_not_in_game_accepts(
     mock_open_game, trade_state, mock_incoming_queue, mock_outgoing_queue
 ):
@@ -753,7 +753,7 @@ def test_initiate_trade_mutual_match_with_bot_not_in_game_accepts(
     assert ctcp.send_as == IrcEvents.PRIVMSG
 
 
-@patch("pysaic.use_cases.trade.send_trade_open_to_game")
+@patch("pysaic.controllers.game.send_trade_open_to_game")
 def test_initiate_trade_case_insensitive_mutual_match(
     mock_open_game, trade_state, mock_incoming_queue, mock_outgoing_queue
 ):

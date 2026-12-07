@@ -23,5 +23,4 @@ option = {
 	closeChat = true,
 	disconnectWhenBlowoutOrUnderground = true,
 	userDisplayStyle = pysaic_constants.UserDisplayStyleEnum.CRCR,
-	gridTradeWindow = true  -- item grid trade window (pysaic_trade_grid); false = old text lists
 }

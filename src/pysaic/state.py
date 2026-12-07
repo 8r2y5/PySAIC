@@ -345,10 +345,14 @@ class State:
     def clean_expired_trades(self):
         now = datetime.now()
         expired_in = [
-            k for k, v in self.pending_incoming_trades.items() if v[1] <= now
+            nick
+            for nick, request in self.pending_incoming_trades.items()
+            if request[1] <= now
         ]
         expired_out = [
-            k for k, v in self.pending_outgoing_trades.items() if v[1] <= now
+            nick
+            for nick, request in self.pending_outgoing_trades.items()
+            if request[1] <= now
         ]
         if expired_in or expired_out:
             self.logger.info(
@@ -357,10 +361,14 @@ class State:
                 expired_out,
             )
         self.pending_incoming_trades = {
-            k: v for k, v in self.pending_incoming_trades.items() if v[1] > now
+            nick: request
+            for nick, request in self.pending_incoming_trades.items()
+            if request[1] > now
         }
         self.pending_outgoing_trades = {
-            k: v for k, v in self.pending_outgoing_trades.items() if v[1] > now
+            nick: request
+            for nick, request in self.pending_outgoing_trades.items()
+            if request[1] > now
         }
 
     def cancel_active_trade(self):

@@ -23,8 +23,10 @@ def close_everything_callback(
 
     try:
         task.result()
-    except Exception as e:
-        logger.error("error while getting task result: %s", e, exc_info=True)
+    except Exception as exception:
+        logger.error(
+            "error while getting task result: %s", exception, exc_info=True
+        )
 
     if error:
         logger.warning("error in task: %s", error, exc_info=True)

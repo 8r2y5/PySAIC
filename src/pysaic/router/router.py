@@ -1,7 +1,6 @@
 import logging
 from datetime import datetime
 from functools import wraps
-from tkinter import END, Text
 
 from pysaic.config import Config, FactionSetting
 from pysaic.controllers.game import (
@@ -28,19 +27,12 @@ from pysaic.enums import (
 )
 from pysaic.history.types import MessageType
 from pysaic.router.utils import send_saic_avatar
-from pysaic.settings import END_OF_ACTOR_CHARACTER
 from pysaic.state import State
-from pysaic.ui.history.renderer import ChatLine, render_messages
-from pysaic.ui.hyper_links import HyperlinkManager
+from pysaic.ui.history.renderer import ChatLine
 from pysaic.use_cases.avatar import calculate_icon_based_on_faction_and_name
 from pysaic.use_cases.common import join_previous_channel
-from pysaic.use_cases.text import make_content_malformed
 from pysaic.use_cases.ui.update_users import UpdateUsersUseCase
-from pysaic.use_cases.ui.utils import (
-    add_content_of_message_to_messages_list,
-    normalize_content,
-    prepare_date,
-)
+from pysaic.use_cases.ui.utils import normalize_content
 
 logger = logging.getLogger(__name__)
 
@@ -84,20 +76,12 @@ class Router:
         return self.state.chat_users
 
     @property
-    def messages_list(self) -> Text:
-        return self.ui.messages_list
-
-    @property
     def outgoing_queue(self) -> OutgoingQueue:
         return self.ui.outgoing_queue
 
     @property
     def incoming_queue(self) -> IncomingQueue:
         return self.ui.incoming_queue
-
-    @property
-    def hyperlinks(self) -> HyperlinkManager:
-        return self.ui.hyperlinks
 
     @property
     def nick(self) -> str:
@@ -132,9 +116,7 @@ class Router:
 
     def _show_notice(self, created_at: datetime, content: str, tag: str):
         """An app notice (information or error) in the main chat."""
-        render_messages(
-            self.messages_list,
-            self.hyperlinks,
+        self.ui.show_chat_lines(
             [
                 ChatLine(
                     created_at=created_at,
@@ -142,24 +124,13 @@ class Router:
                     content_tags=[tag],
                     normalize=False,
                 )
-            ],
+            ]
         )
         self.state.history.record(
             channel=self._main_channel(),
             msg_type=MessageType.system,
             content=content,
             created_at=created_at,
-        )
-
-    def _add_date_to_message(
-        self, event: object, additional_tags=None
-    ) -> None:
-        if additional_tags is None:
-            additional_tags = []
-        self.messages_list.insert(
-            END,
-            f"[{prepare_date(event)}] ",
-            ["Time"] + additional_tags,
         )
 
     @send_only_when_connected
@@ -222,22 +193,6 @@ class Router:
         if event.target != "only_chat":
             game_callback(event.event.content)
 
-    def _add_user_and_faction_color(
-        self, user: str, service=False, additional_tags=None
-    ):
-        if additional_tags is None:
-            additional_tags = []
-        additional_tags = additional_tags + [self._get_faction_color(user)]
-        additional_tags = list(set(additional_tags))
-        line_num = self.messages_list.index("end-1c").split(".")[0]
-        self.messages_list.insert(
-            END,
-            user,
-            additional_tags,
-        )
-        if service is True or "Highlight" in additional_tags:
-            self.messages_list.tag_add("Highlight", f"{line_num}.0", "end")
-
     def _get_faction_color(self, author) -> str:
         if "NickServ" == author:
             return self.chat_users[self.state.nick].faction.name
@@ -245,33 +200,6 @@ class Router:
             return str(self.chat_users[author].faction.name)
         except KeyError:
             return FactionsEnum.Anonymous.name
-
-    @staticmethod
-    def _strip_new_line(content):
-        return content.lstrip("\n")
-
-    def _add_content_to_message(
-        self, event, additional_tags=None, show_popup=False
-    ):
-        if additional_tags is None:
-            additional_tags = []
-        try:
-            content = event.content.split(END_OF_ACTOR_CHARACTER, 1)[1]
-        except IndexError:
-            content = event.content
-
-        if self.state.should_malform_messages:
-            content = make_content_malformed(content)
-
-        normalized_content = normalize_content(content)
-        self._add_content_of_message(
-            f": {normalized_content}", ["Text"] + additional_tags
-        )
-        if show_popup:
-            self.ui.show_popup(
-                f"New message from {event.author.nick}",
-                f"{prepare_date(event)}: {normalized_content}",
-            )
 
     @send_only_when_connected
     def _send_saicsync_message(self):
@@ -369,8 +297,3 @@ class Router:
         except KeyError:
             pass
         send_saic_avatar(self.state, self.outgoing_queue, self.config)
-
-    def _add_content_of_message(self, content, tags):
-        add_content_of_message_to_messages_list(
-            self.messages_list, self.hyperlinks, content, tags
-        )
