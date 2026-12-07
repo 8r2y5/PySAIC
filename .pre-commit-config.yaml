@@ -4,22 +4,41 @@ repos:
     hooks:
       - id: trailing-whitespace
       - id: end-of-file-fixer
+      - id: check-added-large-files
+        args: [--maxkb=1024]
+      - id: check-merge-conflict
+      - id: check-yaml
+      - id: check-toml
+      - id: check-ast
+      - id: mixed-line-ending
+        args: [--fix=no]
+
+  - repo: https://github.com/pycqa/isort
+    rev: 5.13.2
+    hooks:
+      - id: isort
+
+  - repo: https://github.com/psf/black
+    rev: 24.10.0
+    hooks:
+      - id: black
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.6.9
+    hooks:
+      - id: ruff
+        args: [--fix]
 
   - repo: local
     hooks:
-      - id: isort
-        name: isort
+      - id: lua-check
+        name: lua syntax + one-line printf
         language: system
-        types: [ python ]
-        entry: .venv/Scripts/isort.exe
-      - id: black
-        name: black
+        entry: python scripts/check_lua.py
+        files: \.script$
+      - id: pytest
+        name: pytest
         language: system
-        types: [ python ]
-        entry: .venv/Scripts/black.exe
-
-      - id: ruff
-        name: ruff
-        language: system
-        types: [python]
-        entry: .venv/Scripts/ruff.exe check --fix
+        entry: python -m pytest -q src
+        pass_filenames: false
+        stages: [pre-push]
