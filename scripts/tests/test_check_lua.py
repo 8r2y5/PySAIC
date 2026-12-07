@@ -48,7 +48,7 @@ def test_multiline_printf_is_reported_with_line(tmp_path, compile_lua):
 
     assert problems == [
         f"{path}:2: printf call must fit on one line "
-        "(build2.py strips printf line by line)"
+        "(build.py strips printf line by line)"
     ]
 
 

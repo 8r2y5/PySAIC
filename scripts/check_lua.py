@@ -1,7 +1,7 @@
 """Pre-commit check for the game's Lua scripts.
 
 Fails when a .script file does not compile, or when a printf( call does
-not close on the line it starts on (build2.py strips printf from the
+not close on the line it starts on (build.py strips printf from the
 release build line by line, so a multi-line printf breaks the release).
 
 Usage: python scripts/check_lua.py <file.script> [<file.script> ...]
@@ -76,7 +76,7 @@ def check_file(path: Path, compile_lua) -> list[str]:
     for line_number in find_multiline_printf(source):
         problems.append(
             f"{path}:{line_number}: printf call must fit on one line "
-            "(build2.py strips printf line by line)"
+            "(build.py strips printf line by line)"
         )
     return problems
 
