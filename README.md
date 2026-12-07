@@ -22,6 +22,7 @@ Beyond basic chat, PySAIC adds deep gameplay integration—including **cross-mod
   - [MAGS Redux](https://github.com/RAX-Anomaly/MagsRedux)
 - **Trade with other players**
   - Trade ANY item with ANY other player who uses PySAIC. It does not matter which modpack or mod versions you use: if the game knows the item, you can trade it.
+  - Start a trade with `/trade [nick]`, or right-click a player in the in-game chat window. When someone sends you a trade request, you get a message saying who it is: type `/trade [their nick]` within 30 seconds to accept. It shows only once per request, so nobody can flood you with them.
   - Drag-and-drop trade window that looks like your inventory: just drag items from your backpack into your offer.
   - Each offered item changes color: orange while it is being checked with the other player, green when it is ready. A line at the bottom tells you what the trade is waiting for.
   - Search box and sorting to quickly find items in your backpack. The item you clicked is highlighted in gold.
@@ -32,26 +33,38 @@ Beyond basic chat, PySAIC adds deep gameplay integration—including **cross-mod
 - **Money Transfer**
   - Send money to other players in-game with `/pay`.
 - **Private Messaging**
-  - Send private messages to other players in-game. New private messages also show up in your main chat, so you don't miss them.
+  - Send private messages to other players in-game with `/msg`, or right-click a player in the in-game chat window. New private messages also show up in your main chat, so you don't miss them.
 - **Death reports**
   - When a player dies, chat tells everyone who or what killed them and where, e.g. "in Cordon near Rookie Village".
   - If a mutant or NPC hurt you in the last few seconds before you died (or the last minute if you bled out), they get the blame, not radiation or an anomaly.
   - Maps from map mods are called by their name. Places PySAIC doesn't have a name for can be named by you, see [Naming places yourself](#naming-places-yourself).
 - **Travel messages**
   - Chat announces when players move to another map, in many different ways, e.g. "brzys left Rookie Village behind and just showed up in Garbage."
+  - They can say where the player arrived on the new map and where they left from on the old one.
   - You choose how often others hear about your travels in `Options` -> `Gameplay` -> **Announce my map change once in (map changes)** (40 by default, 20 at least, so the chat doesn't get flooded).
 - **Never miss a message**
   - Messages sent while you were AFK, loading a save or changing maps pop up in game when you're back, with the time they were sent.
   - Up to 15 of the newest ones pop up; if you missed more, one message tells you how many more are waiting in the chat history.
+- **Chat history**
+  - PySAIC remembers your chat. When you start the app, your channel's last messages are already there, and opening a private chat shows your earlier conversation with that player.
+  - A date line shows where a new day starts, and switching channels shows that channel's earlier messages.
+  - Scroll to the top of the chat to keep reading older messages. While you read, the chat stays where you are; a **Jump to Present** button takes you back to the newest ones and shows how many new ones came in.
+  - Press `Ctrl+F` to find words in the open chat (`Enter` previous match, `Shift+Enter` next, `Esc` closes).
+  - Press `Ctrl+Shift+F` to search your whole history by words, player (names are suggested as you type), faction or dates, optionally including other channels, deaths, travels, notices and blocked players or words. Click a result to see it in the chat with the messages around it.
+  - Right-click a message to copy it with its date and time, copy the player's IRC address, or search everything that player wrote.
+  - Hover over a player's name to see their IRC address and how often PySAIC has seen it. If they hardly ever use that address, the tooltip warns you, since it may be someone else using their name.
+  - Save your chat as a text or Markdown file: right-click the chat and pick **Export chat…**, use the **Export…** button in the history search, or type `/export`. Save the chat you have open, your search results, or messages picked by date, player and faction, optionally with each player's IRC address for reports.
+  - In `Options` -> `Gameplay` -> **Chat history** choose how long messages are kept (forever by default, or 30, 90 or 180 days), how many show when the app starts (100 by default), see how much disk space they take, or clear everything. Messages are saved only on your own computer.
 - **See other players in-game**
   - Online status, avatar and faction (works with [CRCR / Chernobyl Relay Chat Rebirth](https://github.com/8r2y5/Chernobyl-Relay-Chat-Rebirth) players too).
   - For **PySAIC** players also: map, rank, reputation, AFK status and whether they are underground or in an emission.
-  - Optional: show where on the map players are, with a short map name in front, e.g. "(Co) Rookie Village" or "(AW) Freedom Base". Turn it on in `Options` -> `Appearance` -> **Show map region instead of map**.
-  - Faction colored nicknames in the user list (can be turned off in options).
+  - Pick how players look in the in-game list and how they are sorted in `Options` -> `Appearance` -> **Display type** and **Sort order**. With the **PySAIC Card** style, each player shows their nick, the map and, on a third line, where on the map they are, e.g. "Rookie Village".
+  - Right-click a player in the in-game chat window to send them a private message or start a trade.
+  - Faction colored nicknames in the user list (can be turned off in `Options` -> `Appearance` -> **Faction colored nicks**).
   - Hover over a player in the app's user list to see their reputation, map and region.
 - **Synced Emissions**
-  - Optional, turn it on in `Options` -> `Gameplay` -> **Sync Emissions**.
-  - When another player gets an emission or psy storm, it can come to your game too. It hits at a slightly random time, and only after the waiting time has passed since the last one (45 minutes by default, you can change it in `Options`), so your game doesn't get spammed with emissions.
+  - Optional, turn it on in `Options` -> `Gameplay` -> **Sync emissions and psy-storms from other players**.
+  - When another player gets an emission or psy storm, it can come to your game too. It hits at a slightly random time, and only after the waiting time has passed since the last one (45 minutes by default, change it in **Cooldown between synced hazards (minutes)**), so your game doesn't get spammed with emissions. It also works when the other player loses connection because of the emission or psy storm.
 - **Signal loss during emissions and underground**
   - Like a real radio, your chat can lose signal when you are in an emission or underground. You can set this separately for emissions and for underground in `Options` -> `Gameplay`:
     - **Random**
@@ -71,7 +84,7 @@ Beyond basic chat, PySAIC adds deep gameplay integration—including **cross-mod
       - PySAIC garbles messages coming in and out for 10 seconds, then disconnects, and connects again when the signal is back.
 - **Customizable**
   - Change your nickname, avatar, color theme, font and much more in the options window, which has four tabs: `Profile`, `Gameplay`, `Notifications` and `Appearance`.
-  - Create, pick and delete color themes, including faction colors.
+  - Create, pick and delete color themes, including faction colors and the chat history search colors.
 - **Custom Avatars / Profile Picture**
   - Create your own avatar with the avatar creator in `Options` -> `Profile`. Please note only you can see it.
 - **Block Users and Words**
@@ -79,11 +92,11 @@ Beyond basic chat, PySAIC adds deep gameplay integration—including **cross-mod
   - Hide messages that contain specific words or phrases.
 - **Popup notifications** for new messages.
 - **Handy chat**
-  - Nickname completion (press it again to cycle through matches), clickable links (single click), and `Ctrl+Backspace` to delete a whole word.
+  - Nickname completion (press it again to cycle through matches), clickable links (single click), `Ctrl+Backspace` to delete a whole word, and `Ctrl+F` to find words in the chat.
 - **Command Support**
   - Supports various commands for managing your chat experience, see [Commands](#commands).
 - **Your settings stay saved**
-  - Your settings, themes and logs are kept in `%appdata%\PySAIC`, so updating PySAIC doesn't reset them.
+  - Your settings, themes, chat history and logs are kept in `%appdata%\PySAIC`, so updating PySAIC doesn't reset them.
 - **Ability to connect to different IRC servers**
   - Want to use your own server, channel or a different network for your community? Just edit the `server.yml` file, see [Connecting to different IRC servers](#connecting-to-different-irc-servers).
   - Password-protected channels are supported.
@@ -129,9 +142,16 @@ All commands that need a nick can use `@` for nick completion.
 | `/r`         | Alias for `/reply`                              | `/r [message]`                   |                                                                                                                                  |
 | `/pay`       | Transfers money to another user                 | `/pay [nick] [amount]`           | Both need to be in-game. You can block money transfers in `Options`. Accepts short amounts, e.g. `/pay user 1.5k`.               |
 | `/exit`      | Closes the client                               | `/exit`                          |                                                                                                                                  |
+| `/quit`      | Alias for `/exit`                               | `/quit`                          |                                                                                                                                  |
 | `/afk`       | Sets you as AFK                                 | `/afk`                           | Shows your AFK status in chat, other players can see it.                                                                         |
 | `/mode`      | Sends IRC MODE command                          | `/mode [mode]`                   | [See IRC MODE](https://matrix-org.github.io/matrix-appservice-irc/latest/irc_modes.html)                                         |
 | `/who`       | Sends IRC WHO command                           | `/who [nick/channel]`            |                                                                                                                                  |
+| `/whois`     | Shows info about a user                         | `/whois [nick]`                  |                                                                                                                                  |
+| `/whowas`    | Shows info about a user who already left        | `/whowas [nick]`                 |                                                                                                                                  |
+| `/kick`      | Kicks a user from the channel                   | `/kick [nick] [reason]`          | Only works if you are a channel operator.                                                                                        |
+| `/smite`     | Alias for `/kick`                               | `/smite [nick] [reason]`         |                                                                                                                                  |
+| `/trade`     | Starts or accepts a trade with a user           | `/trade [nick]`                  | Both need to be in-game. `/trade cancel` cancels your trade.                                                                     |
+| `/export`    | Saves the chat as a text or Markdown file       | `/export [txt/md]`               | Opens a window where you pick what to save.                                                                                      |
 
 
 # /block command usage
