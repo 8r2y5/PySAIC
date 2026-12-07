@@ -40,23 +40,23 @@ function pda_bios_tab:InitControls()
     self:SetWndRect(Frect():set(0,0,1024,768))
 	local xml               		= CScriptXmlInit()
 	xml:ParseFile("pda_errors.xml")
-	
+
 	self.picture					= xml:InitStatic("picture_base",self)
-	
+
 	if get_aoe_version then
 		self.picture:InitTexture ("ui\\mnogopotok_dark")
 	else
 		self.picture:InitTexture ("ui\\blue_screen")
 	end
-	
+
 	self.picture2					= xml:InitStatic("bios",self)
 	self.picture2:InitTexture ("ui\\bios_setup1")
 	self.upper_text 		= xml:InitTextWnd("bios:upper_text", self)
 	self.bottom_text 		= xml:InitTextWnd("bios:bottom_text", self)
-	
+
 	self.main = xml:Init3tButton("bios:main", self)
 	self:Register(self.main, "main")
-	
+
 	self.boot = xml:Init3tButton("bios:boot", self)
 	self:Register(self.boot, "boot")
 
@@ -64,44 +64,44 @@ function pda_bios_tab:InitControls()
 		self.debug = xml:Init3tButton("bios:debug", self)
 		self:Register(self.debug, "debug")
 	end
-	
+
 	self.button_1 = xml:Init3tButton("bios:button_1", self)
 	self.text1_l 		= xml:InitTextWnd("bios:text1_l", self)
 	self.text1_r 	= xml:InitTextWnd("bios:text1_r", self)
-	
+
 	self.button_2 = xml:Init3tButton("bios:button_2", self)
 	self.text2_l 		= xml:InitTextWnd("bios:text2_l", self)
 	self.text2_r 	= xml:InitTextWnd("bios:text2_r", self)
-	
+
 	self.username_button = xml:Init3tButton("bios:username_button", self)
 	self.username 			= xml:InitTextWnd("bios:username", self)
 	self.username_username 	= xml:InitTextWnd("bios:username_username", self)
-	
+
 	self.detected_cpu_button = xml:Init3tButton("bios:detected_cpu_button", self)
 	self.detected_cpu 		= xml:InitTextWnd("bios:detected_cpu", self)
 	self.detected_cpu_cpu 	= xml:InitTextWnd("bios:detected_cpu_cpu", self)
-	
+
 	self.me_version_button = xml:Init3tButton("bios:me_version_button", self)
 	self.me_version 		= xml:InitTextWnd("bios:me_version", self)
 	self.me_version_version = xml:InitTextWnd("bios:me_version_version", self)
-	
+
 	self.pda_name_button = xml:Init3tButton("bios:pda_name_button", self)
 	self.pda_name 			= xml:InitTextWnd("bios:pda_name", self)
 	self.pda_name_name		= xml:InitTextWnd("bios:pda_name_name", self)
-	
+
 	self.oper_sys_name_button = xml:Init3tButton("bios:oper_sys_name_button", self)
 	self.oper_sys_name 		= xml:InitTextWnd("bios:oper_sys_name", self)
 	self.oper_sys_name_name	= xml:InitTextWnd("bios:oper_sys_name_name", self)
-	
+
 	self.beep_button		= xml:Init3tButton("bios:beep_button", self)
 	self:Register(self.beep_button, "beep_button")
 	self.beep 				= xml:InitTextWnd("bios:beep", self)
 	self.beep_enable		= xml:InitTextWnd("bios:beep_enable", self)
-	
+
 	self.s_key_button 		= xml:Init3tButton("bios:s_key_button", self)
 	self.s_key 				= xml:InitTextWnd("bios:s_key", self)
 	self.s_key_key			= xml:InitTextWnd("bios:s_key_key", self)
-	
+
 	self.taskboard_button 	= xml:Init3tButton("bios:taskboard_button", self)
 	self.taskboard 			= xml:InitTextWnd("bios:taskboard", self)
 	self.taskboard_task 	= xml:InitTextWnd("bios:taskboard_task", self)
@@ -113,7 +113,7 @@ function pda_bios_tab:InitControls()
 	self.interact_button 	= xml:Init3tButton("bios:interact_button", self)
 	self.interact 			= xml:InitTextWnd("bios:interact", self)
 	self.interact_interact	= xml:InitTextWnd("bios:interact_interact", self)
-	
+
 	self.razgon_button 		= xml:Init3tButton("bios:razgon_button", self)
 	self:Register(self.razgon_button, "razgon_button")
 	self.razgon 			= xml:InitTextWnd("bios:razgon", self)
@@ -123,7 +123,7 @@ function pda_bios_tab:InitControls()
 	self:Register(self.interface_button, "interface_button")
 	self.interface 			= xml:InitTextWnd("bios:interface", self)
 	self.interface_interface = xml:InitTextWnd("bios:interface_interface", self)
-	
+
 	self.hint 				= xml:InitTextWnd("bios:hint", self)
 	self.help 				= xml:InitTextWnd("bios:help", self)
 
@@ -136,7 +136,7 @@ end
 function pda_bios_tab:Update()
 	CurrentTime = os.date("%H:%M:%S")
 	self.text1_r:SetText("[" .. CurrentTime .. "]")
-	
+
 	local elements = {
         { button = self.button_1, 				id = "text1_l" },
         { button = self.button_2, 				id = "text2_l" },
@@ -153,7 +153,7 @@ function pda_bios_tab:Update()
         { button = self.razgon_button,    		id = "razgon" },
 		{ button = self.interface_button,    	id = "interface" },
     }
-	
+
 	local hint_shown = false
     for _, elem in ipairs(elements) do
         if elem.button:IsCursorOverWindow() then
@@ -163,11 +163,11 @@ function pda_bios_tab:Update()
             break
         end
     end
-	
+
 	if not hint_shown then
         self.hint:Show(false)
     end
-	
+
 	CUIScriptWnd.Update(self)
 end
 
@@ -216,14 +216,14 @@ function pda_bios_tab:On_interface_button()
 
     local pda_id = pda:id()
     xr_sound.set_sound_play(AC_ID, "pda_alarm")
-    
+
     local interface_cycle = {
         pda = "pda_zero",
-        pda_zero = "pda_one", 
+        pda_zero = "pda_one",
         pda_one = "pda_two",
         pda_two = "pda"
     }
-    
+
     local current_interface = item_device.dev_items[pda_id].interface
     item_device.dev_items[pda_id].interface = interface_cycle[current_interface] or "pda"
 
@@ -233,11 +233,11 @@ function pda_bios_tab:On_interface_button()
 end
 
 function pda_bios_tab:Reset()
-	
+
 	----------------------------------------------------------------------------------------------------
 	-- BIOS Options
 	----------------------------------------------------------------------------------------------------
-	
+
 	pda = db.actor:item_in_slot(8)
 	pda_id = pda:id()
 	pda_sec = pda:section()
@@ -255,27 +255,27 @@ function pda_bios_tab:Reset()
 
 	self.text1_l:SetText("System Time:")
 	self.text1_r:SetText("[" .. os.date("%H:%M:%S") .. "]")
-	
+
 	self.text2_l:SetText("System Date:")
 	self.text2_r:SetText("[" .. os.date("%m/%d/%Y") .. "]")
-	
+
 	self.username_username:SetText((is_npc_pda and npc_info.name) or os.getenv("USERNAME"))
-	
+
 	local cpu_text = fe_utils.CPU
 	self.detected_cpu_cpu:SetText((is_npc_pda and npc_info.cpu) or cpu_text)
 
 	self.me_version_version:SetText("[" .. get_modded_exes_version() .. "]")
 
 	self.pda_name_name:SetText("[" .. string.upper(pda_sec) .. "]")
-	
+
 	self.oper_sys_name_name:SetText(os.getenv("OS") or "Unknown")
-	
+
 	beep = db.actor:has_info("bios_can_beep") and "[Enabled]" or "[Disabled]"
 	beep = ini_sys:r_bool_ex(pda_sec,"can_beep") == true and beep .. " \\n" .. "[Supported]" or beep .. " \\n" .. "[Unsupported]"
 	self.beep_enable:SetText(beep)
-	
+
 	self.s_key_key:SetText((is_npc_pda and npc_info.key) or fe_utils.SECURITY_KEY)
-	
+
 	taskboard = ui_pda_taskboard_tab and "[Enabled]" or "[Disabled]"
 	taskboard = ini_sys:r_bool_ex(pda_sec,"tab_taskboard") == true and taskboard .. " \\n" .. "[Supported]" or taskboard .. " \\n" .. "[Unsupported]"
 	self.taskboard_task:SetText(taskboard)
@@ -283,14 +283,14 @@ function pda_bios_tab:Reset()
 	pysaic = ui_pda_pysaic_tab and "[Enabled]" or "[Disabled]"
 	pysaic = ini_sys:r_bool_ex(pda_sec,"tab_pysaic") == true and pysaic .. " \\n" .. "[Supported]" or pysaic .. " \\n" .. "[Unsupported]"
 	self.pysaic_task:SetText(taskboard)
-	
+
 	interact = pda_inter_gui and "[Enabled]" or "[Disabled]"
 	interact = ini_sys:r_bool_ex(pda_sec,"tab_interactive") == true and interact .. " \\n" .. "[Supported]" or interact .. " \\n" .. "[Unsupported]"
 	self.interact_interact:SetText(interact)
 
 	self.razgon_razgon:SetText(item_device.dev_items[pda_id].is_overclocked == true and "[Enabled]" or "[Disabled]")
 
-	if pda:has_upgrade("up_thirda_pda") then 
+	if pda:has_upgrade("up_thirda_pda") then
 		interface = "[Supported]"
 		color = {255, 100, 200, 255}
 	else

@@ -16,7 +16,7 @@
 		<string>$when $saw $name $death $level.</string>
 		<string>$when $saw $name $death.</string>
 	</eng>
-	
+
 	<rus>
 		<string>$level. $name, $death.</string>
 		<string>$level. $saw $name $death.</string>

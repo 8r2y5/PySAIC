@@ -6,7 +6,8 @@ from functools import lru_cache
 from typing import Optional
 
 import inject
-from pysaic.constants import crcr_factions, pysaic_factions, PYSAIC_ICON_PLAYER
+
+from pysaic.constants import PYSAIC_ICON_PLAYER, crcr_factions, pysaic_factions
 from pysaic.enums import FactionsEnum
 
 logger = logging.getLogger(__name__)

@@ -3,8 +3,8 @@
 	Banjaji's patch - Chernobyl Relay Chat Rebirth and Mags Redux
 	2023.10.21
 	Issue in question:
-	When CRCR and Mags Redux are installed then Mags redux causes reload button to freeze in CRCR menu and starts weapon reload. 
-	
+	When CRCR and Mags Redux are installed then Mags redux causes reload button to freeze in CRCR menu and starts weapon reload.
+
 	Features:
 	* On GUI creation unequips weapon and detector (wait until unequipped before writing)
 	* On GUI destruction reequips weapon and detector
@@ -20,7 +20,7 @@ function unequip_item()
 		db.actor:hide_detector()
 		previous_detector = true
 	end
-	
+
 	local slot = db.actor:active_slot()
 	if (slot ~= 0) then -- if something is equiped
 		db.actor:activate_slot(0) -- unequip
@@ -33,7 +33,7 @@ end
 pysaic_chatbox.ChatBox.__init_original = pysaic_chatbox.ChatBox.__init -- save the original method
 pysaic_chatbox.ChatBox.__init = function(self)
 	unequip_item() -- prevent e.g. reload while writing message
-	
+
 	self:__init_original() -- continue normally
 end
 
@@ -46,12 +46,12 @@ pysaic_chatbox.ChatBox.Cancel = function(self)
 		db.actor:activate_slot(previous_slot)
 		previous_slot = nil
 	end
-	
+
 	local detector = db.actor:active_detector()
 	if previous_detector and (not detector) then -- wait until unequipping has finished
 		db.actor:show_detector()
 		previous_detector = nil
 	end
-	
+
 	self:Cancel_original() -- continue normally
 end

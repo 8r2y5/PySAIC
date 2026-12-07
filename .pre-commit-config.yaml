@@ -3,6 +3,7 @@ repos:
     rev: v6.0.0
     hooks:
       - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
       - id: end-of-file-fixer
       - id: check-added-large-files
         args: [--maxkb=1024]
@@ -11,7 +12,6 @@ repos:
       - id: check-toml
       - id: check-ast
       - id: mixed-line-ending
-        args: [--fix=no]
 
   - repo: https://github.com/pycqa/isort
     rev: 5.13.2
@@ -34,11 +34,11 @@ repos:
       - id: lua-check
         name: lua syntax + one-line printf
         language: system
-        entry: python scripts/check_lua.py
+        entry: .venv/Scripts/python.exe scripts/check_lua.py
         files: \.script$
       - id: pytest
         name: pytest
         language: system
-        entry: python -m pytest -q src
+        entry: .venv/Scripts/python.exe -m pytest -q src scripts
         pass_filenames: false
         stages: [pre-push]

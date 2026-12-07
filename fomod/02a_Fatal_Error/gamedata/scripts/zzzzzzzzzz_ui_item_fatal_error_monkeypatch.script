@@ -1,9 +1,9 @@
-function create_overrides_fatal_error_v2()	
+function create_overrides_fatal_error_v2()
 	local fe_override_one = ui_item.build_desc_footer
     ui_item.build_desc_footer = function (obj, sec, str)
-		
+
 		local _str = ""
-		
+
 		-- PDA generation
 		if sec:find("device_pda") or sec:find("itm_pda") then
 			local unit = fe_utils.to_roman(ini_sys:r_float_ex(sec,"tier"))
@@ -24,16 +24,16 @@ function create_overrides_fatal_error_v2()
 				elseif (show_map_squads == "enemies") then
 					unit = game.translate_string("st_show_map_squads_enemies")
 				end
-				
+
 				_str = _str .. utils_xml.get_color("d_purple") .. "  � " .. utils_xml.get_color("ui_gray_2") .. " " .. unit .. " \\n"
 			end
 		end
-		
+
 		-- Beep Sound
 		if IsItem("device",sec) then
 			local can_beep = ini_sys:r_bool_ex(sec,"can_beep")
 			if can_beep == true then
-				local unit = game.translate_string("st_can_beep")				
+				local unit = game.translate_string("st_can_beep")
 				_str = _str .. utils_xml.get_color("d_purple") .. "  � " .. utils_xml.get_color("ui_gray_2") .. " " .. unit .. " \\n"
 			end
 		end
@@ -42,11 +42,11 @@ function create_overrides_fatal_error_v2()
 		if IsItem("device",sec) then
 			local can_break = ini_sys:r_bool_ex(sec,"can_break")
 			if can_break == false then
-				local unit = game.translate_string("st_can_break")				
+				local unit = game.translate_string("st_can_break")
 				_str = _str .. utils_xml.get_color("d_purple") .. "  � " .. utils_xml.get_color("ui_gray_2") .. " " .. unit .. " \\n"
 			end
 		end
-		
+
 		-- Battery Type
 		if IsItem("device",sec) then
 			local battery = ini_sys:r_string_ex(sec,"battery") -- right battery
@@ -65,16 +65,16 @@ function create_overrides_fatal_error_v2()
 				elseif (battery == "none") then
 					unit = game.translate_string("st_batt_none")
 				end
-				
+
 				_str = _str .. utils_xml.get_color("d_purple") .. "  � " .. utils_xml.get_color("ui_gray_2") .. " " .. game.translate_string("st_batt") .. " " .. utils_xml.get_color("ui_gray_1") .. unit .. " \\n"
 			end
 		end
-		
+
 		-- Amper Amount
 		if IsItem("battery",sec) or ini_sys:r_string_ex(sec,"battery") == "none" then
 			local amper_amount = ini_sys:r_float_ex(sec,"amper_amount")
 			if amper_amount then
-				local unit = game.translate_string("st_mah")			
+				local unit = game.translate_string("st_mah")
 				_str = _str .. utils_xml.get_color("d_purple") .. "  � " .. utils_xml.get_color("ui_gray_2") .. " " .. game.translate_string("st_amper") .. " " .. utils_xml.get_color("ui_gray_1") .. amper_amount .." ".. unit .. " \\n"
 			end
 		end
@@ -124,43 +124,43 @@ function create_overrides_fatal_error_v2()
 
 		-- Device Broken
 		if IsItem("device",sec) and fe_utils.is_broken(obj) then
-			local unit = game.translate_string("st_broken")			
+			local unit = game.translate_string("st_broken")
 			_str = _str .. utils_xml.get_color("d_red") .. "  � " .. utils_xml.get_color("ui_gray_2") .. " " .. unit .. " \\n"
 		end
-		
+
 		-- Device Damaged
 		if IsItem("device",sec) and fe_utils.get_damage(obj) > 0 then
-			local unit = game.translate_string("st_damaged")			
+			local unit = game.translate_string("st_damaged")
 			_str = _str .. utils_xml.get_color("d_red") .. "  � " .. utils_xml.get_color("ui_gray_2") .. " " .. unit .. " \\n"
 		end
-		
+
 		str = str .. _str
-		
+
 		return fe_override_one(obj, sec, str)
 	end
-	
+
 	local fe_override_two = ui_item.build_name_first
     ui_item.build_name_first = function (obj, sec, str)
-	
+
 		local _str = ""
-		
+
 		if IsItem("device",sec) and fe_utils.is_broken(obj) then
-			local unit = game.translate_string("st_broken_header")			
-			_str = _str .. " " .. unit 
+			local unit = game.translate_string("st_broken_header")
+			_str = _str .. " " .. unit
 		end
-		
+
 		if IsItem("device",sec) and fe_utils.get_damage(obj) > 0 then
-			local unit = game.translate_string("st_damaged_header")			
-			_str = _str .. " " .. unit 
+			local unit = game.translate_string("st_damaged_header")
+			_str = _str .. " " .. unit
 		end
 
 		if IsItem("device",sec) and ini_sys:r_bool_ex(sec,"encrypted") == true then
-			local unit = game.translate_string("st_encrypted_header")			
-			_str = _str .. " " .. unit 
+			local unit = game.translate_string("st_encrypted_header")
+			_str = _str .. " " .. unit
 		end
-	
+
 		str = str .. _str
-	
+
 		return fe_override_two(obj, sec, str)
 	end
 end

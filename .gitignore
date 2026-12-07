@@ -167,3 +167,4 @@ logging_conf.json
 *.db
 *.db-shm
 *.db-wal
+*.pfx

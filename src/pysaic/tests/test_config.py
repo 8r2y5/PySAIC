@@ -1,6 +1,7 @@
 from unittest.mock import patch
 
 import pytest
+
 from pysaic.config import Config
 from pysaic.enums import FactionsEnum
 

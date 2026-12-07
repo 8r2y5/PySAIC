@@ -315,7 +315,7 @@
 			<string>met their fiery end in an explosion</string>
 		</S_EXPLO>
 		<II_EXPLO clone="S_EXPLO"/>
-		
+
 		<STALKER>
 			<string>was gunned down by a loner</string>
 			<string>was shot by a loner</string>
@@ -523,7 +523,7 @@
 			<string>met their swift and quiet end by an elite professional</string>
 		</ISG>
 	</eng>
-	
+
 	<rus>
 		<O_ACTOR>
 			<string>покончил с собой</string>
@@ -661,7 +661,7 @@
 			<string>взрывная волна</string>
 		</S_EXPLO>
 		<II_EXPLO clone="S_EXPLO"/>
-		
+
 		<STALKER>
 			<string>убит вольным сталкером</string>
 			<string>убит одиночкой</string>

@@ -5,7 +5,7 @@ CPU = nil
 -- Setters
 ----------------------------------------------------------------------------------------------------
 
-function set_broken(obj, val) 
+function set_broken(obj, val)
 	if not failsafe(obj) then return end -- failsafe
     if not val then val = 2 end -- failsafe
 
@@ -22,7 +22,7 @@ function set_broken(obj, val)
         news_manager.send_tip(db.actor, game.translate_string("st_device_fix"), nil, default, 10000)
         obj:set_device_enabled(true)
     end
-    
+
 end
 
 function set_bsod(obj, val)
@@ -62,7 +62,7 @@ end
 
 function set_damage(obj, val)
     if not failsafe(obj) then return end -- failsafe
-    
+
     local damage
     if val == 1 then
        damage = get_damage(obj) + 1
@@ -103,21 +103,21 @@ function set_apps(obj)
     if cache_obj == obj_sec then return end
     cache_obj = obj_sec
 
-    if mac_mcm.PDA_APPS.app_taskboard then mac_mcm.remove_app("app_taskboard") end 
-    if mac_mcm.PDA_APPS.app_interactive then mac_mcm.remove_app("app_interactive") end 
+    if mac_mcm.PDA_APPS.app_taskboard then mac_mcm.remove_app("app_taskboard") end
+    if mac_mcm.PDA_APPS.app_interactive then mac_mcm.remove_app("app_interactive") end
     local taskboard = ui_pda_taskboard_tab and ini_sys:r_bool_ex(obj_sec,"tab_taskboard")
     local interactive = pda_inter_gui and ini_sys:r_bool_ex(obj_sec,"tab_interactive")
     local pysaic = crc_pda and ini_sys:r_bool_ex(obj_sec,"crc_pda")
 
     if taskboard == true then
-        mac_mcm.add_app("app_taskboard", 
+        mac_mcm.add_app("app_taskboard",
             {name = "pda_btn_taskboard", texture = "app_taskboard", tab = "eptTaskboard", func = ui_pda_taskboard_tab.get_ui}
         )
     end
     if interactive == true then
-        mac_mcm.add_app("app_interactive", 
+        mac_mcm.add_app("app_interactive",
             {name = "pda_btn_interactive", texture = "app_interactive", tab = "eptInteractive", func = pda_inter_gui.start_PDAX}
-        ) 
+        )
     end
     if pysaic then
         local function pysaic_ui_start()
@@ -170,7 +170,7 @@ end
 function get_surge_psi(obj)
     if not failsafe(obj) then return 0 end -- failsafe
     if obj:has_upgrade("up_firste_pda") then return 0 end
-    
+
     local surge_psi = 0
 	if GetEvent("surge", "state") then
 		local surge_time = GetEvent("surge", "time") or 0
@@ -194,7 +194,7 @@ end
 function get_cpu()
     local fs = getFS()
     local flist = fs:file_list_open_ex("$logs$", bit_or(FS.FS_ListFiles, FS.FS_RootOnly), "xray_*.log")
-    
+
     for i = 0, flist:Size() - 1 do
         local filename = flist:GetAt(i):NameFull()
         printf('!FE DEBUG: %s', filename)
@@ -242,7 +242,7 @@ function to_roman(val)
     if type(val) ~= "number" or val < 1 or val > 3999 then
         return "Error: number must be from 1 to 3999"
     end
-    
+
     local roman_numerals = {
         {1000, "M"},
         {900, "CM"},
@@ -258,7 +258,7 @@ function to_roman(val)
         {4, "IV"},
         {1, "I"}
     }
-    
+
     local result = ""
     for _, pair in ipairs(roman_numerals) do
         local value, symbol = pair[1], pair[2]
@@ -267,7 +267,7 @@ function to_roman(val)
             val = val - value
         end
     end
-    
+
     return result
 end
 
@@ -277,10 +277,10 @@ function ffi_message(title, message, type, info)
 
     give_info(info)
     local ffi = require("ffi")
-	local lib = ffi.load("user32")  -- Windows DLL  
-	ffi.cdef[[  
-	    int MessageBoxA(void* hWnd, const char* text, const char* caption, int type);  
-	]]  
+	local lib = ffi.load("user32")  -- Windows DLL
+	ffi.cdef[[
+	    int MessageBoxA(void* hWnd, const char* text, const char* caption, int type);
+	]]
 	lib.MessageBoxA(nil, message, title, type)
 end
 
@@ -295,7 +295,7 @@ end
 
 function reboot_call(seconds)
 	fatal_error_mcm.REBOOT = seconds
-	fatal_error_mcm.process_pda_call()	
+	fatal_error_mcm.process_pda_call()
 end
 
 function invoke(name, time, action)
@@ -334,7 +334,7 @@ function on_game_start()
     if not item_device.dev_items then
         assert(false, game.translate_string("st_fe_item_device"))
     end
-    
+
     if get_aoe_version then return end
 
     if get_modded_exes_version() < 20250823 then

@@ -20,10 +20,10 @@ NO_MAP_ZONES_UNDERGROUND = {
 
 function create_overrides_fatal_error_v1()
 	local level_name = level.name()
-	
+
 	local fe_main = pda.set_active_subdialog
     pda.set_active_subdialog = function (section)
-	
+
 		local pda = db.actor:item_in_slot(8)
 		if not pda then return fe_main(section) end
 
@@ -34,14 +34,14 @@ function create_overrides_fatal_error_v1()
 		local base_elevation = 20
 		local overclock = fe_utils.is_overclocked(pda) and 10 or 0
 
-		if level_name == "l11_hospital" then 
-			base_elevation = 30		
-		elseif level_name == "l10_red_forest" then 
+		if level_name == "l11_hospital" then
+			base_elevation = 30
+		elseif level_name == "l10_red_forest" then
 			base_elevation = 19
 		end
-		
+
 		base_elevation = base_elevation - overclock
-		
+
 		if not pda:has_upgrade("up_secona_pda") and (NO_MAP_ZONES[level_name]) then
 			if base_elevation < actor_elevation.y and message == 0 then
 				message = 1
@@ -51,34 +51,34 @@ function create_overrides_fatal_error_v1()
 				message = 0
 			end
 		end
-		
+
 		if section == "eptBlocked" then
 			return ui_pda_blocked_tab.get_ui()
-			
+
 		elseif section == "eptBios" then
 			return ui_pda_bios_tab.get_ui()
-			
+
 		elseif section == "eptBiosBoot" then
 			return ui_pda_bios_boot_tab.get_ui()
 
 		elseif section == "eptBiosDebug" then
 			return ui_pda_bios_debug_tab.get_ui()
-		
+
 		elseif section == "eptReboot" then
 			return ui_pda_reboot_tab.get_ui()
-			
+
 		elseif section == "eptBSOD" then
 			return ui_pda_bsod_tab.get_ui()
-			
+
 		elseif section == "eptBroken" then
 			return ui_pda_broken_tab.get_ui()
-		
+
 		elseif section == "eptMonolith" then
 			return ui_pda_monolitch_tab.get_ui()
-		
+
 		elseif section == "eptMonolithHackers" then
 			return ui_pda_monolitch_hackers_tab.get_ui()
-			
+
 		elseif section == "eptTaskboard" then
 			if ini_sys:r_bool_ex(pda:section(),"tab_taskboard") == false then
 				return ui_pda_no_tab.get_ui()
@@ -101,14 +101,14 @@ function create_overrides_fatal_error_v1()
 			else
 				return pda_inter_gui.start_PDAX()
 			end
-			
+
 		elseif section == "eptRelations" then
 			if ini_sys:r_bool_ex(pda:section(),"tab_relations") == false then
 				return ui_pda_no_tab.get_ui()
 			else
 				return ui_pda_relations_tab.get_ui()
 			end
-		
+
 		elseif section == "eptContacts" then
 			if ini_sys:r_bool_ex(pda:section(),"tab_contacts") == false then
 				return ui_pda_no_tab.get_ui()
@@ -119,22 +119,22 @@ function create_overrides_fatal_error_v1()
 					return ui_pda_contacts_tab.get_ui()
 				end
 			end
-			
+
 		elseif section == "eptRanking" then
 			if ini_sys:r_bool_ex(pda:section(),"tab_ranking") == false then
 				return ui_pda_no_tab.get_ui()
 			end
-			
+
 		elseif section == "eptTasks" then
 			if not pda:has_upgrade("up_secona_pda") and (NO_MAP_ZONES[level_name]) and not (base_elevation < actor_elevation.y) then
 				return ui_pda_no_map_tab.get_ui()
-				
-			elseif 
+
+			elseif
 				not (pda:has_upgrade("up_secona_pda") or overclock)
-				and (NO_MAP_ZONES_UNDERGROUND[level_name]) 
+				and (NO_MAP_ZONES_UNDERGROUND[level_name])
 			then
 				return ui_pda_no_map_underground_tab.get_ui()
-				
+
 			elseif db.actor:object("artifact_signature_locator") then
 				return z_artifact_signature_locator.locator_script(section)
 			end
