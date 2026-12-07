@@ -68,13 +68,40 @@ function ChatBox:OnKeyboard(dik, keyboard_action)
             self:completeNick()
         elseif dik == DIK_keys.DIK_BACK and (self.lcontrol_pressed or self.rcontrol_pressed) then
             self:deleteTillPreviousWord()
+        elseif dik == DIK_keys.MOUSE_2 then
+            self:OpenUserMenu()
         end
     end
     return true
 end
 
 function ChatBox:UpdateUsers()
-    pysaic_user_list_utils.render_user_list(self.xml, self.scroll)
+    self.user_rows = pysaic_user_list_utils.render_user_list(self.xml, self.scroll)
+end
+
+-- Right-click on a player in the user list: Send direct message / Start trade
+function ChatBox:OpenUserMenu()
+    local nick = pysaic_user_list_utils.nick_under_cursor(self.scroll, self.user_rows)
+    if not nick then
+        return
+    end
+    if not self.user_menu then
+        self.user_menu = pysaic_user_menu.UserMenu(
+            function(menu_nick) self:StartDirectMessage(menu_nick) end,
+            function(menu_nick) self:StartTrade(menu_nick) end
+        )
+    end
+    self.user_menu:Open(nick)
+end
+
+-- Puts "/msg <nick> " in the chat box, ready to type the message
+function ChatBox:StartDirectMessage(nick)
+    self.editBox:SetText("/msg " .. nick .. " ")
+    self.editBox:CaptureFocus(true)
+end
+
+function ChatBox:StartTrade(nick)
+    send_message("/trade " .. nick)
 end
 
 function ChatBox:UpdateChannels()
@@ -142,6 +169,9 @@ function ChatBox:Send()
 end
 
 function ChatBox:Cancel()
+	if self.user_menu then
+		self.user_menu:Close()
+	end
 	pysaic.chatBox:HideDialog()
 	Unregister_UI("ChatBox") --possible fix to a stack trace: 0x000000014014D6CA (moved this BEFORE = nil)
 	pysaic.chatBox = nil

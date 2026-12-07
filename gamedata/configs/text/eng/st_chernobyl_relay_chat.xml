@@ -59,7 +59,7 @@
 	<string id="crc_signallost">
 		<text>[SIGNAL LOST]</text>
 	</string>
-	
+
 	<string id="crc_actor_bandit">
 		<text>Bandit</text>
 	</string>
@@ -102,7 +102,7 @@
 	<string id="crc_actor_anonymous">
 		<text>Anonymous</text>
 	</string>
-	
+
 	<string id="#crcr_english">
 		<text>Main Channel (Eng)</text>
 	</string>
@@ -219,5 +219,11 @@
 	</string>
     <string id="zaton">
 		<text>Zaton</text>
+	</string>
+	<string id="crc_user_menu_message">
+		<text>Send direct message</text>
+	</string>
+	<string id="crc_user_menu_trade">
+		<text>Start trade</text>
 	</string>
 </string_table>

@@ -758,9 +758,15 @@ class TradeUseCase:
         match action:
             case SAICTrade.REQ:
                 logger.info(
-                    "Received silent trade request (REQ) from %s (session %s)",
+                    "Received trade request (REQ) from %s (session %s)",
                     author,
                     session_id,
+                )
+                # One notice per request: a sender who repeats the request
+                # while it is still pending must not spam popups.
+                already_pending = any(
+                    pending_nick.lower() == author.lower()
+                    for pending_nick in state.pending_incoming_trades
                 )
                 state.pending_incoming_trades[author] = (
                     session_id,
@@ -773,6 +779,13 @@ class TradeUseCase:
                     session_id,
                     list(state.pending_incoming_trades.keys()),
                 )
+                if not already_pending:
+                    cls._send_info(
+                        incoming_queue,
+                        f"{author} wants to trade with you. Type /trade "
+                        f"{author} within {HANDSHAKE_TIMEOUT_SECONDS} seconds "
+                        "to accept.",
+                    )
 
             case SAICTrade.ACCEPT_REQ:
                 logger.info(

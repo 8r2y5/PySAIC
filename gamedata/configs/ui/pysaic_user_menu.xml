@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<window>
+	<!-- Right-click menu for a player in the user list (pysaic_user_menu.script) -->
+	<form x="0" y="0" width="200" height="72">
+		<frame x="0" y="0" width="200" height="72" stretch="1">
+			<texture r="0" g="0" b="0" a="230">ui_icons_PDA_tooltips</texture>
+		</frame>
+
+		<title x="8" y="3" width="184" height="20">
+			<text font="letterica16" align="l" vert_align="c" r="230" g="190" b="90"/>
+		</title>
+
+		<button_message x="4" y="24" width="192" height="21" stretch="1">
+			<texture>ui_inGame2_button</texture>
+			<text font="letterica16" align="c">crc_user_menu_message</text>
+		</button_message>
+
+		<button_trade x="4" y="47" width="192" height="21" stretch="1">
+			<texture>ui_inGame2_button</texture>
+			<text font="letterica16" align="c">crc_user_menu_trade</text>
+		</button_trade>
+	</form>
+</window>

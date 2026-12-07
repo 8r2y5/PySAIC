@@ -82,7 +82,7 @@
 	<string id="crc_actor_anonymous">
 		<text>Анонимно</text>
 	</string>
-	
+
 	<string id="#crcr_english">
 		<text>Main Channel (Eng)</text>
 	</string>
@@ -100,5 +100,11 @@
 	</string>
 	<string id="#crcr_tech_support">
 		<text>Tech Support/Техподдержка</text>
+	</string>
+	<string id="crc_user_menu_message">
+		<text>Отправить личное сообщение</text>
+	</string>
+	<string id="crc_user_menu_trade">
+		<text>Начать обмен</text>
 	</string>
 </string_table>

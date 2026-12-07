@@ -1,0 +1,79 @@
+--| Right-click menu for a player in the in-game user list:
+--| send a direct message or start a trade.
+--|
+--| Own small dialog instead of utils_ui.UICellProperties: that one reads
+--| ui_inventory.GUI in Update, which is nil until the inventory was opened.
+
+local SCREEN_WIDTH = 1024
+local SCREEN_HEIGHT = 768
+
+class "UserMenu" (CUIScriptWnd)
+function UserMenu:__init(on_message, on_trade) super()
+    -- callbacks get the nick: on_message(nick), on_trade(nick)
+    self.on_message = on_message
+    self.on_trade = on_trade
+    self.nick = nil
+
+    self:SetWndRect(Frect():set(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT))
+    self.xml = CScriptXmlInit()
+    self.xml:ParseFile("pysaic_user_menu.xml")
+
+    self.form = self.xml:InitStatic("form", self)
+    self.xml:InitFrame("form:frame", self.form)
+    self.title = self.xml:InitStatic("form:title", self.form)
+
+    self:Register(self.xml:Init3tButton("form:button_message", self.form), "user_menu_message")
+    self:Register(self.xml:Init3tButton("form:button_trade", self.form), "user_menu_trade")
+    self:AddCallback("user_menu_message", ui_events.BUTTON_CLICKED, self.OnMessageClicked, self)
+    self:AddCallback("user_menu_trade", ui_events.BUTTON_CLICKED, self.OnTradeClicked, self)
+end
+
+-- Opens the menu for nick at the mouse cursor, kept inside the screen.
+function UserMenu:Open(nick)
+    self.nick = nick
+    self.title:TextControl():SetText(nick)
+
+    -- ShowDialog moves the cursor to the screen centre: put it back
+    local cursor = GetCursorPosition()
+    local menu_x = math.min(cursor.x, SCREEN_WIDTH - self.form:GetWidth())
+    local menu_y = math.min(cursor.y, SCREEN_HEIGHT - self.form:GetHeight())
+    self.form:SetWndPos(vector2():set(math.max(menu_x, 0), math.max(menu_y, 0)))
+    self:ShowDialog(true)
+    SetCursorPosition(cursor)
+end
+
+function UserMenu:Close()
+    if self:IsShown() then
+        self:HideDialog()
+    end
+end
+
+function UserMenu:OnMessageClicked()
+    local nick = self.nick
+    self:Close()
+    if nick and self.on_message then
+        self.on_message(nick)
+    end
+end
+
+function UserMenu:OnTradeClicked()
+    local nick = self.nick
+    self:Close()
+    if nick and self.on_trade then
+        self.on_trade(nick)
+    end
+end
+
+function UserMenu:OnKeyboard(dik, keyboard_action)
+    CUIScriptWnd.OnKeyboard(self, dik, keyboard_action)
+    if keyboard_action == ui_events.WINDOW_KEY_PRESSED then
+        if dik == DIK_keys.MOUSE_1 or dik == DIK_keys.MOUSE_2 then
+            if not self.form:IsCursorOverWindow() then
+                self:Close()
+            end
+        elseif dik == DIK_keys.DIK_ESCAPE then
+            self:Close()
+        end
+    end
+    return true
+end

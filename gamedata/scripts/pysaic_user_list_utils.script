@@ -113,9 +113,13 @@ function add_user_to_list(xml_init, scroll_view, user_node_name, user_data)
     end
     scroll_view:AddWindow(user_static, true)
     user_static:SetAutoDelete(true)
+    return user_static
 end
 
+-- Draws the user list. Returns the drawn rows ({window, nick}) so a
+-- right-click can find the player under the cursor (nick_under_cursor).
 function render_user_list(xml_init, scroll_view)
+    local user_rows = {}
     local last_scroll_pos = scroll_view:GetCurrentScrollPos()
     scroll_view:Clear()
 
@@ -148,7 +152,23 @@ function render_user_list(xml_init, scroll_view)
             scroll_view:AddWindow(faction_separator, true)
             faction_separator:SetAutoDelete(true)
         end
-        add_user_to_list(xml_init, scroll_view, user_node_name, data)
+        local user_static = add_user_to_list(xml_init, scroll_view, user_node_name, data)
+        user_rows[#user_rows + 1] = { window = user_static, nick = data.nick }
     end
     scroll_view:SetScrollPos(last_scroll_pos)
+    return user_rows
+end
+
+-- Nick of the row under the mouse cursor, or nil. Rows scrolled out of
+-- view lie outside the scroll view, so check the scroll view first.
+function nick_under_cursor(scroll_view, user_rows)
+    if not user_rows or not scroll_view:IsCursorOverWindow() then
+        return nil
+    end
+    for _, row in ipairs(user_rows) do
+        if row.window:IsCursorOverWindow() then
+            return row.nick
+        end
+    end
+    return nil
 end

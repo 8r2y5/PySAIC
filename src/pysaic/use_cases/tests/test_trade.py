@@ -139,8 +139,9 @@ def test_initiate_trade_mutual_match_accepts(
     assert "SAICTRADE.ACCEPT_REQ 1/FF1A" in ctcp.content
 
 
-def test_handle_incoming_ctcp_req_silent_storage(
-    trade_state, mock_incoming_queue, mock_outgoing_queue
+@patch("pysaic.use_cases.trade.send_trade_notice_to_game")
+def test_handle_incoming_ctcp_req_stores_and_notifies(
+    mock_notice_game, trade_state, mock_incoming_queue, mock_outgoing_queue
 ):
     TradeUseCase.handle_incoming_ctcp(
         author="Actor_B",
@@ -150,12 +151,63 @@ def test_handle_incoming_ctcp_req_silent_storage(
         outgoing_queue=mock_outgoing_queue,
     )
 
-    # Must be stored in memory silently: NO outgoing messages, NO game calls
     assert "Actor_B" in trade_state.pending_incoming_trades
     session_id, _ = trade_state.pending_incoming_trades["Actor_B"]
     assert session_id == "A7F2"
-    assert mock_incoming_queue.put_nowait.call_count == 0
+    # nothing goes back to the sender until we type /trade Actor_B
     assert mock_outgoing_queue.put_nowait.call_count == 0
+    # one notice telling us how to accept, in the app and in game
+    mock_incoming_queue.put_nowait.assert_called_once()
+    event = mock_incoming_queue.put_nowait.call_args[0][0]
+    assert "Actor_B wants to trade with you" in event.event.content
+    assert "/trade Actor_B" in event.event.content
+    mock_notice_game.assert_called_once_with(event.event.content)
+
+
+@patch("pysaic.use_cases.trade.send_trade_notice_to_game")
+def test_handle_incoming_ctcp_repeated_req_notifies_once(
+    mock_notice_game, trade_state, mock_incoming_queue, mock_outgoing_queue
+):
+    for session_id, author in (
+        ("A7F2", "Actor_B"),
+        ("B8E3", "Actor_B"),
+        ("C9D4", "actor_b"),
+    ):
+        TradeUseCase.handle_incoming_ctcp(
+            author=author,
+            content=f"SAICTRADE.REQ 1/{session_id}",
+            state=trade_state,
+            incoming_queue=mock_incoming_queue,
+            outgoing_queue=mock_outgoing_queue,
+        )
+
+    # a sender repeating the request while it is pending can't spam popups
+    assert mock_incoming_queue.put_nowait.call_count == 1
+    assert mock_notice_game.call_count == 1
+
+
+@patch("pysaic.use_cases.trade.send_trade_notice_to_game")
+def test_handle_incoming_ctcp_req_notifies_again_after_expiry(
+    mock_notice_game, trade_state, mock_incoming_queue, mock_outgoing_queue
+):
+    TradeUseCase.handle_incoming_ctcp(
+        author="Actor_B",
+        content="SAICTRADE.REQ 1/A7F2",
+        state=trade_state,
+        incoming_queue=mock_incoming_queue,
+        outgoing_queue=mock_outgoing_queue,
+    )
+    # the first request expired (clean_expired_trades removes it)
+    trade_state.pending_incoming_trades.clear()
+    TradeUseCase.handle_incoming_ctcp(
+        author="Actor_B",
+        content="SAICTRADE.REQ 1/B8E3",
+        state=trade_state,
+        incoming_queue=mock_incoming_queue,
+        outgoing_queue=mock_outgoing_queue,
+    )
+
+    assert mock_notice_game.call_count == 2
 
 
 @patch("pysaic.use_cases.trade.send_trade_open_to_game")
