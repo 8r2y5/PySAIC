@@ -3,7 +3,12 @@ from collections import Counter
 from tkinter import END
 
 from pysaic.entities import ChatUser
-from pysaic.enums import FactionsEnum, SAICStateEnum, UserListDisplayModeEnum
+from pysaic.enums import (
+    FactionsEnum,
+    NetworkDestroyReasonEnum,
+    SAICStateEnum,
+    UserListDisplayModeEnum,
+)
 
 ONLINE_ICON = "●"
 OFFLINE_ICON = "○"
@@ -34,12 +39,14 @@ class SortedMixin:
             tag = "afk"
 
         if chat_user.state != SAICStateEnum.ok and chat_user.in_game:
-            # tag = chat_user.state.name
-            icon = (
-                SURGE_ICON
-                if chat_user.state == SAICStateEnum.emission
-                else UNDERGROUND_ICON
+            network_destroy_reason = NetworkDestroyReasonEnum.from_saic_state(
+                chat_user.state
             )
+            # emission and psy storm share the same icon and theme colour
+            if network_destroy_reason.is_hazard:
+                tag, icon = "emission", SURGE_ICON
+            else:
+                tag, icon = "underground", UNDERGROUND_ICON
         # logger.debug("Adding user: %r (%r)", chat_user, tag)
         faction_tag = get_faction_tag(chat_user.faction)
         self.users_list.insert(END, f"{self.new_line} {icon} ", tag)
@@ -113,9 +120,11 @@ class GroupByFactionWithCounter(SortedMixin):
 
     def sort_by(self, chat_user: ChatUser):
         faction = get_faction_tag(chat_user.faction)
+        # Anonymous is a placeholder for "no faction", so it always goes
+        # last, whatever its size
         return (
-            -(self.counter[chat_user.faction] if chat_user.faction else 0),
             1 if faction == FactionsEnum.Anonymous.name else 0,
+            -(self.counter[chat_user.faction] if chat_user.faction else 0),
             faction,
             -int(chat_user.in_game),
             chat_user.name.lower(),

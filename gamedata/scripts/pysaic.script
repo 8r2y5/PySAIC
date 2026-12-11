@@ -20,6 +20,17 @@ local function isTrue(value)
 	return value == "True"
 end
 
+-- The chat window and the PDA tab show the same user list, so redraw both.
+local function redraw_user_lists()
+	if chatBox then
+		chatBox:UpdateUsers()
+	end
+	local pda_ui = crc_pda.get_ui()
+	if pda_ui and pda_ui:is_open() then
+		pda_ui:update_users()
+	end
+end
+
 -- it is reloaded every time game is loaded, should also be recreated
 -- when user change language in options
 local newsSoundMap = {
@@ -358,17 +369,13 @@ function parseInGameDisplayOrder(value)
         pysaic_state.USER_LIST_ORDER = pysaic_utils.sort_by_nick
     end
     printf("User list order updated to: %s", value)
-    if chatBox then
-        chatBox:UpdateUsers()
-    end
+    redraw_user_lists()
 end
 
 
 function parseFactionColors(value)
-    COLORED_NICKS = isTrue(value)
-    if chatBox then
-        chatBox:UpdateUsers()
-    end
+    pysaic_state.COLORED_NICKS = isTrue(value)
+    redraw_user_lists()
 end
 
 
@@ -1072,7 +1079,8 @@ function save_state(m_data)
 end
 
 function load_state(m_data)
-    pysaic_state.USER_LIST_ORDER = pysaic_utils.sort_by_nick
+    -- keep the order the app sent; Nick only until the app sends one
+    pysaic_state.USER_LIST_ORDER = pysaic_state.USER_LIST_ORDER or pysaic_utils.sort_by_nick
 	prev_fake_conn_status = m_data.connstatus or false
 	pysaic_state.prevChannel = m_data.prevChannel or ''
 end
@@ -1107,7 +1115,7 @@ function on_game_start()
     printf('PySAIC script started with version %s', pysaic_config.SCRIPT_VERSION)
 	isDead = false
 	ChatBoxEnabled = true
-    pysaic_state.USER_LIST_ORDER = pysaic_utils.sort_by_nick
+    pysaic_state.USER_LIST_ORDER = pysaic_state.USER_LIST_ORDER or pysaic_utils.sort_by_nick
 	AddUniqueCall(update)
 	RegisterScriptCallback("save_state", save_state)
 	RegisterScriptCallback("load_state", load_state)

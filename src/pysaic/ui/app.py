@@ -786,3 +786,7 @@ class App(Tk):
     def _spawn_options(self):
         self._options_window = Options(self.pysaic_config, self)
         self._options_window.main()
+
+    def options_closed(self):
+        """The Options window is gone, so colour updates must skip it."""
+        self._options_window = None

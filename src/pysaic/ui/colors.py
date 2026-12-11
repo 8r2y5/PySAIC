@@ -245,7 +245,7 @@ class ColorsOptions:
             ("-> DM", "direct_message"),
             (f"{OFFLINE_ICON} Offline", "offline"),
             (f"{ONLINE_ICON} Online", "online"),
-            (f"{SURGE_ICON} Surge", "surge"),
+            (f"{SURGE_ICON} Emission / Psy storm", "surge"),
             (f"{UNDERGROUND_ICON} Underground", "underground"),
             ("[13:37] time", "time"),
             ("Own Nick", "static_nick"),

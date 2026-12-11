@@ -184,6 +184,7 @@ class Options:
             if sub:
                 sub.destroy_this_window()
         self.this_window.destroy()
+        self.main_window.options_closed()
         self.main_window.options_button.config(state=NORMAL)
         self.main_window.focus()
 
