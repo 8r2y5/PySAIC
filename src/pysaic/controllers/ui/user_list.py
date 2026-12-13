@@ -96,11 +96,20 @@ class NamesInReverseAlphabeticalOrder(NamesInAlphabeticalOrder):
 
 
 class GroupByFactionAndName(SortedMixin):
+    def __init__(self, config, users_list, users):
+        super().__init__(config, users_list, users)
+        self.counter = Counter(
+            [chat_user.faction for chat_user in self.users.values()]
+        )
+
     def sort_by(self, chat_user: ChatUser):
         faction = get_faction_tag(chat_user.faction)
+        # Anonymous is a placeholder for "no faction", so it always goes
+        # last. Biggest faction first, whether its players are in game or not
         return (
-            get_faction_tag(chat_user.faction),
             1 if faction == FactionsEnum.Anonymous.name else 0,
+            -self.counter[chat_user.faction],
+            faction,
             chat_user.name.lower(),
         )
 
@@ -115,16 +124,25 @@ class GroupByFactionWithCounter(SortedMixin):
         self.counter = Counter(
             [chat_user.faction for chat_user in self.users.values()]
         )
+        self.online_counter = Counter(
+            [
+                chat_user.faction
+                for chat_user in self.users.values()
+                if chat_user.in_game
+            ]
+        )
         # we need to override _add_user section will be first item
         self.new_line = "\n"
 
     def sort_by(self, chat_user: ChatUser):
         faction = get_faction_tag(chat_user.faction)
         # Anonymous is a placeholder for "no faction", so it always goes
-        # last, whatever its size
+        # last. The faction with the most players in game first; same number
+        # in game: bigger faction first (3 online > 2 online and 1 offline)
         return (
             1 if faction == FactionsEnum.Anonymous.name else 0,
-            -(self.counter[chat_user.faction] if chat_user.faction else 0),
+            -self.online_counter[chat_user.faction],
+            -self.counter[chat_user.faction],
             faction,
             -int(chat_user.in_game),
             chat_user.name.lower(),

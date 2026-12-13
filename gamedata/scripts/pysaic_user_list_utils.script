@@ -131,6 +131,9 @@ function render_user_list(xml_init, scroll_view)
     local counter = (
         pysaic_state.USER_LIST_ORDER == pysaic_utils.sort_by_faction_and_counter
     )
+    if counter then
+        pysaic_utils.count_faction_online()
+    end
     local last_faction
     for _, data in pysaic_utils.pairsByKeys(pysaic_state.users, pysaic_state.USER_LIST_ORDER) do
         if separator and last_faction ~= data.faction then

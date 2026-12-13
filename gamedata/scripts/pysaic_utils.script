@@ -11,45 +11,75 @@ function sort_by_nick(nick, other_nick)
 	return nick:lower() < other_nick:lower()
 end
 
+local ANONYMOUS_FACTION = "actor_anonymous"
+local NO_COUNTS = {}
+
+local function is_in_game(user)
+    return user.location ~= "False"
+end
+
+-- Online Status: players in game first, then by nick, no faction groups.
+-- Also the order inside each faction group.
 function sort_by_online_status(nick, other_nick)
-    local user = pysaic_state.users[nick]
-    local other_user = pysaic_state.users[other_nick]
-    if user.location == "False" and other_user.location ~= "False" then
+    local user_in_game = is_in_game(pysaic_state.users[nick])
+    if user_in_game ~= is_in_game(pysaic_state.users[other_nick]) then
+        return user_in_game
+    end
+    return sort_by_nick(nick, other_nick)
+end
+
+-- Groups players by faction. Anonymous is a placeholder for "no faction",
+-- so it always goes last. Other factions are compared by the two counts
+-- given (each a table faction -> number, bigger first), then by name.
+local function sort_faction_groups(nick, other_nick, first_counts, second_counts)
+    local faction = pysaic_state.users[nick].faction
+    local other_faction = pysaic_state.users[other_nick].faction
+    if faction == other_faction then
+        return sort_by_online_status(nick, other_nick)
+    end
+    if faction == ANONYMOUS_FACTION then
         return false
-    elseif user.location ~= "False" and other_user.location == "False" then
+    end
+    if other_faction == ANONYMOUS_FACTION then
         return true
-    else
-        return sort_by_nick(nick, other_nick)
     end
+    local first = first_counts[faction] or 0
+    local other_first = first_counts[other_faction] or 0
+    if first ~= other_first then
+        return first > other_first
+    end
+    local second = second_counts[faction] or 0
+    local other_second = second_counts[other_faction] or 0
+    if second ~= other_second then
+        return second > other_second
+    end
+    return faction_display_name(faction) < faction_display_name(other_faction)
 end
 
+-- Faction: biggest faction first, whether its players are in game or not
 function sort_by_faction(nick, other_nick)
-    local user = pysaic_state.users[nick]
-    local other_user = pysaic_state.users[other_nick]
-    local anonymous_faction = "actor_anonymous"
-    -- Anonymous is a placeholder for "no faction", so it always goes
-    -- last, whatever its size
-    if user.faction ~= other_user.faction then
-        if user.faction == anonymous_faction then
-            return false
-        end
-        if other_user.faction == anonymous_faction then
-            return true
-        end
-    end
-    local size_user = pysaic_state.FACTION_SIZE[user.faction] or 0
-    local size_other = pysaic_state.FACTION_SIZE[other_user.faction] or 0
-    if size_user ~= size_other then
-        return size_user > size_other
-    end
-    if user.faction ~= other_user.faction then
-        return gt('crc_' .. user.faction) < gt('crc_' .. other_user.faction)
-    end
-    return sort_by_online_status(nick, other_nick)
+    return sort_faction_groups(nick, other_nick, pysaic_state.FACTION_SIZE, NO_COUNTS)
 end
 
+-- Faction Counter: faction with the most players in game first; same
+-- number in game: bigger faction first (3 online > 2 online and 1 offline)
 function sort_by_faction_and_counter(nick, other_nick)
-    return sort_by_faction(nick, other_nick)
+    return sort_faction_groups(nick, other_nick, pysaic_state.FACTION_ONLINE, pysaic_state.FACTION_SIZE)
+end
+
+-- Translated faction name, or the faction id when there is no translation
+function faction_display_name(faction)
+    return gt('crc_' .. faction) or faction
+end
+
+-- Counts the players in game per faction, for Faction Counter
+function count_faction_online()
+    pysaic_state.FACTION_ONLINE = {}
+    for _, user in pairs(pysaic_state.users) do
+        if is_in_game(user) then
+            pysaic_state.FACTION_ONLINE[user.faction] = (pysaic_state.FACTION_ONLINE[user.faction] or 0) + 1
+        end
+    end
 end
 
 function pairsByKeys(t, f)

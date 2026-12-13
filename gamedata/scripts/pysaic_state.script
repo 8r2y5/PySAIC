@@ -6,5 +6,7 @@ prevChannel = ''
 USER_LIST_ORDER = nil
 COLORED_NICKS = false
 FACTION_SIZE = {}
+-- players in game per faction, counted each time the user list is drawn
+FACTION_ONLINE = {}
 USE_PDA = false
 knownIcons = {}
