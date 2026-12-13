@@ -15,7 +15,6 @@ class AppearanceTab(OptionsTab):
         self._create_chat()
         self.section("User list")
         self._create_user_list_order()
-        self.section("Chat app user list")
         self._create_app_user_list()
         self.section("In-game user list")
         self._create_in_game_user_list()
