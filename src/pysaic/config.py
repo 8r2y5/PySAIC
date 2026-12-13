@@ -98,6 +98,11 @@ def _create_default_channels() -> list[Channel]:
     ]
 
 
+# Usual port for encrypted (SSL/TLS) IRC. Used to switch SSL on when an older
+# server.yml has no "ssl" key yet.
+STANDARD_SSL_IRC_PORT = 6697
+
+
 @dataclass
 class Server:
     version: int = 1
@@ -107,6 +112,7 @@ class Server:
     previous_channel: str = Channel.name
     password: str = ""
     commands: list[str] = field(default_factory=lambda: ["MODE {nick} +x"])
+    ssl: bool = False
 
     @classmethod
     def create_default(cls):
@@ -152,6 +158,9 @@ class Server:
             previous_channel=config["previous_channel"],
             password=config.get("password", ""),
             commands=config.get("commands", []),
+            ssl=bool(
+                config.get("ssl", config["port"] == STANDARD_SSL_IRC_PORT)
+            ),
         )
 
 

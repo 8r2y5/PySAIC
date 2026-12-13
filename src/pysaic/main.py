@@ -10,13 +10,13 @@ from pprint import pprint
 
 import inject
 import yaml
-from asyncirc.server import Server
+from asyncirc.server import BasicIPServer
 
 from pysaic.config import ColorsConfig, Config
 from pysaic.entities import IncomingEvent, IncomingQueue, OutgoingQueue
 from pysaic.enums import IrcEvents
 from pysaic.history.service import ChatHistory
-from pysaic.irc_protocol import PySaicIrcProtocol
+from pysaic.irc_protocol import PySaicIrcProtocol, create_irc_ssl_context
 from pysaic.log.handlers import PySAICIRCLoggingHandler
 from pysaic.settings import (
     APP_IDENTITY,
@@ -52,9 +52,14 @@ def set_up_irc_client(loop, config):
     logger.debug("Setting up irc client")
     irc = PySaicIrcProtocol(
         [
-            Server(
-                config.server.host,
-                config.server.port,
+            # BasicIPServer, not Server: only it accepts ssl_ctx.
+            BasicIPServer(
+                host=config.server.host,
+                port=config.server.port,
+                is_ssl=config.server.ssl,
+                ssl_ctx=(
+                    create_irc_ssl_context() if config.server.ssl else None
+                ),
                 password=config.server.password,
             )
         ],

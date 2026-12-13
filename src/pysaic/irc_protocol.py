@@ -2,6 +2,7 @@ import asyncio
 import concurrent.futures
 import logging
 import socket
+import ssl
 from asyncio import AbstractEventLoop
 from itertools import cycle
 from typing import Optional, Sequence, Tuple, Union, cast
@@ -17,6 +18,23 @@ from pysaic.enums import AppEventEnum, InformationType
 from pysaic.log.utils import mask_secrets
 
 SEND_TYPE = Union[str, bytes]
+
+# Python's default cipher list plus RSA+AESGCM (AES256-GCM-SHA384,
+# AES128-GCM-SHA256). Some IRC servers, e.g. irc.slashnet.org, offer only
+# those, and Python's default leaves them out, so the handshake failed with
+# SSLV3_ALERT_HANDSHAKE_FAILURE. Forward-secret ciphers stay preferred;
+# TLS 1.2 minimum and certificate checks are unchanged.
+IRC_TLS_CIPHERS = (
+    "@SECLEVEL=2:ECDH+AESGCM:ECDH+CHACHA20:ECDH+AES:DHE+AES:RSA+AESGCM"
+    ":!aNULL:!eNULL:!aDSS:!SHA1:!AESCCM"
+)
+
+
+def create_irc_ssl_context() -> ssl.SSLContext:
+    ssl_context = ssl.create_default_context()
+    ssl_context.minimum_version = ssl.TLSVersion.TLSv1_2
+    ssl_context.set_ciphers(IRC_TLS_CIPHERS)
+    return ssl_context
 
 
 logger = logging.getLogger(__name__)
@@ -170,6 +188,26 @@ class PySaicIrcProtocol(IrcProtocol):
             )
 
             return False
+        except ssl.SSLError as error:
+            # Must come before ConnectionError: a failed certificate check or
+            # TLS handshake is an SSLError (an OSError), which the plain
+            # ConnectionError branch would not catch.
+            if self.logger:
+                self.logger.exception(
+                    "Secure (SSL) connection to %s:%s failed (%s)",
+                    self.server.connection.host,
+                    self.server.connection.port,
+                    error,
+                )
+            incoming_queue.put_nowait(
+                IncomingEvent.create_app_event(
+                    AppEventEnum.CONNECTION_TO_SERVER_ISSUE,
+                    "Secure (SSL) connection failed. Check that the server "
+                    "supports SSL on this port and that host is its real name.",
+                )
+            )
+
+            return False
         except (ConnectionError, socket.gaierror) as error:
             if self.logger:
                 self.logger.exception(
@@ -189,9 +227,10 @@ class PySaicIrcProtocol(IrcProtocol):
 
         if self.logger:
             self.logger.info(
-                "Connected to %s:%s",
+                "Connected to %s:%s (%s)",
                 self.server.connection.host,
                 self.server.connection.port,
+                "SSL" if self.server.connection.is_ssl else "plain",
             )
         return True
 
