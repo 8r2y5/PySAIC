@@ -217,8 +217,8 @@ You can connect to any IRC server, not only the one Chernobyl Relay Chat uses. T
 This is what the file looks like. The text after `#` explains each line and is not needed in your file:
 ```yaml
 host: irc.slashnet.org            # server address
-port: 6667                        # server port
-ssl: false                        # true for an encrypted (SSL/TLS) port, usually 6697
+port: 6697                        # server port
+ssl: true                         # encrypted (SSL/TLS) connection, false for a plain port, usually 6667
 password: ''                      # server password, leave empty unless the server needs one
 channels:                         # channels you can pick from in the app
 - name: '#crcr_english'           # channel name, must start with #
@@ -233,7 +233,7 @@ commands:                         # see "Custom IRC commands on connect" below
 
 Good to know:
 - `host`, `port`, `channels` and `previous_channel` must all be there, otherwise PySAIC won't start.
-- To use an encrypted (SSL/TLS) connection, set `ssl: true` and the server's SSL port, usually `6697`. The normal port, usually `6667`, needs `ssl: false`. The two must match: plain on an SSL port (or SSL on a plain port) gets you disconnected right after connecting. If your file has no `ssl` line yet, PySAIC turns SSL on for port `6697` and off for any other port.
+- To use an encrypted (SSL/TLS) connection, set `ssl: true` and the server's SSL port, usually `6697`. The normal port, usually `6667`, needs `ssl: false`. The two must match: plain on an SSL port (or SSL on a plain port) gets you disconnected right after connecting. New installs use the encrypted port `6697` with `ssl: true`. A file from an older PySAIC keeps its plain connection: PySAIC adds `ssl: false` to it, so switch it to `true` (and the port to `6697`) yourself if you want encryption.
 - With SSL on, PySAIC checks the server's certificate, so `host` must be the server's real name (for example `irc.slashnet.org`, not an IP address).
 - The `password` here is the server's password. Your own nick and its password are not in this file: set them in `Options` -> `Profile` (see [Ability to identify with IRC server](#ability-to-identify-with-irc-server)).
 - Your chat history is kept separately for each server.

@@ -98,21 +98,16 @@ def _create_default_channels() -> list[Channel]:
     ]
 
 
-# Usual port for encrypted (SSL/TLS) IRC. Used to switch SSL on when an older
-# server.yml has no "ssl" key yet.
-STANDARD_SSL_IRC_PORT = 6697
-
-
 @dataclass
 class Server:
-    version: int = 1
+    version: int = 2
     host: str = "irc.slashnet.org"
-    port: int = 6667
+    port: int = 6697
     channels: list[Channel] = field(default_factory=_create_default_channels)
     previous_channel: str = Channel.name
     password: str = ""
     commands: list[str] = field(default_factory=lambda: ["MODE {nick} +x"])
-    ssl: bool = False
+    ssl: bool = True
 
     @classmethod
     def create_default(cls):
@@ -132,6 +127,9 @@ class Server:
             if not config:
                 config = cls.create_default()
                 should_save = True
+            elif config.get("version", 1) < cls.version:
+                config = cls._migrate_to_current_version(config)
+                should_save = True
 
         instance = cls._create_instance_from_config(config)
         if should_save is True:
@@ -143,8 +141,33 @@ class Server:
             yaml.dump(asdict(self), file)
 
     @classmethod
+    def _migrate_to_current_version(cls, config: dict) -> dict:
+        migrated_config = dict(config)
+        while (
+            config_version := migrated_config.get("version", 1)
+        ) < cls.version:
+            match config_version:
+                case 1:
+                    migrated_config = cls._migrate_from_version_1(
+                        migrated_config
+                    )
+                case _:
+                    logger.warning(
+                        "Unknown server.yml version %s, not migrating",
+                        config_version,
+                    )
+                    break
+        return migrated_config
+
+    @staticmethod
+    def _migrate_from_version_1(config: dict) -> dict:
+        # Version 2 added "ssl" (encrypted connection), off for older files.
+        return {**config, "ssl": False, "version": 2}
+
+    @classmethod
     def _create_instance_from_config(cls, config: dict):
         return cls(
+            version=config.get("version", cls.version),
             host=config["host"],
             port=config["port"],
             channels=[
@@ -158,9 +181,7 @@ class Server:
             previous_channel=config["previous_channel"],
             password=config.get("password", ""),
             commands=config.get("commands", []),
-            ssl=bool(
-                config.get("ssl", config["port"] == STANDARD_SSL_IRC_PORT)
-            ),
+            ssl=bool(config.get("ssl", cls.ssl)),
         )
 
 

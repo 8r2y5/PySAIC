@@ -20,7 +20,7 @@
  - **Trading:**
    - When another player sends you a trade request, you now get a message saying who it is and how to accept: type `/trade <their nick>` within 30 seconds. It shows once per request, so nobody can flood you with them.
  - **In-game player list:** right-click a player in the in-game chat window to send them a direct message or start a trade.
- - **Encrypted connections:** PySAIC can now connect to IRC servers over SSL/TLS. Set `ssl: true` in `server.yml` and use the server's SSL port (usually `6697`). If your `server.yml` has no `ssl` line, SSL turns on by itself for port `6697`.
+ - **Encrypted connections:** PySAIC can now connect to IRC servers over SSL/TLS. Set `ssl: true` in `server.yml` and use the server's SSL port (usually `6697`). New installs connect encrypted by default (port `6697`). Your existing `server.yml` keeps working as before: it gets `ssl: false` added, so set it to `true` and the port to `6697` if you want encryption.
 ### What changed:
  - **Trading:** the old list-style trade window is gone. Trades always open in the drag-and-drop window.
  - **In-game user list:** with the **PySAIC card** style, each player now shows their nick, the full map name and, on a third line, where on the map they are (e.g. "Rookie Village"). The compact style shows the nick and the map. The short map names like "(AW)" and the **Show map region instead of map** option are gone.
