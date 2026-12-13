@@ -22,7 +22,10 @@ from pysaic.enums import AppEventEnum, IrcEvents, NetworkDestroyReasonEnum
 from pysaic.log.utils import escape_stand_and_end
 from pysaic.router.incoming_router import IncomingRouter
 from pysaic.state import State
-from pysaic.use_cases.common import join_previous_channel
+from pysaic.use_cases.common import (
+    join_previous_channel,
+    previous_channel_password,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -463,7 +466,12 @@ async def handle_kick(conn, message, config, incoming_queue, state=None):
     if state is not None:
         our_nicks.add(state.nick.lower())
     if kicked_nick.lower() in our_nicks:
-        await conn._send(f"JOIN {config.server.previous_channel}")
+        # a password-protected channel needs its key to get back in
+        rejoin = f"JOIN {config.server.previous_channel}"
+        channel_password = previous_channel_password(config)
+        if channel_password:
+            rejoin += f" {channel_password}"
+        await conn._send(rejoin)
 
 
 def handle_incoming_event(state, event, ui, pysaic_config):
