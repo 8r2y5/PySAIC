@@ -58,7 +58,7 @@ Beyond basic chat, PySAIC adds deep gameplay integration—including **cross-mod
 - **See other players in-game**
   - Online status, avatar and faction (works with [CRCR / Chernobyl Relay Chat Rebirth](https://github.com/8r2y5/Chernobyl-Relay-Chat-Rebirth) players too).
   - For **PySAIC** players also: map, rank, reputation, AFK status and whether they are underground or in an emission.
-  - Pick how players look in the in-game list and how they are sorted in `Options` -> `Appearance` -> **Display type** and **Sort order**. With the **PySAIC Card** style, each player shows their nick, the map and, on a third line, where on the map they are, e.g. "Rookie Village".
+  - Pick how players look in the in-game list in `Options` -> `Appearance` -> **Display type**, and how players are sorted, in the app and in game, in **Sort order**. With the **PySAIC Card** style, each player shows their nick, the map and, on a third line, where on the map they are, e.g. "Rookie Village".
   - Right-click a player in the in-game chat window to send them a private message or start a trade.
   - Faction colored nicknames in the user list (can be turned off in `Options` -> `Appearance` -> **Faction colored nicks**).
   - Hover over a player in the app's user list to see their reputation, map and region.

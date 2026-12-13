@@ -358,14 +358,6 @@ _SAIC_STATES: dict[NetworkDestroyReasonEnum, SAICStateEnum] = {
 }
 
 
-class UserListDisplayModeEnum(StrEnum):
-    NamesInAlphabeticalOrder = "Names in alphabetical order"
-    NamesInReverseAlphabeticalOrder = "Names in reverse alphabetical order"
-    OnlineFirstInAlphabeticalOrder = "Online first in alphabetical order"
-    GroupByFactionAndName = "Group by faction and name"
-    GroupByFactionWithCounter = "Group by faction with counter"
-
-
 class NestedEnum(Enum):
     def __new__(cls, *args):
         obj = object.__new__(cls)

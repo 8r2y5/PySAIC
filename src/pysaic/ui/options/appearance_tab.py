@@ -2,8 +2,6 @@ import logging
 from tkinter import BooleanVar, Frame, StringVar
 
 from pysaic.config import InGameUserDisplayEnum, InGameUserDisplayOrderEnum
-from pysaic.controllers.ui.user_list import DISPLAY_MODES_MAP
-from pysaic.enums import UserListDisplayModeEnum
 from pysaic.ui.options.base_tab import OptionsTab
 
 logger = logging.getLogger(__name__)
@@ -15,6 +13,8 @@ class AppearanceTab(OptionsTab):
         self._create_theme()
         self.section("Chat")
         self._create_chat()
+        self.section("User list")
+        self._create_user_list_order()
         self.section("Chat app user list")
         self._create_app_user_list()
         self.section("In-game user list")
@@ -78,21 +78,39 @@ class AppearanceTab(OptionsTab):
                 self.show_less_information_var.get()
             )
 
-    def _create_app_user_list(self):
-        self.user_list_display_var = StringVar(
-            self, value=self.config.user_list_display
+    def _create_user_list_order(self):
+        # one Sort order for the app's user list and the in-game one
+        self.user_list_order_var = StringVar(
+            self, value=self.config.in_game_users_display_order
         )
+        self.add_option_menu(
+            "Sort order",
+            self.user_list_order_var,
+            [
+                InGameUserDisplayOrderEnum.Nick.value,
+                InGameUserDisplayOrderEnum.Faction.value,
+                InGameUserDisplayOrderEnum.Faction_Counter.value,
+                InGameUserDisplayOrderEnum.OnlineStatus.value,
+            ],
+            18,
+        )
+
+        @self.options.add_save_callback
+        def save_user_list_order():
+            logger.debug(
+                "in_game_users_display_order: %r",
+                self.user_list_order_var.get(),
+            )
+            self.config.in_game_users_display_order = (
+                InGameUserDisplayOrderEnum(self.user_list_order_var.get())
+            )
+
+    def _create_app_user_list(self):
         self.turn_off_bold_font_user_var = BooleanVar(
             value=self.config.font.turn_off_bold_font_username_in_list
         )
         self.enable_irc_user_display_var = BooleanVar(
             self, value=self.config.enable_irc_user_display
-        )
-        self.add_option_menu(
-            "Display mode",
-            self.user_list_display_var,
-            [x.value for x in DISPLAY_MODES_MAP.keys()],
-            30,
         )
         self.add_check(
             "Turn off bold names in user list",
@@ -104,12 +122,6 @@ class AppearanceTab(OptionsTab):
 
         @self.options.add_save_callback
         def save_app_user_list():
-            logger.debug(
-                "user_list_display: %r", self.user_list_display_var.get()
-            )
-            self.config.user_list_display = UserListDisplayModeEnum(
-                self.user_list_display_var.get()
-            )
             logger.debug(
                 "turn_off_bold_font_user: %r",
                 self.turn_off_bold_font_user_var.get(),
@@ -129,9 +141,6 @@ class AppearanceTab(OptionsTab):
         self.in_game_display_var = StringVar(
             self, value=self.config.in_game_users_display
         )
-        self.in_game_display_order_var = StringVar(
-            self, value=self.config.in_game_users_display_order
-        )
         self._faction_colored_nicks = BooleanVar(
             value=self.config.faction_colored_nicks
         )
@@ -139,17 +148,6 @@ class AppearanceTab(OptionsTab):
             "Display type",
             self.in_game_display_var,
             [enum.value for enum in InGameUserDisplayEnum],
-            18,
-        )
-        self.add_option_menu(
-            "Sort order",
-            self.in_game_display_order_var,
-            [
-                InGameUserDisplayOrderEnum.Nick.value,
-                InGameUserDisplayOrderEnum.Faction.value,
-                InGameUserDisplayOrderEnum.Faction_Counter.value,
-                InGameUserDisplayOrderEnum.OnlineStatus.value,
-            ],
             18,
         )
         self.add_check("Faction colored nicks", self._faction_colored_nicks)
@@ -161,15 +159,6 @@ class AppearanceTab(OptionsTab):
             )
             self.config.in_game_users_display = InGameUserDisplayEnum(
                 self.in_game_display_var.get()
-            )
-            logger.debug(
-                "in_game_users_display_order: %r",
-                self.in_game_display_order_var.get(),
-            )
-            self.config.in_game_users_display_order = (
-                InGameUserDisplayOrderEnum(
-                    self.in_game_display_order_var.get()
-                )
             )
             logger.debug(
                 "faction_colored_nicks: %r", self._faction_colored_nicks.get()

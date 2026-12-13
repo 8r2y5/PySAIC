@@ -4,7 +4,7 @@ from tkinter import END, Scrollbar, Text
 import inject
 
 from pysaic.config import Config
-from pysaic.controllers.ui.user_list import DISPLAY_MODES_MAP
+from pysaic.controllers.ui.user_list import USER_LIST_ORDERS
 from pysaic.ui.app import App
 from pysaic.use_cases.ui.utils import enable_disable
 
@@ -34,7 +34,7 @@ class UpdateUsersUseCase:
         with enable_disable(self.users_list, tail=False):
             self.users_list.delete("0.0", END)
 
-            DISPLAY_MODES_MAP[config.user_list_display](
+            USER_LIST_ORDERS[config.in_game_users_display_order](
                 config, self.users_list, self.chat_users
             ).write()
 

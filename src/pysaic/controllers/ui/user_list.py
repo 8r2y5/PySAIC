@@ -2,13 +2,9 @@ import logging
 from collections import Counter
 from tkinter import END
 
+from pysaic.config import InGameUserDisplayOrderEnum
 from pysaic.entities import ChatUser
-from pysaic.enums import (
-    FactionsEnum,
-    NetworkDestroyReasonEnum,
-    SAICStateEnum,
-    UserListDisplayModeEnum,
-)
+from pysaic.enums import FactionsEnum, NetworkDestroyReasonEnum, SAICStateEnum
 
 ONLINE_ICON = "●"
 OFFLINE_ICON = "○"
@@ -61,7 +57,9 @@ class SortedMixin:
         self.new_line = "\n"
 
 
-class NamesInAlphabeticalOrder(SortedMixin):
+class SortByNick(SortedMixin):
+    """Nick: everyone by name, no faction groups."""
+
     @property
     def sorted_users(self):
         return sorted(
@@ -73,7 +71,9 @@ class NamesInAlphabeticalOrder(SortedMixin):
             self._add_user(chat_user)
 
 
-class OnlineFirstInAlphabeticalOrder(NamesInAlphabeticalOrder):
+class SortByOnlineStatus(SortByNick):
+    """Online Status: players in game first, each part by name, no groups."""
+
     @property
     def sorted_users(self):
         return sorted(
@@ -85,40 +85,14 @@ class OnlineFirstInAlphabeticalOrder(NamesInAlphabeticalOrder):
         )
 
 
-class NamesInReverseAlphabeticalOrder(NamesInAlphabeticalOrder):
-    @property
-    def sorted_users(self):
-        return sorted(
-            self.users.values(),
-            key=lambda chat_user: chat_user.name.lower(),
-            reverse=True,
-        )
+class SortByFaction(SortedMixin):
+    """
+    Faction: grouped by faction, biggest faction first, whether its players
+    are in game or not.
+    """
 
+    show_counter = False
 
-class GroupByFactionAndName(SortedMixin):
-    def __init__(self, config, users_list, users):
-        super().__init__(config, users_list, users)
-        self.counter = Counter(
-            [chat_user.faction for chat_user in self.users.values()]
-        )
-
-    def sort_by(self, chat_user: ChatUser):
-        faction = get_faction_tag(chat_user.faction)
-        # Anonymous is a placeholder for "no faction", so it always goes
-        # last. Biggest faction first, whether its players are in game or not
-        return (
-            1 if faction == FactionsEnum.Anonymous.name else 0,
-            -self.counter[chat_user.faction],
-            faction,
-            chat_user.name.lower(),
-        )
-
-    def write(self):
-        for chat_user in sorted(self.users.values(), key=self.sort_by):
-            self._add_user(chat_user)
-
-
-class GroupByFactionWithCounter(SortedMixin):
     def __init__(self, config, users_list, users):
         super().__init__(config, users_list, users)
         self.counter = Counter(
@@ -131,18 +105,20 @@ class GroupByFactionWithCounter(SortedMixin):
                 if chat_user.in_game
             ]
         )
-        # we need to override _add_user section will be first item
+        # the faction header is the first line, so every user starts on a
+        # new line
         self.new_line = "\n"
+
+    def faction_order(self, chat_user: ChatUser) -> tuple[int, ...]:
+        return (-self.counter[chat_user.faction],)
 
     def sort_by(self, chat_user: ChatUser):
         faction = get_faction_tag(chat_user.faction)
         # Anonymous is a placeholder for "no faction", so it always goes
-        # last. The faction with the most players in game first; same number
-        # in game: bigger faction first (3 online > 2 online and 1 offline)
+        # last, whatever its size. Inside a faction: in game first, by name.
         return (
             1 if faction == FactionsEnum.Anonymous.name else 0,
-            -self.online_counter[chat_user.faction],
-            -self.counter[chat_user.faction],
+            *self.faction_order(chat_user),
             faction,
             -int(chat_user.in_game),
             chat_user.name.lower(),
@@ -151,9 +127,7 @@ class GroupByFactionWithCounter(SortedMixin):
     def write(self):
         last_group = None
         section_new_line = ""
-        users_sorted = sorted(
-            self.users.values(), key=self.sort_by, reverse=False
-        )
+        users_sorted = sorted(self.users.values(), key=self.sort_by)
         for chat_user in users_sorted:
             faction_tag = get_faction_tag(chat_user.faction)
             if last_group != faction_tag:
@@ -161,25 +135,36 @@ class GroupByFactionWithCounter(SortedMixin):
                 self.users_list.insert(
                     END, f"{section_new_line}{display_tag}", faction_tag
                 )
-                self.users_list.insert(
-                    END, f" ({self.counter[chat_user.faction]})", "Text"
-                )
+                if self.show_counter:
+                    self.users_list.insert(
+                        END, f" ({self.counter[chat_user.faction]})", "Text"
+                    )
                 last_group = faction_tag
                 section_new_line = "\n"
 
             self._add_user(chat_user)
 
 
-DISPLAY_MODES_MAP = {
-    UserListDisplayModeEnum.NamesInAlphabeticalOrder: NamesInAlphabeticalOrder,
-    UserListDisplayModeEnum.NamesInReverseAlphabeticalOrder: (
-        NamesInReverseAlphabeticalOrder
-    ),
-    UserListDisplayModeEnum.OnlineFirstInAlphabeticalOrder: (
-        OnlineFirstInAlphabeticalOrder
-    ),
-    UserListDisplayModeEnum.GroupByFactionAndName: GroupByFactionAndName,
-    UserListDisplayModeEnum.GroupByFactionWithCounter: (
-        GroupByFactionWithCounter
-    ),
+class SortByFactionCounter(SortByFaction):
+    """
+    Faction Counter: grouped by faction with the number of players, the
+    faction with the most players in game first; same number in game: bigger
+    faction first (3 online > 2 online and 1 offline).
+    """
+
+    show_counter = True
+
+    def faction_order(self, chat_user: ChatUser) -> tuple[int, ...]:
+        return (
+            -self.online_counter[chat_user.faction],
+            -self.counter[chat_user.faction],
+        )
+
+
+# The same Sort order option drives the in-game list and the app list
+USER_LIST_ORDERS = {
+    InGameUserDisplayOrderEnum.Nick: SortByNick,
+    InGameUserDisplayOrderEnum.Faction: SortByFaction,
+    InGameUserDisplayOrderEnum.Faction_Counter: SortByFactionCounter,
+    InGameUserDisplayOrderEnum.OnlineStatus: SortByOnlineStatus,
 }

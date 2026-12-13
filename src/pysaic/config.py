@@ -12,7 +12,6 @@ from pysaic.enums import (
     DeathReportTypeEnum,
     DisconnectOnNetworkDestructionSetting,
     FactionsEnum,
-    UserListDisplayModeEnum,
 )
 from pysaic.history.types import (
     DEFAULT_RETENTION_DAYS,
@@ -415,9 +414,6 @@ class Config:
         )
     )
     block_money_transfer: bool = BoolField(default=True)
-    user_list_display: str = EnumField(
-        UserListDisplayModeEnum.GroupByFactionWithCounter
-    )
     accept_dms_from_not_in_the_channel: bool = BoolField(default=False)
     avatar: str = EnumField(AvatarEnum.faction_and_name_based)
     current_avatar: str = ConfigField(f"crc_icon_{FactionsEnum.Loner.value}_1")

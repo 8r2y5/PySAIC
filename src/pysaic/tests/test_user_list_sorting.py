@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import Mock
 
-from pysaic.controllers.ui.user_list import GroupByFactionWithCounter
+from pysaic.controllers.ui.user_list import SortByFactionCounter
 
 # Assuming pysaic.entities and pysaic.enums are accessible
 from pysaic.entities import ChatUser
@@ -46,7 +46,7 @@ class TestGroupByFactionWithCounterSorting(unittest.TestCase):
             irc_mode="",
         )
 
-        # Users dictionary for GroupByFactionWithCounter
+        # Users dictionary for SortByFactionCounter
         users = {
             "Alice": online_user_a,
             "Bob": offline_user_b,
@@ -58,7 +58,7 @@ class TestGroupByFactionWithCounterSorting(unittest.TestCase):
         mock_config = Mock()
         mock_users_list = Mock()
 
-        sorter = GroupByFactionWithCounter(mock_config, mock_users_list, users)
+        sorter = SortByFactionCounter(mock_config, mock_users_list, users)
 
         # Create a list of users to be sorted
         unsorted_users = [
@@ -147,7 +147,7 @@ class TestGroupByFactionWithCounterSorting(unittest.TestCase):
         mock_config = Mock()
         mock_users_list = Mock()
 
-        sorter = GroupByFactionWithCounter(mock_config, mock_users_list, users)
+        sorter = SortByFactionCounter(mock_config, mock_users_list, users)
 
         unsorted_users = [
             Alice_user,
