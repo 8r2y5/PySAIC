@@ -34,6 +34,7 @@
  - **User list:** players caught in a psy storm now show the same lightning icon as players caught in an emission, and the icons use the **Emission / Psy storm** and **Underground** colors from your theme.
  - **Commands:** `/blockword del <word>` removes the word again (before, nothing happened), and `/help blockword` and `/help whowas` show the right description.
  - **Death reports:** a player's nick at the start of a death report keeps its exact spelling ("brzys died..." no longer becomes "Brzys died...").
+ - **Connecting:** new installs no longer get a "No such nick/channel" error right after connecting. Your existing `server.yml` keeps the old line: change `MODE +x {nick}` to `MODE {nick} +x` under `commands` (or remove it) to get rid of the error.
 
 ## `0.3.0b17` - 2026-12-01
 ### What's new:

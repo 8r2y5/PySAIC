@@ -206,10 +206,36 @@ You can give them names yourself in `%appdata%\PySAIC\res\death_regions_custom.x
 If you name places, please share them on our Discord so everyone can have them.
 
 # Connecting to different IRC servers
-You can connect to any IRC server, not only the one Chernobyl Relay Chat uses.
-When PySAIC starts, it creates a `server.yml` file in `%appdata%\PySAIC` (if a `server.yml` is next to `pysaic.exe`, that one is used instead).
-You can edit this file to change the server, port and other connection settings. You can also add, remove or change channels.
-You can share this file with other players to connect to the same server and channels.
+You can connect to any IRC server, not only the one Chernobyl Relay Chat uses. The server, port and channels are set in a file called `server.yml`.
+
+**Where the file is:** PySAIC creates `server.yml` in `%appdata%\PySAIC` the first time it starts. If you put a `server.yml` next to `pysaic.exe`, PySAIC uses that one instead, which is handy when you want to hand a ready file to your friends.
+
+**Before you edit it:**
+- Close PySAIC first. PySAIC saves this file again when you switch channels or save the Options, so changes made while it is running get lost, and so do any comments (lines starting with `#`).
+- Keep a copy of your edited file. If PySAIC can't read it (for example a missing space or quote breaks the layout), it replaces it with the default one.
+
+This is what the file looks like. The text after `#` explains each line and is not needed in your file:
+```yaml
+host: irc.slashnet.org            # server address
+port: 6667                        # server port
+password: ''                      # server password, leave empty unless the server needs one
+channels:                         # channels you can pick from in the app
+- name: '#crcr_english'           # channel name, must start with #
+  description: English Moderated  # how the channel is shown in the app, each one must be different
+- name: '#my_community'
+  description: My Community
+  password: 'secret'              # only for channels that need a password
+previous_channel: '#crcr_english' # channel joined on start, must be one of the names above
+commands:                         # see "Custom IRC commands on connect" below
+- MODE {nick} +x
+```
+
+Good to know:
+- `host`, `port`, `channels` and `previous_channel` must all be there, otherwise PySAIC won't start.
+- Only plain connections work. Encrypted (SSL/TLS) ports, usually `6697`, are not supported, so use the server's normal port, usually `6667`.
+- The `password` here is the server's password. Your own nick and its password are not in this file: set them in `Options` -> `Profile` (see [Ability to identify with IRC server](#ability-to-identify-with-irc-server)).
+- Your chat history is kept separately for each server.
+- You can share this file with other players so they connect to the same server and channels.
 
 ## **Twitch Connection Guide**
 
@@ -219,16 +245,16 @@ This guide will walk you through connecting PySAIC to Twitch chat.
 
 ### **Example Configuration**
 
-First, here's a complete example of the `server.yml` file for a Twitch connection. You will change it to your own account details.
+First, here's a complete example of the `server.yml` file for a Twitch connection. Change `your_twitch_username` and the token to your own.
 
 ```yaml
-server: 'irc.chat.twitch.tv'
+host: 'irc.chat.twitch.tv'
 port: 6667
-nick: 'your_twitch_username'
 password: 'oauth:your_oauth_token'
 channels:
   - description: 'Your Channel'
     name: '#your_twitch_username'
+previous_channel: '#your_twitch_username'
 commands:
   - "CAP REQ :twitch.tv/membership twitch.tv/tags twitch.tv/commands"
 ```
@@ -239,13 +265,14 @@ commands:
 
 1.  **Create a Twitch Account:** If you don't already have one, create a free Twitch account.
 2.  **Generate an OAuth Token:** Go to [Twitch Token Generator](https://twitchtokengenerator.com/) to generate a password for your account. This is a special token that Twitch needs for chat connections.
-3.  **Configure `server.yml`:** Open the `server.yml` file and update the following settings:
-      * `server`: Set to `irc.chat.twitch.tv`
+3.  **Set your name:** Start PySAIC, open `Options` -> `Profile` and set your name to your **Twitch username** (all lowercase). Then close PySAIC.
+4.  **Configure `server.yml`:** Open the `server.yml` file and update the following settings:
+      * `host`: Set to `irc.chat.twitch.tv`
       * `port`: Set to `6667`
-      * `nick`: Set to your **Twitch username** (all lowercase)
       * `password`: Set to the **OAuth token** you generated. Be sure to include the `oauth:` prefix.
-      * `channels`: Set to the channels you want to join. A channel name must start with a `#`, for example, `#your_twitch_username`.
-4.  **Request extra Twitch info:** To see things like user badges, add the following line to the `commands` section in your `server.yml` file.
+      * `channels`: Set to the channels you want to join. A channel name must start with a `#`, for example, `#your_twitch_username`. Each channel also needs a `description`, which is how it is shown in the app.
+      * `previous_channel`: Set to the channel you want to join when PySAIC starts. It must be one of your `channels`.
+5.  **Request extra Twitch info:** To see things like user badges, add the following line to the `commands` section in your `server.yml` file.
     ```
     commands:
       - "CAP REQ :twitch.tv/membership twitch.tv/tags twitch.tv/commands"
@@ -254,7 +281,7 @@ commands:
       * `twitch.tv/membership`: Lets you see users joining and leaving.
       * `twitch.tv/tags`: Gives you extra info like user badges, color and display name.
       * `twitch.tv/commands`: Lets you see hosts, raids and similar events.
-5.  **Restart PySAIC:** Save the `server.yml` file and restart PySAIC. You should now be connected to Twitch chat and ready to chat.
+6.  **Start PySAIC:** Save the `server.yml` file and start PySAIC. You should now be connected to Twitch chat and ready to chat.
 
 # Custom Avatar / Profile Picture
 In `Options` -> `Profile` you can set your own avatar. Uploading or creating a new one requires restarting the game.
@@ -263,8 +290,9 @@ Custom avatars are shown only to you, other players will see the default avatar 
 # Custom IRC commands on connect
 You can add your own IRC commands that run when PySAIC connects to the server.
 This can be useful for requesting extra features from the server or setting user modes.
-To add them, edit the `server.yml` file and add your commands under the `commands` section, one command per line.
-By default, the following commands are included:
+To add them, close PySAIC, edit the `server.yml` file and add your commands under the `commands` section, one command per line, each starting with `- `.
+`{nick}` is replaced with your current nick. Put a command in quotes if it contains a `:` or `#`.
+By default, the following command is included (it hides your IP address on servers that support it):
 ```yaml
 commands:
   - MODE {nick} +x

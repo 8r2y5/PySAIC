@@ -106,7 +106,7 @@ class Server:
     channels: list[Channel] = field(default_factory=_create_default_channels)
     previous_channel: str = Channel.name
     password: str = ""
-    commands: list[str] = field(default_factory=lambda: ["MODE +x {nick}"])
+    commands: list[str] = field(default_factory=lambda: ["MODE {nick} +x"])
 
     @classmethod
     def create_default(cls):
