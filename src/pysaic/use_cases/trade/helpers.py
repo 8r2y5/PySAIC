@@ -48,7 +48,34 @@ class TradeHelpers:
         send_as: IrcEvents = IrcEvents.PRIVMSG,
         on_sent=None,
     ):
-        """Constructs and queues a standardized SAICTRADE CTCP message."""
+        """
+        Constructs and queues a standardized SAICTRADE CTCP message. Returns
+        the queued event, so a line still waiting in the (rate limited) queue
+        can be rewritten with _rewrite_queued_ctcp.
+        """
+        content = TradeHelpers._trade_ctcp_content(
+            action, session_id, *payload_parts
+        )
+        logger.info(
+            "Sending trade CTCP to %s (%s): %s",
+            target,
+            send_as.value if hasattr(send_as, "value") else send_as,
+            content,
+        )
+        event = OutgoingCTCP(
+            target=target,
+            content=content,
+            send_as=send_as,
+            on_sent=on_sent,
+        )
+        outgoing_queue.put_nowait(event)
+        return event
+
+    @staticmethod
+    def _trade_ctcp_content(
+        action: SAICTrade, session_id: str, *payload_parts: object
+    ) -> str:
+        """SAICTRADE.<ACTION> <version>/<session_id>[/<payload>...]"""
         suffix = (
             ("/" + "/".join(str(part) for part in payload_parts))
             if payload_parts
@@ -58,21 +85,20 @@ class TradeHelpers:
             action.name if isinstance(action, SAICTrade) else str(action)
         )
         action_str = getattr(SAICCTCPEnum.SAICTrade, action_name, action_name)
-        content = f"{action_str} {PROTOCOL_VERSION}/{session_id}{suffix}"
-        logger.info(
-            "Sending trade CTCP to %s (%s): %s",
-            target,
-            send_as.value if hasattr(send_as, "value") else send_as,
-            content,
-        )
-        outgoing_queue.put_nowait(
-            OutgoingCTCP(
-                target=target,
-                content=content,
-                send_as=send_as,
-                on_sent=on_sent,
-            )
-        )
+        return f"{action_str} {PROTOCOL_VERSION}/{session_id}{suffix}"
+
+    @classmethod
+    def _rewrite_queued_ctcp(
+        cls,
+        event: OutgoingCTCP,
+        action: SAICTrade,
+        session_id: str,
+        *payload_parts: object,
+    ):
+        """New content for a CTCP line that hasn't left the send queue yet."""
+        content = cls._trade_ctcp_content(action, session_id, *payload_parts)
+        logger.info("Updating queued trade CTCP: %s", content)
+        event.content = OutgoingCTCP(target="", content=content).content
 
     @staticmethod
     def _serialize_item_details(item: TradeItem) -> tuple[str, str, str]:
@@ -183,12 +209,21 @@ class TradeHelpers:
 
     @staticmethod
     def _offer_in_flight(session: TradeSession) -> bool:
-        """True while some item is still being checked or streamed."""
+        """True while some item is still being checked, streamed or recounted."""
         return bool(
             session.partial_partner_items
             or session.awaiting_detail_check
             or session.awaiting_partner_check
+            or session.queued_amount_updates
         )
+
+    @staticmethod
+    def _check_signature(item: TradeItem) -> tuple[str, ...]:
+        """
+        What a CHECK of this item asks the partner's game about: the item
+        section, then its attachment sections (spawned as separate items).
+        """
+        return (item.item_id, *sorted(item.attachments.values()))
 
     @classmethod
     def _reject_stale_acceptance(

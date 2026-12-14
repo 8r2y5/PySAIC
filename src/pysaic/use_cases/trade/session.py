@@ -8,6 +8,7 @@ from datetime import datetime, timedelta
 
 import inject
 
+from pysaic.config import Config
 from pysaic.controllers import game as game_controller
 from pysaic.entities import IncomingQueue, OutgoingQueue
 from pysaic.enums import IrcEvents, SAICTrade
@@ -85,6 +86,7 @@ class TradeSessionLifecycle(TradeHelpers):
         state: State,
         incoming_queue: IncomingQueue,
         outgoing_queue: OutgoingQueue,
+        config: Config,
     ) -> bool:
         """
         Handles user executing /trade <target>.
@@ -96,6 +98,13 @@ class TradeSessionLifecycle(TradeHelpers):
             state.nick,
             state.is_game_running,
         )
+
+        if config.block_trades:
+            cls._send_info(
+                incoming_queue,
+                "Trades are blocked. Change it in Options > Gameplay.",
+            )
+            return False
 
         if not state.is_game_running:
             logger.warning("initiate_trade: game is not running")
@@ -251,7 +260,9 @@ class TradeSessionLifecycle(TradeHelpers):
                 state.pending_outgoing_trades.pop(target, None)
                 logger.debug("Trade request with %s expired.", target)
                 cls._send_info(
-                    incoming_queue, f"Trade request with {target} expired."
+                    incoming_queue,
+                    f"Trade request with {target} expired. They may have"
+                    " trades blocked, or an older PySAIC version.",
                 )
 
     @classmethod

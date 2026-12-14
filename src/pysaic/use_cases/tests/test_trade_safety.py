@@ -56,6 +56,7 @@ class Side:
             trade=None,
             pending_incoming_trades={},
             pending_outgoing_trades={},
+            trade_version_notices={},
             pending_trade_deliveries=[],
             clean_expired_trades=lambda: None,
         )
@@ -219,7 +220,7 @@ def test_accept_blocked_while_items_in_flight(sides, game):
 
 def test_commit_without_acceptance_is_ignored(sides, game):
     a, b = sides
-    a.receive("Actor_B", "SAICTRADE.COMMIT 1/" + a.state.trade.session_id)
+    a.receive("Actor_B", "SAICTRADE.COMMIT 2/" + a.state.trade.session_id)
     assert a.state.trade.partner_finalized is False
 
 
@@ -237,32 +238,32 @@ def test_offer_change_after_finalize_aborts(sides, game):
 
 def test_accept_req_while_busy_gets_cancel(sides, game):
     a, _ = sides
-    a.receive("Actor_C", "SAICTRADE.ACCEPT_REQ 1/BEEF")
+    a.receive("Actor_C", "SAICTRADE.ACCEPT_REQ 2/BEEF")
     assert a.state.trade.partner_nick == "Actor_B"
     sent = a.take_ctcps()
-    assert sent == [("Actor_C", "SAICTRADE.CANCEL 1/BEEF/trade_aborted")]
+    assert sent == [("Actor_C", "SAICTRADE.CANCEL 2/BEEF/trade_aborted")]
 
 
 def test_accept_req_without_request_gets_cancel(game):
     a = Side("Actor_A", "Actor_B")
-    a.receive("Actor_B", "SAICTRADE.ACCEPT_REQ 1/BEEF")
+    a.receive("Actor_B", "SAICTRADE.ACCEPT_REQ 2/BEEF")
     assert a.state.trade is None
     assert a.take_ctcps() == [
-        ("Actor_B", "SAICTRADE.CANCEL 1/BEEF/trade_aborted")
+        ("Actor_B", "SAICTRADE.CANCEL 2/BEEF/trade_aborted")
     ]
 
 
 def test_cancel_from_someone_else_is_ignored(sides, game):
     a, _ = sides
     session_id = a.state.trade.session_id
-    a.receive("Mallory", f"SAICTRADE.CANCEL 1/{session_id}/user_cancelled")
+    a.receive("Mallory", f"SAICTRADE.CANCEL 2/{session_id}/user_cancelled")
     assert a.state.trade is not None
 
 
 def test_partner_nick_case_does_not_matter(sides, game):
     a, _ = sides
     session_id = a.state.trade.session_id
-    a.receive("actor_b", f"SAICTRADE.CANCEL 1/{session_id}/user_cancelled")
+    a.receive("actor_b", f"SAICTRADE.CANCEL 2/{session_id}/user_cancelled")
     assert a.state.trade is None
 
 
@@ -277,7 +278,7 @@ def test_partner_rename_keeps_trade(sides, game):
     a, _ = sides
     session_id = a.state.trade.session_id
     TradeUseCase.handle_user_renamed("Actor_B", "Actor_B2", state=a.state)
-    a.receive("Actor_B2", f"SAICTRADE.CANCEL 1/{session_id}/user_cancelled")
+    a.receive("Actor_B2", f"SAICTRADE.CANCEL 2/{session_id}/user_cancelled")
     assert a.state.trade is None
 
 
@@ -297,11 +298,11 @@ def test_new_session_voids_other_outgoing_requests(game):
     session_c = a.state.pending_outgoing_trades["Actor_C"][0]
     a.take_ctcps()
 
-    a.receive("Actor_B", f"SAICTRADE.ACCEPT_REQ 1/{session_b}")
-    a.receive("Actor_C", f"SAICTRADE.ACCEPT_REQ 1/{session_c}")
+    a.receive("Actor_B", f"SAICTRADE.ACCEPT_REQ 2/{session_b}")
+    a.receive("Actor_C", f"SAICTRADE.ACCEPT_REQ 2/{session_c}")
 
     assert a.state.trade.partner_nick == "Actor_B"
-    assert ("Actor_C", f"SAICTRADE.CANCEL 1/{session_c}/trade_aborted") in (
+    assert ("Actor_C", f"SAICTRADE.CANCEL 2/{session_c}/trade_aborted") in (
         a.take_ctcps()
     )
 
@@ -322,23 +323,23 @@ def test_invalid_partner_item_is_rejected(sides, game, amount, condition):
     a, _ = sides
     session_id = a.state.trade.session_id
     a.receive(
-        "Actor_B", f"SAICTRADE.ADD 1/{session_id}/7/beer/{amount}/{condition}"
+        "Actor_B", f"SAICTRADE.ADD 2/{session_id}/7/beer/{amount}/{condition}"
     )
     assert "7" not in a.state.trade.partner_items
     assert a.take_ctcps() == [
-        ("Actor_B", f"SAICTRADE.CHECK_RESP 1/{session_id}/7/0")
+        ("Actor_B", f"SAICTRADE.CHECK_RESP 2/{session_id}/7/0")
     ]
 
 
 def test_invalid_streamed_part_rejects_item(sides, game):
     a, _ = sides
     sid = a.state.trade.session_id
-    a.receive("Actor_B", f"SAICTRADE.ADDCOMPLEX 1/{sid}/3/wpn_ak74/1/0.5")
-    a.receive("Actor_B", f"SAICTRADE.MODIFY 1/{sid}/3/parts/barrel:250")
+    a.receive("Actor_B", f"SAICTRADE.ADDCOMPLEX 2/{sid}/3/wpn_ak74/1/0.5")
+    a.receive("Actor_B", f"SAICTRADE.MODIFY 2/{sid}/3/parts/barrel:250")
     assert "3" not in a.state.trade.partial_partner_items
     assert (
         "Actor_B",
-        f"SAICTRADE.CHECK_RESP 1/{sid}/3/0",
+        f"SAICTRADE.CHECK_RESP 2/{sid}/3/0",
     ) in a.take_ctcps()
 
 

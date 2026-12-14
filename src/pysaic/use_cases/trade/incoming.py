@@ -1,25 +1,32 @@
 """SAICTRADE CTCP messages from the trade partner."""
 
 import logging
+import re
 from datetime import datetime, timedelta
 from typing import Optional
 
 import inject
 
+from pysaic.config import Config
 from pysaic.controllers import game as game_controller
-from pysaic.entities import IncomingQueue, OutgoingQueue
+from pysaic.entities import IncomingQueue, OutgoingMessage, OutgoingQueue
 from pysaic.enums import SAICTrade
 from pysaic.state import State, TradeItem, TradeSession, TradeStatus
 from pysaic.use_cases.trade.constants import (
     HANDSHAKE_TIMEOUT_SECONDS,
+    MAX_PARTNER_OFFER_ITEMS,
+    MAX_PARTNER_REF_DIGITS,
     MODIFY_CHUNK_MAX_CHARS,
     PROTOCOL_VERSION,
     SAFE_TRADE_ERROR_MESSAGES,
+    VERSION_NOTICE_MIN_GAP_SECONDS,
     sanitize_trade_error_code,
 )
 from pysaic.use_cases.trade.session import TradeSessionLifecycle
 
 logger = logging.getLogger(__name__)
+
+PARTNER_REF_PATTERN = re.compile(rf"[0-9]{{1,{MAX_PARTNER_REF_DIGITS}}}")
 
 
 class TradePartnerMessages(TradeSessionLifecycle):
@@ -36,6 +43,7 @@ class TradePartnerMessages(TradeSessionLifecycle):
         state: State,
         incoming_queue: IncomingQueue,
         outgoing_queue: OutgoingQueue,
+        config: Config,
     ):
         """
         Parses and handles incoming SAICTRADE CTCP messages:
@@ -62,6 +70,21 @@ class TradePartnerMessages(TradeSessionLifecycle):
                 "Unsupported trade protocol version %r from %s",
                 version,
                 author,
+            )
+            if action in (SAICTrade.REQ, SAICTrade.ACCEPT_REQ):
+                cls._notify_version_mismatch(
+                    author, version, state, incoming_queue, outgoing_queue
+                )
+            return
+
+        if config.block_trades and action in (
+            SAICTrade.REQ,
+            SAICTrade.ACCEPT_REQ,
+        ):
+            # silently: a reply to every request would let anyone make us
+            # send messages; their request just expires
+            logger.info(
+                "Trades are blocked; ignoring %s from %s", action, author
             )
             return
 
@@ -92,7 +115,7 @@ class TradePartnerMessages(TradeSessionLifecycle):
                     author, session_id, state, incoming_queue, outgoing_queue
                 )
             case SAICTrade.CHECK:
-                cls._handle_check(session_id, payload)
+                cls._handle_check(session_id, payload, state, outgoing_queue)
             case SAICTrade.CHECK_RESP:
                 cls._handle_check_resp(
                     payload, state, incoming_queue, outgoing_queue
@@ -109,6 +132,8 @@ class TradePartnerMessages(TradeSessionLifecycle):
                 cls._handle_itemdone(payload, state)
             case SAICTrade.DEL:
                 cls._handle_del(session_id, payload, state)
+            case SAICTrade.AMOUNT:
+                cls._handle_amount(payload, state, outgoing_queue)
             case SAICTrade.ACCEPT:
                 cls._handle_accept(
                     session_id, payload, state, incoming_queue, outgoing_queue
@@ -125,6 +150,61 @@ class TradePartnerMessages(TradeSessionLifecycle):
                 )
             case _:
                 logger.warning("Unknown trade action: %r", action)
+
+    @classmethod
+    def _notify_version_mismatch(
+        cls,
+        author: str,
+        partner_version: str,
+        state: State,
+        incoming_queue: IncomingQueue,
+        outgoing_queue: OutgoingQueue,
+    ):
+        """
+        A trade request from a client with another trade protocol version
+        (1.0.0 refuses beta trades). Tells the local player and DMs the
+        partner, at most once per nick per handshake timeout.
+        """
+        now = datetime.now()
+        per_nick_gap = timedelta(seconds=HANDSHAKE_TIMEOUT_SECONDS)
+        # forget old entries, so many nicks can't grow the dict forever
+        state.trade_version_notices = {
+            nick: noticed_at
+            for nick, noticed_at in state.trade_version_notices.items()
+            if now - noticed_at < per_nick_gap
+        }
+        if author in state.trade_version_notices:
+            return
+        if state.trade_version_notices and now - max(
+            state.trade_version_notices.values()
+        ) < timedelta(seconds=VERSION_NOTICE_MIN_GAP_SECONDS):
+            return
+        state.trade_version_notices[author] = now
+
+        try:
+            partner_is_older = int(partner_version) < int(PROTOCOL_VERSION)
+        except ValueError:
+            partner_is_older = True
+        if partner_is_older:
+            local_text = (
+                f"{author} uses an older PySAIC version, so you can't trade."
+                " Both players need the same version."
+            )
+            partner_text = (
+                "I can't trade with you: your PySAIC version is older than"
+                " mine. Please update PySAIC to trade."
+            )
+        else:
+            local_text = (
+                f"{author} uses a newer PySAIC version, so you can't trade."
+                " Please update PySAIC to trade."
+            )
+            partner_text = (
+                "I can't trade with you: my PySAIC version is older than"
+                " yours. I need to update PySAIC to trade."
+            )
+        cls._send_info(incoming_queue, local_text)
+        outgoing_queue.put_nowait(OutgoingMessage(author, partner_text))
 
     @classmethod
     def _handle_req(
@@ -230,15 +310,32 @@ class TradePartnerMessages(TradeSessionLifecycle):
                 "trade_aborted",
             )
 
-    @staticmethod
-    def _handle_check(session_id: str, payload: list[str]):
+    @classmethod
+    def _handle_check(
+        cls,
+        session_id: str,
+        payload: list[str],
+        state: State,
+        outgoing_queue: OutgoingQueue,
+    ):
         """CHECK: ask our game whether the partner's item section exists."""
         if len(payload) < 2:
             return
         ref_id, item_id = payload[0], payload[1]
+        if not cls._accept_new_partner_ref(ref_id, state, outgoing_queue):
+            return
         # payload[4] (optional): attachment sections; older
         # clients don't send it, so default to "none".
         extra_sections = payload[4] if len(payload) > 4 else "none"
+        # remembered, so later items made of these sections need no check
+        state.trade.sections_in_game_check[ref_id] = [
+            item_id,
+            *(
+                section
+                for section in extra_sections.split(",")
+                if section and section != "none"
+            ),
+        ]
         game_controller.send_trade_check_to_game(
             session_id, ref_id, item_id, extra_sections
         )
@@ -273,13 +370,26 @@ class TradePartnerMessages(TradeSessionLifecycle):
         state: State,
         outgoing_queue: OutgoingQueue,
     ):
-        """ADD: a simple partner item, shown right away."""
+        """
+        ADD: a simple partner item, shown right away. The partner skips the
+        CHECK for sections our game already confirmed in this trade; an ADD
+        of a section we never checked is checked by our game first.
+        """
         if len(payload) < 4:
             return
         ref_id, item_id, amount, condition = payload[:4]
+        if not cls._accept_new_partner_ref(ref_id, state, outgoing_queue):
+            return
         item = cls._make_partner_item(ref_id, item_id, amount, condition)
         if item is None:
             cls._reject_partner_item(state, outgoing_queue, ref_id)
+            return
+        if item_id not in state.trade.my_game_known_sections:
+            state.trade.partial_partner_items[ref_id] = item
+            game_controller.send_trade_partner_pending_to_game(
+                session_id, ref_id, item_id, amount, condition
+            )
+            cls._request_detail_check(ref_id, state)
             return
         state.trade.partner_items[ref_id] = item
         cls._reset_acceptance(state.trade)
@@ -303,6 +413,8 @@ class TradePartnerMessages(TradeSessionLifecycle):
         if len(payload) < 4:
             return
         ref_id, item_id, amount, condition = payload[:4]
+        if not cls._accept_new_partner_ref(ref_id, state, outgoing_queue):
+            return
         item = cls._make_partner_item(ref_id, item_id, amount, condition)
         if item is None:
             cls._reject_partner_item(state, outgoing_queue, ref_id)
@@ -345,8 +457,68 @@ class TradePartnerMessages(TradeSessionLifecycle):
         state.trade.partner_items.pop(ref_id, None)
         state.trade.partial_partner_items.pop(ref_id, None)
         state.trade.awaiting_detail_check.discard(ref_id)
+        # a running game check stays recorded until our game answers, so
+        # the ref can't be reused to slip other sections into that answer
         cls._reset_acceptance(state.trade)
         game_controller.send_trade_partner_del_to_game(session_id, ref_id)
+
+    @classmethod
+    def _handle_amount(
+        cls,
+        payload: list[str],
+        state: State,
+        outgoing_queue: OutgoingQueue,
+    ):
+        """AMOUNT <ref_id>/<amount>: the partner changed an item's count."""
+        if len(payload) < 2:
+            return
+        ref_id, raw_amount = payload[0], payload[1]
+        session = state.trade
+        item = session.partner_items.get(
+            ref_id
+        ) or session.partial_partner_items.get(ref_id)
+        if item is None:
+            # removed meanwhile (DEL crossed with the AMOUNT)
+            return
+        amount = cls._parse_amount(raw_amount)
+        still_streaming = (
+            ref_id in session.partial_partner_items
+            and ref_id not in session.awaiting_detail_check
+        )
+        if (
+            amount is None
+            or still_streaming
+            or item.parts
+            or item.upgrades
+            or item.attachments
+        ):
+            # only plain items are counted; the game never sends a count
+            # for items with parts, upgrades or attachments
+            logger.warning(
+                "Rejecting partner amount %r for %r", raw_amount, ref_id
+            )
+            cls._reject_partner_item(state, outgoing_queue, ref_id)
+            return
+        if amount == item.amount:
+            return  # repeated count: nothing to redraw or reset
+        item.amount = amount
+        cls._reset_acceptance(session)
+        if ref_id not in session.partner_items:
+            # still being streamed/checked; shown with the new count later
+            return
+        parts_string, upgrades_string, attachments_string = (
+            cls._serialize_item_details(item)
+        )
+        game_controller.send_trade_partner_add_to_game(
+            session_id=session.session_id,
+            ref_id=ref_id,
+            item_id=item.item_id,
+            amount=str(item.amount),
+            condition=str(item.condition),
+            parts_string=parts_string,
+            upgrades_string=upgrades_string,
+            attachments_string=attachments_string,
+        )
 
     @classmethod
     def _handle_accept(
@@ -453,25 +625,56 @@ class TradePartnerMessages(TradeSessionLifecycle):
         if not session or ref_id not in session.my_items:
             return
 
+        # False for a CHECK_RESP 0 sent after ITEMDONE (parts/upgrades check)
+        answers_check = ref_id in session.awaiting_partner_check
         session.awaiting_partner_check.discard(ref_id)
         item = session.my_items[ref_id]
         if status != "1":
-            logger.warning(
-                "Target player does not have item section %r", item.item_id
-            )
-            session.my_items.pop(ref_id, None)
-            game_controller.send_trade_check_failed_to_game(
-                session.session_id, ref_id, item.item_id
-            )
-            cls._send_info(
-                incoming_queue,
-                f"Target player's game does not recognize item: {item.item_id}",
-            )
+            if answers_check:
+                session.partner_refused_items.add(cls._check_signature(item))
+            cls._drop_refused_item(session, ref_id, item, incoming_queue)
             return
 
+        if not answers_check:
+            # nothing asked: a repeated CHECK_RESP 1 would make us send
+            # the whole item again
+            logger.warning("Unrequested CHECK_RESP 1 for %r", ref_id)
+            return
+        session.partner_known_sections.update(cls._check_signature(item))
         # the partner is about to see a new item: earlier accepts are void
         cls._reset_acceptance(session)
+        cls._send_offered_item(session, ref_id, item, outgoing_queue)
 
+    @classmethod
+    def _drop_refused_item(
+        cls,
+        session: TradeSession,
+        ref_id: str,
+        item: TradeItem,
+        incoming_queue: IncomingQueue,
+    ):
+        """The partner's game can't take my item: drop it from my offer."""
+        logger.warning(
+            "Target player does not have item section %r", item.item_id
+        )
+        session.my_items.pop(ref_id, None)
+        game_controller.send_trade_check_failed_to_game(
+            session.session_id, ref_id, item.item_id
+        )
+        cls._send_info(
+            incoming_queue,
+            f"Target player's game does not recognize item: {item.item_id}",
+        )
+
+    @classmethod
+    def _send_offered_item(
+        cls,
+        session: TradeSession,
+        ref_id: str,
+        item: TradeItem,
+        outgoing_queue: OutgoingQueue,
+    ):
+        """Sends my item to the partner: ADD, or the ADDCOMPLEX stream."""
         is_complex = bool(item.parts or item.upgrades or item.attachments)
         if not is_complex:
             cls._send_trade_ctcp(
@@ -515,6 +718,35 @@ class TradePartnerMessages(TradeSessionLifecycle):
         )
 
     @classmethod
+    def _accept_new_partner_ref(
+        cls, ref_id: str, state: State, outgoing_queue: OutgoingQueue
+    ) -> bool:
+        """
+        CHECK, ADD and ADDCOMPLEX bring a new partner ref. Refuses refs
+        that aren't plain digits, refs already in use (the partner's game
+        never reuses one) and offers above MAX_PARTNER_OFFER_ITEMS.
+        """
+        if not PARTNER_REF_PATTERN.fullmatch(ref_id):
+            logger.warning("Ignoring partner item with bad ref %r", ref_id)
+            return False
+        session = state.trade
+        refs_in_use = (
+            session.partner_items.keys()
+            | session.partial_partner_items.keys()
+            | session.sections_in_game_check.keys()
+        )
+        if ref_id in refs_in_use:
+            # shown, being streamed, or our game is checking it
+            logger.warning("Partner reused ref %r; rejecting", ref_id)
+            cls._reject_partner_item(state, outgoing_queue, ref_id)
+            return False
+        elif len(refs_in_use) >= MAX_PARTNER_OFFER_ITEMS:
+            logger.warning("Partner offer is full; rejecting %r", ref_id)
+            cls._reject_partner_item(state, outgoing_queue, ref_id)
+            return False
+        return True
+
+    @classmethod
     def _reject_partner_item(
         cls, state: State, outgoing_queue: OutgoingQueue, ref_id: str
     ):
@@ -545,6 +777,11 @@ class TradePartnerMessages(TradeSessionLifecycle):
         item = state.trade.partial_partner_items.get(ref_id)
         if not item:
             return True
+        if ref_id in state.trade.awaiting_detail_check:
+            # our game is already checking this item's sections: a section
+            # added now would never be checked (unknown section = CTD)
+            logger.warning("MODIFY for %r after ITEMDONE; rejecting", ref_id)
+            return False
 
         if mod_type == "parts":
             for part_entry in data.split(","):
@@ -597,17 +834,26 @@ class TradePartnerMessages(TradeSessionLifecycle):
         """
         session = state.trade
         item = session.partial_partner_items.get(ref_id)
-        if not item:
+        if not item or ref_id in session.sections_in_game_check:
+            # unknown ref, or a repeated ITEMDONE while our game checks it
             return
 
         sections = cls._item_detail_sections(item)
-        if not sections:
+        # the item section itself was checked by CHECK, unless the partner
+        # skipped it (it was known) and our game never confirmed it
+        item_known = item.item_id in session.my_game_known_sections
+        if not sections and item_known:
             cls._handle_complex_item_done(ref_id, state)
             return
 
         session.awaiting_detail_check.add(ref_id)
+        # our game always checks the item section too
+        session.sections_in_game_check[ref_id] = [item.item_id, *sections]
         game_controller.send_trade_check_to_game(
-            session.session_id, ref_id, item.item_id, ",".join(sections)
+            session.session_id,
+            ref_id,
+            item.item_id,
+            ",".join(sections) or "none",
         )
 
     @classmethod

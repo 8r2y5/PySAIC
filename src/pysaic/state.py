@@ -81,6 +81,18 @@ class TradeSession:
     # ref_ids of my items sent in CHECK whose CHECK_RESP hasn't arrived yet
     # (the partner doesn't see them yet, so they're not part of the deal)
     awaiting_partner_check: set[str] = field(default_factory=set)
+    # sections the partner's game confirmed (CHECK_RESP 1) for my items; an
+    # item made only of known sections is sent without another CHECK
+    partner_known_sections: set[str] = field(default_factory=set)
+    # (item section, attachment sections) the partner's game refused
+    partner_refused_items: set[tuple[str, ...]] = field(default_factory=set)
+    # sections our own game confirmed for the partner's items
+    my_game_known_sections: set[str] = field(default_factory=set)
+    # sections our game is checking right now, by the partner's ref_id
+    sections_in_game_check: Dict[str, list[str]] = field(default_factory=dict)
+    # AMOUNT lines still waiting in the send queue (ref_id -> OutgoingCTCP);
+    # a newer count rewrites the waiting line instead of queueing another
+    queued_amount_updates: dict = field(default_factory=dict)
     # last message/action in this trade; idle trades get cancelled
     last_activity: datetime = field(default_factory=datetime.now)
     my_locked: bool = False
@@ -336,6 +348,8 @@ class State:
         self.trade: Optional[TradeSession] = None
         self.pending_incoming_trades: Dict[str, tuple[str, datetime]] = {}
         self.pending_outgoing_trades: Dict[str, tuple[str, datetime]] = {}
+        # when each nick was last told that its trade version differs
+        self.trade_version_notices: Dict[str, datetime] = {}
         # items from a finished trade the game couldn't receive yet
         # (kwargs for add_item_to_inventory), retried when it reconnects
         self.pending_trade_deliveries: list[dict[str, str]] = []

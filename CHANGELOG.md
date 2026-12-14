@@ -19,6 +19,10 @@
    - Messages are saved only on your own computer.
  - **Trading:**
    - When another player sends you a trade request, you now get a message saying who it is and how to accept: type `/trade <their nick>` within 30 seconds. It shows once per request, so nobody can flood you with them.
+   - Offering stacks is much faster. Identical items (ammo of one type, bandages, unopened multi-use items like cigarettes) now go into your offer as one item with the total count, like "x105" for seven boxes of 15 rounds, instead of one cell each, and the other player sees the same count. Hold `Ctrl` while you double-click or drag to move a whole stack at once, the same as in your inventory. Without `Ctrl`, each click adds one more. Taking items out works the same way.
+   - Once an item has been checked with the other player, more of the same item is added right away without checking it again.
+   - New **Block trades** option in `Options` -> `Gameplay`, next to **Block money transfers**. Like money transfers, trades are blocked until you untick it: while it's on, trade requests from other players are ignored and you can't start a trade yourself.
+   - Trading only works between players on this version. If the other player still uses a beta version, the trade won't start and you get a message telling you why. They need to update first.
  - **In-game player list:** right-click a player in the in-game chat window to send them a direct message or start a trade.
  - **Encrypted connections:** PySAIC can now connect to IRC servers over SSL/TLS. Set `ssl: true` in `server.yml` and use the server's SSL port (usually `6697`). New installs connect encrypted by default (port `6697`). Your existing `server.yml` keeps working as before: it gets `ssl: false` added, so set it to `true` and the port to `6697` if you want encryption.
 ### What changed:

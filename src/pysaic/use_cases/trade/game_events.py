@@ -66,9 +66,20 @@ class TradeGameEvents(TradePartnerMessages):
             attachments=attachments,
         )
         session.my_items[ref_id] = item
+        cls._reset_acceptance(session, notify_game=False)
+
+        # The partner's game already answered for these sections earlier in
+        # this trade (e.g. the second stack of the same ammo): no new CHECK.
+        signature = cls._check_signature(item)
+        if signature in session.partner_refused_items:
+            cls._drop_refused_item(session, ref_id, item, incoming_queue)
+            return
+        if session.partner_known_sections.issuperset(signature):
+            cls._send_offered_item(session, ref_id, item, outgoing_queue)
+            return
+
         # hidden from the offer hash until the partner answers the CHECK
         session.awaiting_partner_check.add(ref_id)
-        cls._reset_acceptance(session, notify_game=False)
 
         # Attachments are spawned as separate items on the partner's side,
         # so their sections must exist in the partner's game too.
@@ -118,6 +129,9 @@ class TradeGameEvents(TradePartnerMessages):
         ref_id = fields[1]
         session.my_items.pop(ref_id, None)
         session.awaiting_partner_check.discard(ref_id)
+        # a queued AMOUNT still goes out before the DEL; it's just not
+        # tracked any more
+        session.queued_amount_updates.pop(ref_id, None)
         cls._reset_acceptance(session, notify_game=False)
 
         cls._send_trade_ctcp(
@@ -127,6 +141,77 @@ class TradeGameEvents(TradePartnerMessages):
             session.session_id,
             ref_id,
         )
+
+    @classmethod
+    @inject.autoparams()
+    def handle_game_set_amount(
+        cls,
+        payload: str,
+        state: State,
+        outgoing_queue: OutgoingQueue,
+        incoming_queue: IncomingQueue,
+    ):
+        """
+        Player added identical items to an offered item, or took some out:
+        Payload: session_id/ref_id/amount (total rounds, uses or pieces)
+        """
+        session, fields = cls._get_active_session_payload(
+            state, payload, min_fields=3
+        )
+        if not session:
+            return
+
+        if session.my_finalized:
+            logger.warning("Offer changed after finalizing, aborting trade")
+            cls.abort_trade(
+                reason="trade_aborted",
+                state=state,
+                incoming_queue=incoming_queue,
+                outgoing_queue=outgoing_queue,
+            )
+            return
+        cls._touch(session)
+
+        ref_id, raw_amount = fields[1], fields[2]
+        item = session.my_items.get(ref_id)
+        amount = cls._parse_amount(raw_amount)
+        if item is None or amount is None:
+            logger.warning(
+                "Ignoring TradeSetAmount for %r: %r", ref_id, raw_amount
+            )
+            return
+
+        item.amount = amount
+        cls._reset_acceptance(session, notify_game=False)
+        if ref_id in session.awaiting_partner_check:
+            # the ADD that follows the CHECK carries the new amount
+            return
+
+        queued = session.queued_amount_updates.get(ref_id)
+        if queued is not None:
+            # still waiting in the send queue: send the newest count only
+            cls._rewrite_queued_ctcp(
+                queued, SAICTrade.AMOUNT, session.session_id, ref_id, amount
+            )
+            return
+        session.queued_amount_updates[ref_id] = cls._send_trade_ctcp(
+            outgoing_queue,
+            session.partner_nick,
+            SAICTrade.AMOUNT,
+            session.session_id,
+            ref_id,
+            amount,
+            on_sent=cls._amount_sent_callback(session, ref_id),
+        )
+
+    @staticmethod
+    def _amount_sent_callback(session, ref_id: str):
+        """on_sent hook: the AMOUNT line left the queue, stop tracking it."""
+
+        def callback():
+            session.queued_amount_updates.pop(ref_id, None)
+
+        return callback
 
     @classmethod
     @inject.autoparams()
@@ -148,6 +233,9 @@ class TradeGameEvents(TradePartnerMessages):
         cls._touch(session)
 
         ref_id, status = fields[1], fields[2]
+        checked_sections = session.sections_in_game_check.pop(ref_id, [])
+        if status == "1":
+            session.my_game_known_sections.update(checked_sections)
         if ref_id in session.awaiting_detail_check:
             # Answer to the post-ITEMDONE parts/upgrades check, not to CHECK
             cls._handle_detail_check_result(

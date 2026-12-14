@@ -136,7 +136,7 @@ def test_initiate_trade_mutual_match_accepts(
     mock_open_game.assert_called_once_with("FF1A", "Actor_B")
     ctcp = mock_outgoing_queue.put_nowait.call_args[0][0]
     assert ctcp.target == "Actor_B"
-    assert "SAICTRADE.ACCEPT_REQ 1/FF1A" in ctcp.content
+    assert "SAICTRADE.ACCEPT_REQ 2/FF1A" in ctcp.content
 
 
 @patch("pysaic.controllers.game.send_trade_notice_to_game")
@@ -145,7 +145,7 @@ def test_handle_incoming_ctcp_req_stores_and_notifies(
 ):
     TradeUseCase.handle_incoming_ctcp(
         author="Actor_B",
-        content="SAICTRADE.REQ 1/A7F2",
+        content="SAICTRADE.REQ 2/A7F2",
         state=trade_state,
         incoming_queue=mock_incoming_queue,
         outgoing_queue=mock_outgoing_queue,
@@ -175,7 +175,7 @@ def test_handle_incoming_ctcp_repeated_req_notifies_once(
     ):
         TradeUseCase.handle_incoming_ctcp(
             author=author,
-            content=f"SAICTRADE.REQ 1/{session_id}",
+            content=f"SAICTRADE.REQ 2/{session_id}",
             state=trade_state,
             incoming_queue=mock_incoming_queue,
             outgoing_queue=mock_outgoing_queue,
@@ -192,7 +192,7 @@ def test_handle_incoming_ctcp_req_notifies_again_after_expiry(
 ):
     TradeUseCase.handle_incoming_ctcp(
         author="Actor_B",
-        content="SAICTRADE.REQ 1/A7F2",
+        content="SAICTRADE.REQ 2/A7F2",
         state=trade_state,
         incoming_queue=mock_incoming_queue,
         outgoing_queue=mock_outgoing_queue,
@@ -201,7 +201,7 @@ def test_handle_incoming_ctcp_req_notifies_again_after_expiry(
     trade_state.pending_incoming_trades.clear()
     TradeUseCase.handle_incoming_ctcp(
         author="Actor_B",
-        content="SAICTRADE.REQ 1/B8E3",
+        content="SAICTRADE.REQ 2/B8E3",
         state=trade_state,
         incoming_queue=mock_incoming_queue,
         outgoing_queue=mock_outgoing_queue,
@@ -221,7 +221,7 @@ def test_handle_incoming_ctcp_accept_req(
 
     TradeUseCase.handle_incoming_ctcp(
         author="Actor_B",
-        content="SAICTRADE.ACCEPT_REQ 1/A7F2",
+        content="SAICTRADE.ACCEPT_REQ 2/A7F2",
         state=trade_state,
         incoming_queue=mock_incoming_queue,
         outgoing_queue=mock_outgoing_queue,
@@ -247,7 +247,7 @@ def test_handle_incoming_ctcp_check(
 
     TradeUseCase.handle_incoming_ctcp(
         author="Actor_B",
-        content="SAICTRADE.CHECK 1/A7F2/1/beer/3/1",
+        content="SAICTRADE.CHECK 2/A7F2/1/beer/3/1",
         state=trade_state,
         incoming_queue=mock_incoming_queue,
         outgoing_queue=mock_outgoing_queue,
@@ -268,11 +268,13 @@ def test_handle_incoming_ctcp_add_simple_item(
         is_initiator=True,
         status=TradeStatus.ACTIVE,
         created_at=datetime.now(),
+        # our game confirmed "beer" when the partner's CHECK came in
+        my_game_known_sections={"beer"},
     )
 
     TradeUseCase.handle_incoming_ctcp(
         author="Actor_B",
-        content="SAICTRADE.ADD 1/A7F2/1/beer/3/1",
+        content="SAICTRADE.ADD 2/A7F2/1/beer/3/1",
         state=trade_state,
         incoming_queue=mock_incoming_queue,
         outgoing_queue=mock_outgoing_queue,
@@ -301,7 +303,7 @@ def test_handle_incoming_ctcp_complex_streaming(
 
     # 1. ADDCOMPLEX
     _ctcp(
-        "SAICTRADE.ADDCOMPLEX 1/A7F2/1/wpn_ak74/1/0.85",
+        "SAICTRADE.ADDCOMPLEX 2/A7F2/1/wpn_ak74/1/0.85",
         trade_state,
         mock_incoming_queue,
         mock_outgoing_queue,
@@ -311,7 +313,7 @@ def test_handle_incoming_ctcp_complex_streaming(
 
     # 2. MODIFY parts
     _ctcp(
-        "SAICTRADE.MODIFY 1/A7F2/1/parts/barrel:0.65,trigger:0.90",
+        "SAICTRADE.MODIFY 2/A7F2/1/parts/barrel:0.65,trigger:0.90",
         trade_state,
         mock_incoming_queue,
         mock_outgoing_queue,
@@ -321,7 +323,7 @@ def test_handle_incoming_ctcp_complex_streaming(
 
     # 3. MODIFY upgrades
     _ctcp(
-        "SAICTRADE.MODIFY 1/A7F2/1/upgrades/up_firsta_ak74",
+        "SAICTRADE.MODIFY 2/A7F2/1/upgrades/up_firsta_ak74",
         trade_state,
         mock_incoming_queue,
         mock_outgoing_queue,
@@ -330,7 +332,7 @@ def test_handle_incoming_ctcp_complex_streaming(
 
     # 4. ITEMDONE -> our game is asked to verify parts/upgrades first
     _ctcp(
-        "SAICTRADE.ITEMDONE 1/A7F2/1",
+        "SAICTRADE.ITEMDONE 2/A7F2/1",
         trade_state,
         mock_incoming_queue,
         mock_outgoing_queue,
@@ -392,7 +394,7 @@ def test_handle_incoming_ctcp_check_passes_attachment_sections(
     trade_state.trade = _active_session()
 
     _ctcp(
-        "SAICTRADE.CHECK 1/A7F2/1/wpn_ak12_acog/1/1.00/"
+        "SAICTRADE.CHECK 2/A7F2/1/wpn_ak12_acog/1/1.00/"
         "wpn_sil_tgp-a,wpn_addon_grenade_launcher",
         trade_state,
         mock_incoming_queue,
@@ -427,7 +429,7 @@ def test_handle_game_add_item_sends_attachments_in_check(
         "gl": "wpn_addon_grenade_launcher",
     }
     assert _sent_ctcp_contents(mock_outgoing_queue) == [
-        "SAICTRADE.CHECK 1/A7F2/1/wpn_ak12_acog/1/1.00/"
+        "SAICTRADE.CHECK 2/A7F2/1/wpn_ak12_acog/1/1.00/"
         "wpn_sil_tgp-a,wpn_addon_grenade_launcher"
     ]
 
@@ -446,7 +448,7 @@ def test_handle_game_add_item_without_attachments_sends_none(
 
     # Parts and upgrades are NOT part of CHECK (IRC 512-byte limit)
     assert _sent_ctcp_contents(mock_outgoing_queue) == [
-        "SAICTRADE.CHECK 1/A7F2/1/wpn_ump45_custom_ac10632/1/1.00/none"
+        "SAICTRADE.CHECK 2/A7F2/1/wpn_ump45_custom_ac10632/1/1.00/none"
     ]
 
 
@@ -462,7 +464,7 @@ def test_handle_game_check_result_forwards_regular_check(
     )
 
     assert _sent_ctcp_contents(mock_outgoing_queue) == [
-        "SAICTRADE.CHECK_RESP 1/A7F2/3/0"
+        "SAICTRADE.CHECK_RESP 2/A7F2/3/0"
     ]
 
 
@@ -484,7 +486,7 @@ def test_itemdone_detail_check_failure_rejects_item(
     )
 
     _ctcp(
-        "SAICTRADE.ITEMDONE 1/A7F2/1",
+        "SAICTRADE.ITEMDONE 2/A7F2/1",
         trade_state,
         mock_incoming_queue,
         mock_outgoing_queue,
@@ -509,7 +511,7 @@ def test_itemdone_detail_check_failure_rejects_item(
     assert "1" not in trade_state.trade.awaiting_detail_check
     # Partner is told to drop it, same as a failed CHECK
     assert _sent_ctcp_contents(mock_outgoing_queue) == [
-        "SAICTRADE.CHECK_RESP 1/A7F2/1/0"
+        "SAICTRADE.CHECK_RESP 2/A7F2/1/0"
     ]
 
 
@@ -527,11 +529,12 @@ def test_itemdone_without_details_skips_detail_check(
                 item_id="wpn_pm",
                 parts={"wpn_pm": 1.0},
             )
-        }
+        },
+        my_game_known_sections={"wpn_pm"},
     )
 
     _ctcp(
-        "SAICTRADE.ITEMDONE 1/A7F2/1",
+        "SAICTRADE.ITEMDONE 2/A7F2/1",
         trade_state,
         mock_incoming_queue,
         mock_outgoing_queue,
@@ -561,7 +564,7 @@ def test_del_during_detail_check_ignores_late_result(
         }
     )
     _ctcp(
-        "SAICTRADE.ITEMDONE 1/A7F2/1",
+        "SAICTRADE.ITEMDONE 2/A7F2/1",
         trade_state,
         mock_incoming_queue,
         mock_outgoing_queue,
@@ -570,7 +573,7 @@ def test_del_during_detail_check_ignores_late_result(
 
     # Partner removes the item before our game answered
     _ctcp(
-        "SAICTRADE.DEL 1/A7F2/1",
+        "SAICTRADE.DEL 2/A7F2/1",
         trade_state,
         mock_incoming_queue,
         mock_outgoing_queue,
@@ -617,7 +620,7 @@ def test_handle_incoming_ctcp_commit_swaps_items(
 
     TradeUseCase.handle_incoming_ctcp(
         author="Actor_B",
-        content=f"SAICTRADE.COMMIT 1/A7F2/{offer_hash}",
+        content=f"SAICTRADE.COMMIT 2/A7F2/{offer_hash}",
         state=trade_state,
         incoming_queue=mock_incoming_queue,
         outgoing_queue=mock_outgoing_queue,
@@ -663,7 +666,7 @@ def test_commit_requires_both_finalized(
     # Partner commits first
     TradeUseCase.handle_incoming_ctcp(
         author="Actor_B",
-        content=f"SAICTRADE.COMMIT 1/A7F2/{offer_hash}",
+        content=f"SAICTRADE.COMMIT 2/A7F2/{offer_hash}",
         state=trade_state,
         incoming_queue=mock_incoming_queue,
         outgoing_queue=mock_outgoing_queue,
@@ -707,7 +710,7 @@ def test_cancel_code_sanitization(
     # Partner sends offensive string/slur
     TradeUseCase.handle_incoming_ctcp(
         author="Actor_B",
-        content="SAICTRADE.CANCEL 1/A7F2/malicious_slur_or_bad_words",
+        content="SAICTRADE.CANCEL 2/A7F2/malicious_slur_or_bad_words",
         state=trade_state,
         incoming_queue=mock_incoming_queue,
         outgoing_queue=mock_outgoing_queue,
@@ -749,7 +752,7 @@ def test_initiate_trade_mutual_match_with_bot_not_in_game_accepts(
     mock_open_game.assert_called_once_with("B001", "Bot")
     ctcp = mock_outgoing_queue.put_nowait.call_args[0][0]
     assert ctcp.target == "Bot"
-    assert "SAICTRADE.ACCEPT_REQ 1/B001" in ctcp.content
+    assert "SAICTRADE.ACCEPT_REQ 2/B001" in ctcp.content
     assert ctcp.send_as == IrcEvents.PRIVMSG
 
 
@@ -777,7 +780,7 @@ def test_initiate_trade_case_insensitive_mutual_match(
     assert "BotUser" not in trade_state.pending_incoming_trades
     ctcp = mock_outgoing_queue.put_nowait.call_args[0][0]
     assert ctcp.target == "BotUser"
-    assert "SAICTRADE.ACCEPT_REQ 1/C002" in ctcp.content
+    assert "SAICTRADE.ACCEPT_REQ 2/C002" in ctcp.content
     assert ctcp.send_as == IrcEvents.PRIVMSG
 
 

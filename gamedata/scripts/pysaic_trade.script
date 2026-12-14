@@ -1,0 +1,119 @@
+--| PySAIC in-game trade: dispatcher for Trade/... lines from PySAIC.
+--| The window itself is pysaic_trade_grid.TradeGridWindow.
+
+trade_window = nil
+
+-------------------------------------------------------------------------------
+-- Global Trade IPC Dispatcher (invoked from pysaic.script parseTrade)
+-------------------------------------------------------------------------------
+
+function open_trade(session_id, partner_nick)
+    if trade_window then
+        trade_window:Cancel(true)
+    end
+    trade_window = pysaic_trade_grid.TradeGridWindow(session_id, partner_nick)
+    trade_window:ShowDialog(true)
+    Register_UI("TradeWindow", "pysaic_trade")
+end
+
+function close_trade()
+    if trade_window then
+        trade_window:Cancel(true)
+    end
+end
+
+function handle_trade_command(body)
+    local action, rest = body:match("([^/]+)/(.*)")
+    if not action then action = body rest = "" end
+    printf("[PySAIC Trade UI] Action: %s, Rest: %s", action, rest)
+
+    if action == "Open" then
+        local session_id, partner_nick = rest:match("([^/]+)/(.+)")
+        if session_id and partner_nick then
+            open_trade(session_id, partner_nick)
+        end
+
+    elseif action == "PartnerAdd" and trade_window then
+        local session_id, ref_id, item_id, amount, cond, parts, upgs, atts =
+            rest:match("([^/]+)/([^/]+)/([^/]+)/([^/]+)/([^/]+)/([^/]+)/([^/]+)/(.+)")
+        if ref_id and item_id then
+            trade_window:OnPartnerAdd(ref_id, item_id, amount, cond, parts, upgs, atts)
+        end
+
+    elseif action == "PartnerPending" and trade_window then
+        local session_id, ref_id, item_id, amount, cond =
+            rest:match("([^/]+)/([^/]+)/([^/]+)/([^/]+)/(.+)")
+        if ref_id and item_id and session_id == trade_window.session_id and trade_window.OnPartnerPending then
+            trade_window:OnPartnerPending(ref_id, item_id, amount, cond)
+        end
+
+    elseif action == "ItemState" and trade_window then
+        -- progress is optional and contains a slash ("2/5")
+        local session_id, ref_id, state, progress = rest:match("([^/]+)/([^/]+)/([^/]+)/?(.*)")
+        if ref_id and session_id == trade_window.session_id and trade_window.OnItemState then
+            trade_window:OnItemState(ref_id, state, progress or "")
+        end
+
+    elseif action == "Notice" then
+        -- Trade notices from PySAIC: trade chat while the window is open,
+        -- normal news popup otherwise (rest = "<time>/<text>")
+        local _, text = rest:match("([^/]+)/(.*)")
+        if trade_window and trade_window.AddSystemMessage and text then
+            trade_window:AddSystemMessage(text)
+        elseif pysaic and pysaic.addInformationMessage then
+            pysaic.addInformationMessage(rest)
+        end
+
+    elseif action == "PartnerDel" and trade_window then
+        local session_id, ref_id = rest:match("([^/]+)/(.+)")
+        if ref_id then
+            trade_window:OnPartnerDel(ref_id)
+        end
+
+    elseif action == "CheckFailed" and trade_window then
+        local session_id, ref_id, item_id = rest:match("([^/]+)/([^/]+)/(.+)")
+        if ref_id and item_id then
+            trade_window:OnCheckFailed(ref_id, item_id)
+        end
+
+    elseif action == "PartnerAccept" and trade_window then
+        trade_window:OnPartnerAccept()
+
+    elseif action == "PartnerFinalize" and trade_window then
+        trade_window:OnPartnerFinalize()
+
+    elseif action == "ResetAccept" and trade_window then
+        trade_window:OnResetAccept()
+
+    elseif action == "VerifyRequest" and trade_window then
+        trade_window:VerifyAndCommit()
+
+    elseif action == "Success" and trade_window then
+        trade_window:OnSuccess()
+
+    elseif action == "Abort" and trade_window then
+        trade_window:Cancel(true)
+        local _, reason_code = rest:match("([^/]+)/(.+)")
+        local safe_reasons = {
+            user_cancelled = "Cancelled by user",
+            timeout = "Trade timed out",
+            handshake_timeout = "Handshake timed out",
+            incompatible_item = "Incompatible item",
+            item_check_failed = "Item check failed",
+            inventory_verification_failed = "Inventory verification failed",
+            internal_error = "Internal error",
+            trade_aborted = "Trade aborted",
+            window_closed = "Trade window closed",
+            connection_lost = "Connection lost",
+        }
+        local display_text = (reason_code and safe_reasons[reason_code]) or "Trade aborted"
+        news_manager.send_tip(db.actor, "Trade Aborted: " .. display_text, nil, "ui_inGame2_Log_Trade", 5000)
+    end
+end
+
+-- Hook incoming private message into trade chat window if open
+function on_incoming_private_message(from, text)
+    if trade_window and from and (trade_window.partner_nick:lower() == from:lower()) then
+        trade_window:AddChatMessage(from, text)
+    end
+end

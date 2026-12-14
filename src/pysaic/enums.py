@@ -396,6 +396,7 @@ class SAICTrade(NestedStrEnum):
     ACCEPT = "ACCEPT"
     COMMIT = "COMMIT"
     CANCEL = "CANCEL"
+    AMOUNT = "AMOUNT"
 
 
 class SAICCTCPEnum(NestedStrEnum):

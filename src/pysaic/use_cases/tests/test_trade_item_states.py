@@ -59,7 +59,7 @@ def test_addcomplex_shows_pending_item_in_game(
     mock_pending, trade_state, mock_incoming_queue, mock_outgoing_queue
 ):
     _ctcp(
-        "SAICTRADE.ADDCOMPLEX 1/A7F2/1/wpn_ak74/1/0.85",
+        "SAICTRADE.ADDCOMPLEX 2/A7F2/1/wpn_ak74/1/0.85",
         trade_state,
         mock_incoming_queue,
         mock_outgoing_queue,
@@ -77,7 +77,7 @@ def test_rejected_pending_item_is_removed_from_game(
     )
 
     _ctcp(
-        "SAICTRADE.MODIFY 1/A7F2/1/parts/barrel:notanumber",
+        "SAICTRADE.MODIFY 2/A7F2/1/parts/barrel:notanumber",
         trade_state,
         mock_incoming_queue,
         mock_outgoing_queue,
@@ -95,7 +95,7 @@ def test_failed_detail_check_removes_pending_item_from_game(
         ref_id="1", item_id="wpn_ak74", upgrades=["up_unknown"]
     )
     _ctcp(
-        "SAICTRADE.ITEMDONE 1/A7F2/1",
+        "SAICTRADE.ITEMDONE 2/A7F2/1",
         trade_state,
         mock_incoming_queue,
         mock_outgoing_queue,
@@ -118,7 +118,7 @@ def test_simple_item_is_done_once_add_is_sent(
     trade_state.trade.awaiting_partner_check.add("1")
 
     _ctcp(
-        "SAICTRADE.CHECK_RESP 1/A7F2/1/1",
+        "SAICTRADE.CHECK_RESP 2/A7F2/1/1",
         trade_state,
         mock_incoming_queue,
         mock_outgoing_queue,
@@ -144,7 +144,7 @@ def test_complex_item_reports_progress_then_done(
     trade_state.trade.awaiting_partner_check.add("1")
 
     _ctcp(
-        "SAICTRADE.CHECK_RESP 1/A7F2/1/1",
+        "SAICTRADE.CHECK_RESP 2/A7F2/1/1",
         trade_state,
         mock_incoming_queue,
         mock_outgoing_queue,
@@ -211,7 +211,7 @@ def test_check_shows_simple_item_as_pending(
     mock_outgoing_queue,
 ):
     _ctcp(
-        "SAICTRADE.CHECK 1/A7F2/2/matches/1/1.00/none",
+        "SAICTRADE.CHECK 2/A7F2/2/matches/1/1.00/none",
         trade_state,
         mock_incoming_queue,
         mock_outgoing_queue,
@@ -232,7 +232,7 @@ def test_failed_check_removes_pending_item(
     )
 
     mock_del.assert_called_once_with("A7F2", "2")
-    assert "SAICTRADE.CHECK_RESP 1/A7F2/2/0" in (
+    assert "SAICTRADE.CHECK_RESP 2/A7F2/2/0" in (
         _queued(mock_outgoing_queue)[0].content
     )
 

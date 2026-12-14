@@ -5,7 +5,9 @@
 --|     condition bar, upgrade arrow, attachment icons and ammo count added
 --|     from the data the partner sent (there is no game object for them).
 --| Add items by dragging backpack -> offer or double clicking; drag back or
---| double click in the offer to remove.
+--| double click in the offer to remove. Hold Ctrl (like Anomaly's inventory)
+--| to move a whole stack. When both clients support item counts, identical
+--| items join one offered item with a count ("x5") instead of one cell each.
 --| Opened by pysaic_trade.open_trade().
 
 local KEY_M1 = DIK_keys.MOUSE_1
@@ -60,8 +62,9 @@ function TradeGridWindow:__init(session_id, partner_nick) super()
     self.partner_nick = partner_nick
 
     self.backpack_objs = {}         -- array of game objects that can be offered
-    self.my_offered_items = {}      -- [ref_id] = offer record (same fields as pysaic_trade)
-    self.offered_by_gid = {}        -- [game_id] = ref_id
+    self.my_offered_items = {}      -- [ref_id] = offer record, see NewOfferRecord
+    self.offered_by_gid = {}        -- [game_id] = ref_id (every object of every offered item)
+    self.bundle_by_key = {}         -- [bundle key] = ref_id of the offered item identical objects join
     self.partner_offered_items = {} -- [ref_id] = partner record
     self.partner_cells = {}         -- [cell idx] = ref_id
 
@@ -73,6 +76,7 @@ function TradeGridWindow:__init(session_id, partner_nick) super()
     self.search_text = ""
     self.item_in_hold = false       -- set by UICellContainer while dragging
     self.hover_key = nil
+    self.holding_ctrl = false       -- Ctrl moves a whole stack
 
     self:InitControls()
     self:InitInventory()
@@ -292,11 +296,17 @@ local function decorate_virtual_cell(ci, itm)
             and (tonumber(itm.condition) or 1) < 0.995)
 
     -- Condition / uses bar
+    local amount = tonumber(itm.amount) or 0
+    local max_uses = (itm.amount_type == "uses") and ini_sys:r_float_ex(sec, "max_uses") or nil
+    -- several full packs offered as one item: amount = all their uses
+    local pack_count = (max_uses and max_uses > 0 and amount > max_uses)
+        and math.ceil(amount / max_uses) or nil
+
     local bar_value, bar_color
     if itm.amount_type == "uses" then
         -- Same scale as UICellItem:Add_ProgressBar: the uses bar texture is
         -- 10 segments, one per use (not remaining/max).
-        bar_value = (tonumber(itm.amount) or 0) / 10
+        bar_value = (pack_count and max_uses or amount) / 10
         bar_color = GetARGB(255, 255, 255, 255)
     elseif has_cond then
         bar_value = itm.condition
@@ -313,12 +323,21 @@ local function decorate_virtual_cell(ci, itm)
         ci.bar:Show(true)
     end
 
-    -- Ammo count
+    -- Count: always the total (rounds, uses of all packs, or pieces), never
+    -- the number of boxes/packs, which is easy to misread
+    local count_text
     if itm.amount_type == "ammo" then
+        count_text = "x" .. tostring(itm.amount)
+    elseif pack_count then
+        count_text = "x" .. tostring(amount)
+    elseif itm.amount_type == "single" and amount > 1 then
+        count_text = "x" .. tostring(amount)
+    end
+    if count_text then
         if not ci.cnt then
             ci.cnt = xml:InitStatic(path .. ":cnt", ci.cell)
         end
-        ci.cnt:TextControl():SetText("x" .. tostring(itm.amount))
+        ci.cnt:TextControl():SetText(count_text)
         ci.cnt:Show(true)
     end
 
@@ -365,14 +384,20 @@ local function decorate_virtual_cell(ci, itm)
     if itm.amount_type == "ammo" then
         info[#info + 1] = string.format("%s rounds", tostring(itm.amount))
     elseif itm.amount_type == "uses" then
-        local max_uses = ini_sys:r_float_ex(sec, "max_uses")
-        if max_uses then
+        if pack_count then
+            info[#info + 1] = string.format("%d uses in total (%d full packs)", amount, pack_count)
+        elseif max_uses then
             info[#info + 1] = string.format("Uses %s/%d", tostring(itm.amount), max_uses)
         else
             info[#info + 1] = string.format("Uses %s", tostring(itm.amount))
         end
-    elseif has_cond then
-        info[#info + 1] = string.format("Cond %d%%", itm.cond_pct)
+    else
+        if amount > 1 then
+            info[#info + 1] = string.format("%d pieces", amount)
+        end
+        if has_cond then
+            info[#info + 1] = string.format("Cond %d%%", itm.cond_pct)
+        end
     end
     if #itm.upgrades > 0 then
         info[#info + 1] = string.format("%d upg", #itm.upgrades)
@@ -506,50 +531,187 @@ function TradeGridWindow:ResetAcceptance()
     self:UpdateStatusLabels()
 end
 
-function TradeGridWindow:AddObjToOffer(obj)
-    if not obj or self.offered_by_gid[obj:id()] or not can_offer(obj) then
-        return
+-- What one object adds to an offered item: rounds, uses or one piece.
+local function object_amount(obj)
+    if IsAmmo(nil, obj:clsid()) then
+        return obj:ammo_get_count(), "ammo"
+    elseif ini_sys:r_float_ex(obj:section(), "max_uses") then
+        return obj:get_remaining_uses(), "uses"
+    end
+    return 1, "single"
+end
+
+-- Objects with the same key are identical for the trade and can be offered
+-- as one item with a count. nil = never merged: weapons, armor, helmets,
+-- anything with parts/upgrades/attachments, and partly used multi-use items
+-- (the partner's game rebuilds a count as full packs).
+local function bundle_key(obj, amount_type, condition, parts_str, upg_str, att_str)
+    if parts_str ~= "none" or upg_str ~= "none" or att_str ~= "none" then
+        return nil
+    end
+    local clsid = obj:clsid()
+    if IsWeapon(nil, clsid) or IsOutfit(nil, clsid) or IsHeadgear(nil, clsid) then
+        return nil
     end
     local sec = obj:section()
-    local amount, amount_type = 1, "single"
-    if IsAmmo(nil, obj:clsid()) then
-        amount, amount_type = obj:ammo_get_count(), "ammo"
-    elseif ini_sys:r_float_ex(sec, "max_uses") then
-        amount, amount_type = obj:get_remaining_uses(), "uses"
+    if amount_type == "ammo" then
+        return sec
+    elseif amount_type == "uses" then
+        if obj:get_remaining_uses() ~= ini_sys:r_float_ex(sec, "max_uses") then
+            return nil
+        end
+        return sec .. "|full"
     end
+    -- same condition as the partner sees it (2 decimals)
+    return string.format("%s|%.2f", sec, condition)
+end
+
+-- Offer record for one object (not stored yet).
+function TradeGridWindow:NewOfferRecord(obj)
+    local sec = obj:section()
+    local amount, amount_type = object_amount(obj)
     local condition = obj:condition() or 1.0
     local parts_str, upg_str, att_str = build_offer_payload(obj)
-
-    local ref_id = tostring(self.next_ref_id)
-    self.next_ref_id = self.next_ref_id + 1
-    self.my_offered_items[ref_id] = {
-        ref_id = ref_id,
-        game_id = obj:id(),
+    return {
+        game_ids = {},          -- every object in this offered item, first = the cell's own
+        object_amounts = {},    -- [game_id] = rounds/uses/1 it adds (checked before the swap)
         item_id = sec,
         name = obj_name(obj),
-        amount = amount,
+        amount = amount,        -- total of object_amounts
         amount_type = amount_type,
         condition = condition,
         cond_pct = math.floor(condition * 100 + 0.5),
         parts_str = parts_str,
         upg_str = upg_str,
         att_str = att_str,
+        bundle_key = bundle_key(obj, amount_type, condition, parts_str, upg_str, att_str),
         state = "checking", -- checking -> sending -> done (Trade/ItemState)
         progress = nil,
     }
+end
+
+-- Puts a new offered item (one object so far) in the offer grid.
+function TradeGridWindow:CreateOfferedItem(itm, obj)
+    local ref_id = tostring(self.next_ref_id)
+    self.next_ref_id = self.next_ref_id + 1
+    itm.ref_id = ref_id
+    itm.game_ids[1] = obj:id()
+    itm.object_amounts[obj:id()] = itm.amount
+    self.my_offered_items[ref_id] = itm
     self.offered_by_gid[obj:id()] = ref_id
+    if itm.bundle_key then
+        self.bundle_by_key[itm.bundle_key] = ref_id
+    end
 
     self.CC["backpack"]:RemoveItem(obj)
     self.CC["my_offer"]:AddItem(obj)
-    self:RefreshItemStates()
-
-    self:ResetAcceptance()
-    pysaic_io.send(string.format("TradeAddItem/%s/%s/%s/%s/%s/%s/%s/%s/%s",
-        self.session_id, ref_id, sec, amount, amount_type,
-        string.format("%.2f", condition), parts_str, upg_str, att_str))
+    return ref_id
 end
 
--- Drops ref_id from our offer and puts the object back in the backpack grid.
+-- Adds an identical object to an offered item; its cell shows the count.
+function TradeGridWindow:JoinOfferedItem(ref_id, obj, amount)
+    local itm = self.my_offered_items[ref_id]
+    local id = obj:id()
+    itm.game_ids[#itm.game_ids + 1] = id
+    itm.object_amounts[id] = amount
+    itm.amount = itm.amount + amount
+    self.offered_by_gid[id] = ref_id
+
+    self.CC["backpack"]:RemoveItem(obj)
+    local cc = self.CC["my_offer"]
+    local ci = cc:GetCell_ID(itm.game_ids[1])
+    if ci and ci:AddChild(obj) then
+        cc:AddIndex(id, obj:section(), ci.indx)
+    else
+        cc:AddItem(obj)
+    end
+end
+
+-- Anomaly's counter on a stacked cell shows how many objects it holds
+-- ("x3" packs); for multi-use items show the total uses instead, like the
+-- partner sees it. Ammo (total rounds) and single items (pieces) already
+-- show totals.
+function TradeGridWindow:RefreshOfferCount(ref_id)
+    local itm = self.my_offered_items[ref_id]
+    if not itm or itm.amount_type ~= "uses" or #itm.game_ids < 2 then
+        return
+    end
+    local ci = self.CC["my_offer"]:GetCell_ID(itm.game_ids[1])
+    if ci and ci.cnt then
+        ci.cnt:TextControl():SetText("x" .. tostring(itm.amount))
+        ci.cnt:Show(true)
+    end
+end
+
+function TradeGridWindow:SendOfferAdd(ref_id)
+    local itm = self.my_offered_items[ref_id]
+    pysaic_io.send(string.format("TradeAddItem/%s/%s/%s/%s/%s/%s/%s/%s/%s",
+        self.session_id, ref_id, itm.item_id, itm.amount, itm.amount_type,
+        string.format("%.2f", itm.condition), itm.parts_str, itm.upg_str, itm.att_str))
+end
+
+function TradeGridWindow:SendOfferAmount(ref_id)
+    local itm = self.my_offered_items[ref_id]
+    pysaic_io.send(string.format("TradeSetAmount/%s/%s/%s", self.session_id, ref_id, itm.amount))
+end
+
+-- Offers objects. Identical ones (same bundle key) join one offered item,
+-- an existing one or a new one, and PySAIC gets one line per offered item,
+-- not per object, so a whole stack costs one message to the partner.
+function TradeGridWindow:AddObjsToOffer(objs)
+    local created_order = {}
+    local created = {}
+    local changed = {}
+    for _, obj in ipairs(objs) do
+        if obj and not self.offered_by_gid[obj:id()] and can_offer(obj) then
+            local itm = self:NewOfferRecord(obj)
+            local ref_id = itm.bundle_key and self.bundle_by_key[itm.bundle_key]
+            if ref_id then
+                self:JoinOfferedItem(ref_id, obj, itm.amount)
+                if not created[ref_id] then
+                    changed[ref_id] = true
+                end
+            else
+                ref_id = self:CreateOfferedItem(itm, obj)
+                created[ref_id] = true
+                created_order[#created_order + 1] = ref_id
+            end
+        end
+    end
+    if #created_order == 0 and next(changed) == nil then
+        return
+    end
+
+    self:RefreshItemStates()
+    self:ResetAcceptance()
+    for _, ref_id in ipairs(created_order) do
+        self:RefreshOfferCount(ref_id)
+        self:SendOfferAdd(ref_id)
+    end
+    for ref_id in pairs(changed) do
+        self:RefreshOfferCount(ref_id)
+        self:SendOfferAmount(ref_id)
+    end
+end
+
+function TradeGridWindow:AddObjToOffer(obj)
+    self:AddObjsToOffer({ obj })
+end
+
+-- Takes one object out of an offered item and puts it back in the backpack.
+local function return_to_backpack(window, id)
+    local obj = level.object_by_id(id)
+    if obj then
+        window.CC["my_offer"]:RemoveItem(obj)
+        if window:BackpackShows(obj) then
+            window.CC["backpack"]:AddItem(obj)
+        end
+    else
+        window.CC["my_offer"]:RemoveItem_byID(id)
+    end
+end
+
+-- Drops ref_id from our offer and puts its objects back in the backpack grid.
 -- notify = send TradeDelItem (false when PySAIC already dropped it).
 function TradeGridWindow:DropFromOffer(ref_id, notify)
     local itm = self.my_offered_items[ref_id]
@@ -557,16 +719,14 @@ function TradeGridWindow:DropFromOffer(ref_id, notify)
         return
     end
     self.my_offered_items[ref_id] = nil
-    self.offered_by_gid[itm.game_id] = nil
-
-    local obj = level.object_by_id(itm.game_id)
-    if obj then
-        self.CC["my_offer"]:RemoveItem(obj)
-        if self:BackpackShows(obj) then
-            self.CC["backpack"]:AddItem(obj)
-        end
-    else
-        self.CC["my_offer"]:RemoveItem_byID(itm.game_id)
+    if itm.bundle_key and self.bundle_by_key[itm.bundle_key] == ref_id then
+        self.bundle_by_key[itm.bundle_key] = nil
+    end
+    -- children first, the cell's own object last
+    for index = #itm.game_ids, 1, -1 do
+        local id = itm.game_ids[index]
+        self.offered_by_gid[id] = nil
+        return_to_backpack(self, id)
     end
 
     self:ResetAcceptance()
@@ -574,6 +734,29 @@ function TradeGridWindow:DropFromOffer(ref_id, notify)
     if notify then
         pysaic_io.send(string.format("TradeDelItem/%s/%s", self.session_id, ref_id))
     end
+end
+
+-- Takes one object out of an offered item with a count (the last one added,
+-- so the cell keeps its own object); the last object drops the whole item.
+function TradeGridWindow:TakeOneFromOffer(ref_id)
+    local itm = self.my_offered_items[ref_id]
+    if not itm then
+        return
+    end
+    if #itm.game_ids <= 1 then
+        self:DropFromOffer(ref_id, true)
+        return
+    end
+    local id = table.remove(itm.game_ids)
+    itm.amount = itm.amount - (itm.object_amounts[id] or 0)
+    itm.object_amounts[id] = nil
+    self.offered_by_gid[id] = nil
+    return_to_backpack(self, id)
+    self:RefreshOfferCount(ref_id)
+
+    self:ResetAcceptance()
+    self:RefreshItemStates()
+    self:SendOfferAmount(ref_id)
 end
 
 -- PySAIC tells how far one of our items got in the handshake.
@@ -642,10 +825,16 @@ function TradeGridWindow:RefreshItemStates()
     self:UpdateSyncStatus()
 end
 
-function TradeGridWindow:RemoveObjFromOffer(obj)
+-- whole_item: Ctrl held, take the whole offered item out, not one object
+function TradeGridWindow:RemoveObjFromOffer(obj, whole_item)
     local ref_id = obj and self.offered_by_gid[obj:id()]
-    if ref_id then
+    if not ref_id then
+        return
+    end
+    if whole_item then
         self:DropFromOffer(ref_id, true)
+    else
+        self:TakeOneFromOffer(ref_id)
     end
 end
 
@@ -742,6 +931,26 @@ end
 -- Grid callbacks (called by utils_ui.UICellContainer)
 -------------------------------------------------------------------------------
 
+-- The cell's object, or with Ctrl held every object stacked in the cell.
+function TradeGridWindow:ObjectsToMove(bag, idx)
+    local cc = self.CC[bag]
+    local ci = cc and cc.cell[idx]
+    local obj = cc and cc:GetObj(idx)
+    if not obj then
+        return {}
+    end
+    local objs = { obj }
+    if self.holding_ctrl and ci and ci.childs then
+        for id in pairs(ci.childs) do
+            local child = level.object_by_id(id)
+            if child then
+                objs[#objs + 1] = child
+            end
+        end
+    end
+    return objs
+end
+
 function TradeGridWindow:On_CC_DragDrop(bag_from, idx_from)
     local obj = self.CC[bag_from] and self.CC[bag_from]:GetObj(idx_from)
     if not obj then
@@ -755,9 +964,9 @@ function TradeGridWindow:On_CC_DragDrop(bag_from, idx_from)
         end
     end
     if bag_from == "backpack" and bag_to == "my_offer" then
-        self:AddObjToOffer(obj)
+        self:AddObjsToOffer(self:ObjectsToMove(bag_from, idx_from))
     elseif bag_from == "my_offer" and bag_to == "backpack" then
-        self:RemoveObjFromOffer(obj)
+        self:RemoveObjFromOffer(obj, self.holding_ctrl)
     end
 end
 
@@ -767,10 +976,12 @@ function TradeGridWindow:On_CC_Mouse1_DB(bag, idx)
         return
     end
     if bag == "backpack" then
-        self:AddObjToOffer(obj)
+        self:AddObjsToOffer(self:ObjectsToMove(bag, idx))
     elseif bag == "my_offer" then
-        self:RemoveObjFromOffer(obj)
+        self:RemoveObjFromOffer(obj, self.holding_ctrl)
     end
+    -- like Anomaly's inventory: keep clicking to move one item per click
+    return true
 end
 
 -------------------------------------------------------------------------------
@@ -827,6 +1038,10 @@ end
 function TradeGridWindow:OnKeyboard(dik, keyboard_action)
     local res = CUIScriptWnd.OnKeyboard(self, dik, keyboard_action)
 
+    if dik == DIK_keys.DIK_LCONTROL or dik == DIK_keys.DIK_RCONTROL then
+        self.holding_ctrl = (keyboard_action == ui_events.WINDOW_KEY_PRESSED)
+    end
+
     -- Grids only look at mouse buttons and shift
     if dik == KEY_M1 or dik == KEY_M2 or dik == DIK_keys.DIK_LSHIFT then
         for _, cc in pairs(self.CC) do
@@ -881,23 +1096,35 @@ function TradeGridWindow:OnFinalizeClicked()
     self:VerifyAndCommit()
 end
 
-function TradeGridWindow:VerifyAndCommit()
-    local verified = true
+-- Every offered object is still in the backpack, unchanged (same section,
+-- same rounds/uses as when it was offered).
+function TradeGridWindow:OfferStillValid()
     for _, itm in pairs(self.my_offered_items) do
-        local obj = level.object_by_id(itm.game_id)
-        if not obj or obj:section() ~= itm.item_id then
-            verified = false
-            break
+        for _, id in ipairs(itm.game_ids) do
+            local obj = level.object_by_id(id)
+            if not obj or obj:section() ~= itm.item_id then
+                return false
+            end
+            if object_amount(obj) ~= itm.object_amounts[id] then
+                return false
+            end
         end
     end
+    return true
+end
+
+function TradeGridWindow:VerifyAndCommit()
+    local verified = self:OfferStillValid()
     pysaic_io.send(string.format("TradeVerifyResult/%s/%s", self.session_id, verified and "1" or "0"))
 end
 
 function TradeGridWindow:OnSuccess()
     for _, itm in pairs(self.my_offered_items) do
-        local se_obj = alife():object(itm.game_id)
-        if se_obj then
-            alife():release(se_obj, true)
+        for _, id in ipairs(itm.game_ids) do
+            local se_obj = alife():object(id)
+            if se_obj then
+                alife():release(se_obj, true)
+            end
         end
     end
     if xr_sound and db.actor then

@@ -52,6 +52,7 @@ from pysaic.script_reader.handlers import (
     _handle_trade_cancel,
     _handle_trade_check_result,
     _handle_trade_del_item,
+    _handle_trade_set_amount,
     _handle_trade_verify_result,
 )
 from pysaic.state import State
@@ -132,6 +133,7 @@ router.register_handler(ArtifactFound.in_file_id, _handle_item)
 router.register_handler(Error.in_file_id, _handle_error)
 router.register_handler("TradeAddItem", _handle_trade_add_item)
 router.register_handler("TradeDelItem", _handle_trade_del_item)
+router.register_handler("TradeSetAmount", _handle_trade_set_amount)
 router.register_handler("TradeCheckResult", _handle_trade_check_result)
 router.register_handler("TradeAccept", _handle_trade_accept)
 router.register_handler("TradeVerifyResult", _handle_trade_verify_result)

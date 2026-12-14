@@ -319,6 +319,18 @@ async def _handle_trade_del_item(
     TradeUseCase.handle_game_del_item(rest)
 
 
+async def _handle_trade_set_amount(
+    rest: str,
+    _config: Config,
+    _incoming_queue: IncomingQueue,
+    _outgoing_queue: OutgoingQueue,
+    _state: State,
+):
+    from pysaic.use_cases.trade import TradeUseCase
+
+    TradeUseCase.handle_game_set_amount(rest)
+
+
 async def _handle_trade_check_result(
     rest: str,
     _config: Config,

@@ -135,6 +135,14 @@ class GameplayTab(OptionsTab):
                 self.block_money_transfer_var.get()
             )
 
+        self.block_trades_var = BooleanVar(value=self.config.block_trades)
+        self.add_check("Block trades", self.block_trades_var)
+
+        @self.options.add_save_callback
+        def save_block_trades():
+            logger.debug("block_trades: %r", self.block_trades_var.get())
+            self.config.block_trades = self.block_trades_var.get()
+
     def _create_death_reports(self):
         self.report_death_var = BooleanVar(value=self.config.death_reports)
         self.death_report_type_var = StringVar(

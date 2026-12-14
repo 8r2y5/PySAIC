@@ -62,7 +62,7 @@ def test_partner_rejecting_our_item_drops_it_from_offer(sides, game):
     sid = a.state.trade.session_id
     a.take_ctcps()  # the CHECK
 
-    a.receive("Actor_B", f"SAICTRADE.CHECK_RESP 1/{sid}/1/0")
+    a.receive("Actor_B", f"SAICTRADE.CHECK_RESP 2/{sid}/1/0")
 
     assert "1" not in a.state.trade.my_items
     assert "1" not in a.state.trade.awaiting_partner_check
@@ -76,7 +76,7 @@ def test_partner_rejecting_our_item_drops_it_from_offer(sides, game):
 def test_check_resp_for_unknown_item_is_ignored(sides, game):
     a, _ = sides
     sid = a.state.trade.session_id
-    a.receive("Actor_B", f"SAICTRADE.CHECK_RESP 1/{sid}/99/1")
+    a.receive("Actor_B", f"SAICTRADE.CHECK_RESP 2/{sid}/99/1")
     assert a.take_ctcps() == []
     game.send_trade_check_failed_to_game.assert_not_called()
 
@@ -267,8 +267,8 @@ async def test_old_request_timeout_keeps_newer_request(game):
     [
         "SAICTRADE.ADD",  # no parameters at all
         "SAICTRADE.ADD 1",  # no session id
-        "SAICTRADE.CANCEL 2/{sid}/user_cancelled",  # other protocol version
-        "SAICTRADE.NOPE 1/{sid}/x",  # unknown action
+        "SAICTRADE.CANCEL 1/{sid}/user_cancelled",  # other protocol version
+        "SAICTRADE.NOPE 2/{sid}/x",  # unknown action
     ],
 )
 def test_malformed_partner_message_changes_nothing(sides, game, content):
@@ -283,19 +283,19 @@ def test_malformed_partner_message_changes_nothing(sides, game, content):
 def test_partner_item_with_bad_condition_is_rejected(sides, game, condition):
     a, _ = sides
     sid = a.state.trade.session_id
-    a.receive("Actor_B", f"SAICTRADE.ADD 1/{sid}/7/beer/1/{condition}")
+    a.receive("Actor_B", f"SAICTRADE.ADD 2/{sid}/7/beer/1/{condition}")
     assert "7" not in a.state.trade.partner_items
-    assert ("Actor_B", f"SAICTRADE.CHECK_RESP 1/{sid}/7/0") in a.take_ctcps()
+    assert ("Actor_B", f"SAICTRADE.CHECK_RESP 2/{sid}/7/0") in a.take_ctcps()
 
 
 def test_streamed_attachments_and_upgrades_are_kept(sides, game):
     a, _ = sides
     sid = a.state.trade.session_id
-    a.receive("Actor_B", f"SAICTRADE.ADDCOMPLEX 1/{sid}/3/wpn_ak74/1/0.5")
-    a.receive("Actor_B", f"SAICTRADE.MODIFY 1/{sid}/3/upgrades/up_a,,up_b")
+    a.receive("Actor_B", f"SAICTRADE.ADDCOMPLEX 2/{sid}/3/wpn_ak74/1/0.5")
+    a.receive("Actor_B", f"SAICTRADE.MODIFY 2/{sid}/3/upgrades/up_a,,up_b")
     a.receive(
         "Actor_B",
-        f"SAICTRADE.MODIFY 1/{sid}/3/attach/wpn_addon_scope:s,garbage",
+        f"SAICTRADE.MODIFY 2/{sid}/3/attach/wpn_addon_scope:s,garbage",
     )
     item = a.state.trade.partial_partner_items["3"]
     assert item.upgrades == ["up_a", "up_b"]
@@ -305,7 +305,7 @@ def test_streamed_attachments_and_upgrades_are_kept(sides, game):
 def test_modify_for_unknown_item_is_ignored(sides, game):
     a, _ = sides
     sid = a.state.trade.session_id
-    a.receive("Actor_B", f"SAICTRADE.MODIFY 1/{sid}/42/upgrades/up_a")
+    a.receive("Actor_B", f"SAICTRADE.MODIFY 2/{sid}/42/upgrades/up_a")
     assert "42" not in a.state.trade.partial_partner_items
     assert a.take_ctcps() == []
 

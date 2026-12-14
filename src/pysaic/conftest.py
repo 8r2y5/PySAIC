@@ -91,6 +91,7 @@ def mock_config():
     mock_config.current_faction = "test faction"
     mock_config.sync_hazards = True
     mock_config.sync_hazards_cooldown = 5
+    mock_config.block_trades = False
     return mock_config
 
 

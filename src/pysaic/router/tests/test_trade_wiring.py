@@ -175,12 +175,12 @@ def test_trade_ctcp_reaches_trade(mock_state, mock_config, mock_ui):
     message = IncomingMessage(
         author=IrcUser("Partner", "u", "host"),
         target="test nick",
-        content="\x01SAICTRADE.ADD 1/AB12/1/beer/1/1.00\x01",
+        content="\x01SAICTRADE.ADD 2/AB12/1/beer/1/1.00\x01",
     )
     with patch("pysaic.router.incoming_router.TradeUseCase") as trade:
         IncomingRouter(mock_state, mock_config, mock_ui, event=message)()
     trade.handle_incoming_ctcp.assert_called_once_with(
-        "Partner", "SAICTRADE.ADD 1/AB12/1/beer/1/1.00"
+        "Partner", "SAICTRADE.ADD 2/AB12/1/beer/1/1.00"
     )
 
 
@@ -197,6 +197,7 @@ def test_trade_ctcp_reaches_trade(mock_state, mock_config, mock_ui):
             "AB12/1/beer/1/single/1.00",
         ),
         ("TradeDelItem/AB12/1", "handle_game_del_item", "AB12/1"),
+        ("TradeSetAmount/AB12/1/5", "handle_game_set_amount", "AB12/1/5"),
         ("TradeCheckResult/AB12/1/1", "handle_game_check_result", "AB12/1/1"),
         ("TradeAccept/AB12", "handle_game_accept", "AB12"),
         ("TradeVerifyResult/AB12/1", "handle_game_verify_result", "AB12/1"),
