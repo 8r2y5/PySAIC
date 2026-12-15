@@ -261,6 +261,7 @@ function parsePrivateMessage(body)
 		chatBox:UpdateUsers()
 	end
 	addMessage(icon, from .. " -> " .. to, pysaic_config.QUERY_COLOR .. message, reputation, rank, from, time)
+	pysaic_input_mode.remember_partner(from, to)
 	if pysaic_trade and pysaic_trade.on_incoming_private_message then
 		pysaic_trade.on_incoming_private_message(from, message)
 	end
@@ -379,11 +380,6 @@ function parseFactionColors(value)
 end
 
 
--- who last sent us a private message, for "/r" (the nick is checked there)
-function parseLastWhisperFrom(value)
-	pysaic_input_mode.set_last_whisper_from(value)
-end
-
 local settingsParserMap = {
 	NewsDuration = parseNewsDuration,
 	ChatKey = parseChatKey,
@@ -399,7 +395,6 @@ local settingsParserMap = {
 	Handshake = parseHandshake,
     InGameUserDisplayOrder = parseInGameDisplayOrder,
     FactionColoredNicks = parseFactionColors,
-    LastWhisperFrom = parseLastWhisperFrom,
 }
 
 

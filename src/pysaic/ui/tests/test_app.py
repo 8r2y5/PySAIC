@@ -344,7 +344,7 @@ def test_prefix_sits_inside_the_input_box(ui_app):
 
 
 def test_reply_whispers_last_sender(ui_app):
-    ui_app.pysaic_state.last_private_message_received_from = "Popov"
+    ui_app.pysaic_state.last_private_message_from = "Popov"
 
     _type_and_send(ui_app, "/r")
 
@@ -353,7 +353,7 @@ def test_reply_whispers_last_sender(ui_app):
 
 
 def test_reply_with_message_sends_it(ui_app):
-    ui_app.pysaic_state.last_private_message_received_from = "Popov"
+    ui_app.pysaic_state.last_private_message_from = "Popov"
 
     _type_and_send(ui_app, "/reply on my way")
 
@@ -362,18 +362,21 @@ def test_reply_with_message_sends_it(ui_app):
 
 
 def test_reply_on_space_switches(ui_app):
-    ui_app.pysaic_state.last_private_message_received_from = "Popov"
+    ui_app.pysaic_state.last_private_message_from = "Popov"
 
     assert _type_then_space(ui_app, "/r") == "break"
     assert ui_app.tabbed_chat.get_current_tab_id() == "Popov"
 
 
-@pytest.mark.parametrize("last_sender", (None, "", "bad%nick"))
-def test_reply_without_valid_sender_is_refused(ui_app, last_sender):
-    ui_app.pysaic_state.last_private_message_received_from = last_sender
+@pytest.mark.parametrize("last_partner", (None, "", "bad%nick"))
+def test_reply_without_partner_goes_to_reply_command(ui_app, last_partner):
+    from pysaic.enums import AppEventEnum
+
+    ui_app.pysaic_state.last_private_message_from = last_partner
 
     _type_and_send(ui_app, "/r hi")
 
     assert ui_app.tabbed_chat.get_current_tab_id() == "main"
     (event,) = _queued_events(ui_app)
-    assert "No one has sent you" in str(vars(event))
+    assert event.what == AppEventEnum.COMMAND
+    assert event.payload == "r hi"

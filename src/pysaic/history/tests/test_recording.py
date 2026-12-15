@@ -157,15 +157,6 @@ def test_private_message_goes_to_the_partner_after_tab_opens(
     assert loaded_before == [0]
 
 
-def test_private_message_remembers_sender_for_reply(state, config, history):
-    ui = Mock()
-    ui.tabbed_chat.add_tab.return_value = (Mock(), False)
-    ui.should_show_popups = False
-    AddDmMessage(state, config, ui, _message("psst", target="Me")).execute()
-
-    assert state.last_private_message_received_from == "Wolf"
-
-
 def test_our_messages_are_stored(state, config, history):
     use_case = OurMessageUseCase(state, config, Mock(), Mock(), Mock())
     use_case.execute("hi all")

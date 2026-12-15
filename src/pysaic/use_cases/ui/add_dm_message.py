@@ -1,9 +1,6 @@
 import logging
 
-from pysaic.controllers.game import (
-    add_dm_message_to_game,
-    send_last_whisper_from_to_game,
-)
+from pysaic.controllers.game import add_dm_message_to_game
 from pysaic.enums import HistoryMessageEnum
 from pysaic.history.types import MessageType
 from pysaic.settings import END_OF_ACTOR_CHARACTER
@@ -44,11 +41,6 @@ class AddDmMessage(UiUseCase):
             return
 
         self.state.last_private_message_from = self.event.author.nick
-        if self.event.author.nick != self.state.nick:
-            self.state.last_private_message_received_from = (
-                self.event.author.nick
-            )
-            send_last_whisper_from_to_game(self.event.author.nick)
 
         tab_id = self.event.author.nick
         tab, created = self.ui.tabbed_chat.add_tab(

@@ -752,14 +752,11 @@ class App(Tk):
         return TK_BREAK
 
     def _start_reply(self, message: str):
-        """/r: whisper whoever last sent us a private message."""
-        nick = self.pysaic_state.last_private_message_received_from
+        """/r: whisper the last private chat partner, like /reply does."""
+        nick = self.pysaic_state.last_private_message_from
         if not isinstance(nick, str) or not is_valid_nick(nick):
-            self.incoming_queue.put_nowait(
-                IncomingEvent.create_error_event(
-                    "No one has sent you a private message yet."
-                )
-            )
+            # nobody yet: the /reply command explains that
+            self._queue_input(f"/r {message}".strip(), "")
             return
         self._start_whisper(nick, message)
 

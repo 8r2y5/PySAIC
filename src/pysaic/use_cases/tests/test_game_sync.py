@@ -21,11 +21,7 @@ from pysaic.settings import MISSED_MESSAGES_POPUP_LIMIT
 from pysaic.state import State
 from pysaic.ui.app import App
 from pysaic.use_cases.game import GameHandshakeUseCase
-from pysaic.use_cases.game_sync import (
-    send_history_to_game,
-    send_settings_to_game,
-    sync_game,
-)
+from pysaic.use_cases.game_sync import send_history_to_game, sync_game
 
 
 @pytest.fixture
@@ -360,22 +356,3 @@ def test_afk_change_is_told_to_other_players(state):
         "SAICAFK 1/1",
         "SAICAFK 1/0",
     ]
-
-
-def test_settings_tell_the_game_who_whispered_last(state, mock_config):
-    state.last_private_message_received_from = "Popov"
-    mock_config.server.channels = []
-
-    send_settings_to_game(state, mock_config)
-
-    assert "Setting/LastWhisperFrom/Popov" in _lines(state)
-
-
-@pytest.mark.parametrize("last_sender", (None, "bad/nick"))
-def test_no_or_odd_last_whisper_is_not_sent(state, mock_config, last_sender):
-    state.last_private_message_received_from = last_sender
-    mock_config.server.channels = []
-
-    send_settings_to_game(state, mock_config)
-
-    assert not any("LastWhisperFrom" in line for line in _lines(state))

@@ -16,13 +16,15 @@ local MAX_PREFIX_NICK_LENGTH = 16
 -- every private message command of the app (/w, /msg, /m, /dm, /priv) plus /whisper
 local WHISPER_COMMANDS = {["w"] = true, ["whisper"] = true, ["msg"] = true, ["m"] = true, ["dm"] = true, ["priv"] = true}
 local SAY_COMMANDS = {["s"] = true, ["say"] = true}
--- whisper whoever last sent you a private message
+-- whisper the last private chat partner
 local REPLY_COMMANDS = {["r"] = true, ["reply"] = true}
 
 -- nick we whisper to, nil when in Say mode
 local whisper_target = nil
--- who last sent us a private message (told by PySAIC), for "/r"
-local last_whisper_from = nil
+-- last private chat partner (either way), for "/r"
+local last_partner = nil
+-- our own nick, learned from the first message we whisper from the game
+local own_nick = nil
 
 --- @return boolean
 function is_valid_nick(nick)
@@ -51,11 +53,19 @@ function start_whisper(nick)
     return true
 end
 
---- PySAIC tells us who last sent us a private message; odd nicks are ignored
---- @param nick string
-function set_last_whisper_from(nick)
-    if is_valid_nick(nick) then
-        last_whisper_from = nick
+--- Called for every private message line PySAIC shows (ours and theirs).
+--- The partner is the receiver when we sent it, else the sender. Odd nicks
+--- are ignored.
+--- @param from string
+--- @param to string
+function remember_partner(from, to)
+    local we_sent_it = (whisper_target ~= nil and to == whisper_target) or from == own_nick
+    if we_sent_it then
+        own_nick = from
+    end
+    local partner = we_sent_it and to or from
+    if is_valid_nick(partner) then
+        last_partner = partner
     end
 end
 
@@ -105,8 +115,8 @@ function switch_on_space(text)
         start_say()
         return true
     end
-    if REPLY_COMMANDS[command] and arguments == "" and last_whisper_from then
-        return start_whisper(last_whisper_from)
+    if REPLY_COMMANDS[command] and arguments == "" and last_partner then
+        return start_whisper(last_partner)
     end
     if WHISPER_COMMANDS[command] and arguments ~= "" and not arguments:find("%s") then
         return start_whisper(arguments)
@@ -148,11 +158,11 @@ function process_input(input)
             return arguments
         end
         if REPLY_COMMANDS[command] then
-            if not last_whisper_from then
-                show_error(game.translate_string("pysaic_input_no_reply"))
-                return nil
+            if not last_partner then
+                -- nobody yet: PySAIC's /r explains that
+                return trimmed
             end
-            start_whisper(last_whisper_from)
+            start_whisper(last_partner)
             if arguments == "" then
                 return nil
             end

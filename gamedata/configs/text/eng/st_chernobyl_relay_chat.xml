@@ -232,7 +232,4 @@
 	<string id="pysaic_input_bad_nick">
 		<text>Whisper needs a valid nick: letters, digits and [ ] \ ` _ ^ { | } - only, up to 30 characters.</text>
 	</string>
-	<string id="pysaic_input_no_reply">
-		<text>No one has sent you a private message yet.</text>
-	</string>
 </string_table>
