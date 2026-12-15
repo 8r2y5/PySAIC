@@ -11,6 +11,7 @@ from tkinter import (
     Button,
     Entry,
     Frame,
+    Label,
     OptionMenu,
     StringVar,
     TclError,
@@ -48,9 +49,18 @@ from pysaic.ui.history.window import leave_history_window, show_history_window
 from pysaic.ui.options import Options
 from pysaic.ui.tabbed_chat import TabbedChat
 from pysaic.ui.utils import (
+    ContentFrame,
     UserListText,
     apply_color_tags_to_text,
     update_style,
+)
+from pysaic.use_cases.ui.input_mode import (
+    MAX_NICK_LENGTH,
+    InputModeAction,
+    InputModeCommand,
+    mode_command_on_space,
+    parse_input_mode_command,
+    prefix_text,
 )
 from pysaic.use_cases.ui.utils import enable_disable
 
@@ -137,6 +147,11 @@ class App(Tk):
         self._options_window: None | Options = None
         self.tabbed_chat.on_tab_created = self.load_tab_history
         self.load_tab_history("main", self.tabbed_chat.get_tab("main"))
+        # the Say / whisper prefix follows the open tab
+        self.tabbed_chat.notebook.bind(
+            "<<NotebookTabChanged>>", self.update_input_mode, add="+"
+        )
+        self.update_input_mode()
         self.bind_all("<Control-f>", self._open_find_bar)
         # Ctrl+Shift+F
         self.bind_all("<Control-F>", self._open_search_shortcut)
@@ -288,6 +303,10 @@ class App(Tk):
         partner = row.channel
         if row.nick and row.nick != self.pysaic_state.nick:
             partner = row.nick  # keeps the nick's capital letters
+        return self.direct_message_tab(partner)
+
+    def direct_message_tab(self, partner: str) -> tuple[str, object]:
+        """The private chat tab with partner (opened if needed)."""
         for tab_id in self.tabbed_chat.tabs:
             if tab_id != "main" and tab_id.lower() == partner.lower():
                 return tab_id, self.tabbed_chat.get_tab(tab_id)
@@ -558,16 +577,34 @@ class App(Tk):
             pady=(2, 1),
             padx=(3, 0),
         )
-        self.input_message = Entry(
+        # the "[Say]" / "[nick]" prefix and the entry share one box, so the
+        # prefix reads as the start of the input line
+        self.input_box = ContentFrame(
             self.bottom_frame,
+            background=self.pysaic_config.colors.background.content,
+            relief="sunken",
+            borderwidth=1,
+        )
+        self.input_box.pack(
+            expand=True, fill="both", side="left", padx=3, pady=(0, 3)
+        )
+        self.input_mode_label = Label(
+            self.input_box,
+            background=self.pysaic_config.colors.background.content,
+            borderwidth=0,
+            padx=2,
+        )
+        self.input_mode_label.pack(side="left", fill="y")
+        self.input_message = Entry(
+            self.input_box,
             background=self.pysaic_config.colors.background.content,
             foreground=self.pysaic_config.colors.content.text,
             disabledbackground=self.pysaic_config.colors.background.app,
             insertbackground=self.pysaic_config.colors.content.text,
+            borderwidth=0,
+            highlightthickness=0,
         )
-        self.input_message.pack(
-            expand=True, fill="both", side="left", padx=3, pady=(0, 3)
-        )
+        self.input_message.pack(expand=True, fill="both", side="left")
         input_function = partial(
             self._send_message, input_entry=self.input_message
         )
@@ -580,6 +617,7 @@ class App(Tk):
             background=self.pysaic_config.colors.background.app,
         )
         self.input_message.bind("<Tab>", self._nick_auto_complete)
+        self.input_message.bind("<space>", self._switch_input_mode_on_space)
         self.input_message.bind(
             "<Control-Key-A>",
             lambda _: self.input_message.select_range(0, "end"),
@@ -662,10 +700,87 @@ class App(Tk):
         if not content:
             return
 
+        input_mode_command = parse_input_mode_command(content)
+        if input_mode_command is not None:
+            input_entry.delete(0, "end")
+            self._switch_input_mode(input_mode_command)
+            return
+
         target = self.tabbed_chat.get_current_tab_id()
         if target == "main":
             target = ""
+        self._queue_input(content, target)
+        input_entry.delete(0, "end")
 
+    def _switch_input_mode(self, command: InputModeCommand):
+        match command.action:
+            case InputModeAction.SAY:
+                self._start_say(command.message)
+            case InputModeAction.WHISPER:
+                self._start_whisper(command.nick, command.message)
+            case InputModeAction.BAD_NICK:
+                self._refuse_whisper_nick()
+
+    def _start_say(self, message: str):
+        """/s: back to the channel (Main tab), sending message if given."""
+        self.tabbed_chat.notebook.select(self.tabbed_chat.get_tab("main"))
+        self.update_input_mode()
+        if message:
+            self._queue_input(message, "")
+
+    def _start_whisper(self, nick: str, message: str):
+        """/w nick: whisper nick (their private tab), sending message if given."""
+        tab_id, tab = self.direct_message_tab(nick)
+        self.tabbed_chat.notebook.select(tab)
+        self.update_input_mode()
+        if message:
+            self._queue_input(message, tab_id)
+
+    def _switch_input_mode_on_space(self, _event):
+        """Typing "/w Popov" or "/s" and then space switches right away."""
+        text = self.input_message.get()
+        if self.input_message.index(INSERT) != len(text):
+            return None
+        command = mode_command_on_space(text)
+        if command is None:
+            return None
+        self.input_message.delete(0, "end")
+        self._switch_input_mode(command)
+        return TK_BREAK
+
+    def _refuse_whisper_nick(self):
+        self.incoming_queue.put_nowait(
+            IncomingEvent.create_error_event(
+                "Whisper needs a valid nick: letters, digits and"
+                f" [ ] \\ ` _ ^ {{ | }} - only, up to {MAX_NICK_LENGTH} characters."
+            )
+        )
+
+    def update_input_mode(self, _event=None):
+        """Shows "[Say]" or "[<nick>]" at the start of the chat input."""
+        tab_id = self.tabbed_chat.get_current_tab_id()
+        whisper_target = None if tab_id == "main" else tab_id
+        colors = self.pysaic_config.colors
+        # same background as the entry, disabled one included
+        background = (
+            colors.background.app
+            if str(self.input_message.cget("state")) == "disabled"
+            else colors.background.content
+        )
+        self.input_box.config(background=background)
+        self.input_mode_label.config(
+            text=prefix_text(whisper_target),
+            foreground=(
+                colors.content.direct_message
+                if whisper_target
+                else colors.content.text
+            ),
+            background=background,
+            font=self.input_message.cget("font"),
+        )
+
+    def _queue_input(self, content: str, target: str):
+        """Sends a command, or a message to target ("" = the channel)."""
         if content.startswith("/"):
             app_event = AppEvent(
                 what=AppEventEnum.COMMAND, payload=content[1:]
@@ -682,8 +797,6 @@ class App(Tk):
                 event=app_event,
             )
         )
-
-        input_entry.delete(0, "end")
 
     def _cycle_through_users(self, users, current_nick) -> str:
         try:
@@ -722,6 +835,7 @@ class App(Tk):
         self.channels_dropbox.config(state=value)
         self.input_message.config(state=value)
         self.send_button.config(state=value)
+        self.update_input_mode()
 
     def _create_irc_window(self):
         self.irc_window = Toplevel(self)
@@ -762,6 +876,7 @@ class App(Tk):
                     self.pysaic_config.font.size,
                 )
             )
+        self.update_input_mode()
         self.tabbed_chat.update_styles()
 
     def set_color_tags(self):
@@ -777,6 +892,7 @@ class App(Tk):
 
     def update_colors(self):
         update_style(self, self.pysaic_config)
+        self.update_input_mode()
         self.tabbed_chat.update_styles()
         if self.search_panel is not None:
             self.search_panel.apply_styles()

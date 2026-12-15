@@ -226,4 +226,10 @@
 	<string id="crc_user_menu_trade">
 		<text>Start trade</text>
 	</string>
+	<string id="pysaic_input_say">
+		<text>Say</text>
+	</string>
+	<string id="pysaic_input_bad_nick">
+		<text>Whisper needs a valid nick: letters, digits and [ ] \ ` _ ^ { | } - only, up to 30 characters.</text>
+	</string>
 </string_table>

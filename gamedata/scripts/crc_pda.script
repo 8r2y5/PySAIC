@@ -85,6 +85,7 @@ function CRCPda:init_controls()
 
 	self.edit_box = crc_textbox.CRCTextbox(xml, 'edit_box', self)
 	self.edit_box.on_key_press = function(key) return self:handle_edit_key_press(key) end
+	self:update_input_mode()
 
 	self.no_connection_error = xml:InitStatic("connection_lost", self)
 	self.no_connection_error:Show(false)
@@ -177,6 +178,14 @@ function CRCPda:handle_edit_key_press(key)
 		return false
 	end
 
+	--- "/w nick" or "/s" then space switches the input mode right away
+	if key == DIK_keys.DIK_SPACE and pysaic_input_mode.switch_on_space(self.edit_box:get_text()) then
+		self.edit_box:clear()
+		self.edit_box:set_selector_pos(0)
+		self:update_input_mode()
+		return crc_textbox.KEY_CONSUMED
+	end
+
 	return false
 end
 
@@ -206,6 +215,13 @@ function CRCPda:scroll_messages_to_the_latest()
 	end
 end
 
+--- shows the Say / whisper prefix at the start of the textbox; while whispering
+--- the whole line turns the whisper colour so it's obvious
+function CRCPda:update_input_mode()
+	local whisper_argb = pysaic_input_mode.get_whisper_target() and pysaic_input_mode.prefix_argb() or nil
+	self.edit_box:set_prefix(pysaic_input_mode.prefix_text() .. " ", whisper_argb)
+end
+
 --- send the message from the textbox to the EXE application via pysaic_io.
 function CRCPda:send()
 	local input = self.edit_box:get_text()
@@ -213,7 +229,11 @@ function CRCPda:send()
 	printf("Sending message: %s", input)
 	if input and input ~= "" then
 		self.edit_box:clear()
-		pysaic_io.send("Message/%s/%s", db.actor:character_community(), input)
+		local content = pysaic_input_mode.process_input(input)
+		self:update_input_mode()
+		if content then
+			pysaic_io.send("Message/%s/%s", db.actor:character_community(), content)
+		end
 	end
 
 	if pysaic_config.option.closeChat then
@@ -241,6 +261,7 @@ end
 
 --- updates the user list and messages
 function CRCPda:update_ui()
+	self:update_input_mode()
 	self:update_users()
 	self:update_messages()
 	self:UpdateChannels()

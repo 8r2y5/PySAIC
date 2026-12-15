@@ -1,0 +1,158 @@
+--| PySAIC chat input mode (Say / Whisper)
+--| Works like Guild Wars: "/w <nick>" switches the chat input to whisper mode,
+--| so everything typed next goes to that player as a direct message, until
+--| "/s" switches back to the channel ("Say"). Shared by the PDA tab and the
+--| chat box, so both show and use the same mode.
+
+-- IRC nick characters (RFC 2812: letters, digits and []\`_^{|}-).
+-- Anything else (spaces, %, colour codes, slashes) is refused, so a typed
+-- nick can't break the prefix or the line sent to PySAIC.
+local NICK_PATTERN = "^[%w%[%]\\`_%^{|}%-]+$"
+-- IRC servers usually cap nicks at 30; longer input is refused
+local MAX_NICK_LENGTH = 30
+-- longer nicks are shortened in the prefix so it doesn't eat the input line
+local MAX_PREFIX_NICK_LENGTH = 16
+
+-- every private message command of the app (/w, /msg, /m, /dm, /priv) plus /whisper
+local WHISPER_COMMANDS = {["w"] = true, ["whisper"] = true, ["msg"] = true, ["m"] = true, ["dm"] = true, ["priv"] = true}
+local SAY_COMMANDS = {["s"] = true, ["say"] = true}
+
+-- nick we whisper to, nil when in Say mode
+local whisper_target = nil
+
+--- @return boolean
+function is_valid_nick(nick)
+    return type(nick) == "string"
+        and #nick > 0
+        and #nick <= MAX_NICK_LENGTH
+        and nick:match(NICK_PATTERN) ~= nil
+end
+
+--- @return string|nil
+function get_whisper_target()
+    return whisper_target
+end
+
+--- Switches to whisper mode. Returns false (mode unchanged) for an invalid nick.
+--- @param nick string
+--- @return boolean
+function start_whisper(nick)
+    if type(nick) == "string" then
+        nick = nick:gsub("^@", "")
+    end
+    if not is_valid_nick(nick) then
+        return false
+    end
+    whisper_target = nick
+    return true
+end
+
+function start_say()
+    whisper_target = nil
+end
+
+--- Text shown at the start of the chat input, like "[Say]" or "[Nick]"
+--- @return string
+function prefix_text()
+    if not whisper_target then
+        return "[" .. game.translate_string("pysaic_input_say") .. "]"
+    end
+    local shown_nick = whisper_target
+    if #shown_nick > MAX_PREFIX_NICK_LENGTH then
+        shown_nick = shown_nick:sub(1, MAX_PREFIX_NICK_LENGTH - 2) .. ".."
+    end
+    return "[" .. shown_nick .. "]"
+end
+
+--- @return number
+function prefix_argb()
+    if whisper_target then
+        return pysaic_config.WHISPER_ARGB
+    end
+    return pysaic_config.SAY_ARGB
+end
+
+-- shows an error line in the chat (same look as PySAIC's own errors)
+--- Called when space is pressed after text: a bare "/s" or "/w <nick>"
+--- switches right away, like in Guild Wars. Returns true when it switched
+--- (the caller then clears the input). A bad nick doesn't switch here;
+--- Enter still reports it.
+--- @param text string
+--- @return boolean
+function switch_on_space(text)
+    if type(text) ~= "string" then
+        return false
+    end
+    local trimmed = text:match("^%s*(.-)%s*$")
+    local command, arguments = trimmed:match("^/(%S+)%s*(.*)$")
+    if not command then
+        return false
+    end
+    command = command:lower()
+    if SAY_COMMANDS[command] and arguments == "" then
+        start_say()
+        return true
+    end
+    if WHISPER_COMMANDS[command] and arguments ~= "" and not arguments:find("%s") then
+        return start_whisper(arguments)
+    end
+    return false
+end
+
+local function show_error(text)
+    pysaic.addErrorMessage(os.date("%H:%M") .. "/" .. text)
+end
+
+--- Reads what the player typed and returns the text to send to PySAIC
+--- (nil = nothing to send). Mode commands are handled here:
+---   /w <nick>            switch to whisper, send nothing
+---   /w <nick> <message>  switch to whisper and send the message to <nick>
+---   /s                   switch back to Say, send nothing
+---   /s <message>         switch back to Say and send the message to the channel
+--- In whisper mode plain text becomes "/msg <nick> <text>"; other /commands
+--- (like /trade or /r) are sent as typed.
+--- @param input string
+--- @return string|nil
+function process_input(input)
+    if type(input) ~= "string" then
+        return nil
+    end
+    local trimmed = input:match("^%s*(.-)%s*$")
+    if trimmed == "" then
+        return nil
+    end
+
+    local command, arguments = trimmed:match("^/(%S+)%s*(.*)$")
+    if command then
+        command = command:lower()
+        if SAY_COMMANDS[command] then
+            start_say()
+            if arguments == "" then
+                return nil
+            end
+            return arguments
+        end
+        if WHISPER_COMMANDS[command] then
+            local nick, message = arguments:match("^(%S+)%s*(.*)$")
+            if not nick then
+                -- plain "/w": let PySAIC show the help text
+                return trimmed
+            end
+            if not start_whisper(nick) then
+                show_error(game.translate_string("pysaic_input_bad_nick"))
+                return nil
+            end
+            if message == "" then
+                return nil
+            end
+            return "/msg " .. whisper_target .. " " .. message
+        end
+        -- any other command goes through unchanged
+        return trimmed
+    end
+
+    if whisper_target then
+        return "/msg " .. whisper_target .. " " .. trimmed
+    end
+    return trimmed
+end

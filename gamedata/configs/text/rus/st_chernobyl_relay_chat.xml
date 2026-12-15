@@ -107,4 +107,10 @@
 	<string id="crc_user_menu_trade">
 		<text>Начать обмен</text>
 	</string>
+	<string id="pysaic_input_say">
+		<text>Всем</text>
+	</string>
+	<string id="pysaic_input_bad_nick">
+		<text>Для шёпота нужен правильный ник: только буквы, цифры и [ ] \ ` _ ^ { | } -, не длиннее 30 символов.</text>
+	</string>
 </string_table>

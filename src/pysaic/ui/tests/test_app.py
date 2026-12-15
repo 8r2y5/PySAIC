@@ -203,3 +203,141 @@ def test_append_irc_log_writes_to_irc_window(ui_app):
     text = ui_app.irc_messages_list.get("1.0", "end")
     assert "[13:05:00] PING :server" in text
     assert ui_app.irc_messages_list.cget("state") == "disabled"
+
+
+def _type_and_send(app, text):
+    app.input_message.delete(0, "end")
+    app.input_message.insert(0, text)
+    app._send_message(input_entry=app.input_message)
+
+
+def _queued_events(app):
+    return [
+        call.args[0].event
+        for call in app.incoming_queue.put_nowait.call_args_list
+    ]
+
+
+def test_input_mode_starts_in_say(ui_app):
+    assert ui_app.input_mode_label.cget("text") == "[Say]"
+
+
+def test_whisper_switches_to_private_tab_without_sending(ui_app):
+    _type_and_send(ui_app, "/w Zib")
+
+    assert ui_app.tabbed_chat.get_current_tab_id() == "Zib"
+    assert ui_app.input_mode_label.cget("text") == "[Zib]"
+    assert ui_app.input_message.get() == ""
+    ui_app.incoming_queue.put_nowait.assert_not_called()
+
+
+def test_whisper_mode_sends_plain_text_to_the_nick(ui_app):
+    from pysaic.enums import AppEventEnum
+
+    _type_and_send(ui_app, "/w Zib hi")
+    _type_and_send(ui_app, "and more")
+
+    events = _queued_events(ui_app)
+    assert [event.what for event in events] == [AppEventEnum.OUR_MESSAGE] * 2
+    assert [event.payload for event in events] == [
+        {"content": "hi", "target": "Zib"},
+        {"content": "and more", "target": "Zib"},
+    ]
+
+
+def test_whisper_mode_still_runs_other_commands(ui_app):
+    from pysaic.enums import AppEventEnum
+
+    _type_and_send(ui_app, "/w Zib")
+    _type_and_send(ui_app, "/trade Zib")
+
+    (event,) = _queued_events(ui_app)
+    assert event.what == AppEventEnum.COMMAND
+    assert event.payload == "trade Zib"
+
+
+def test_say_goes_back_to_channel(ui_app):
+    _type_and_send(ui_app, "/w Zib")
+    _type_and_send(ui_app, "/s hello all")
+
+    assert ui_app.tabbed_chat.get_current_tab_id() == "main"
+    assert ui_app.input_mode_label.cget("text") == "[Say]"
+    (event,) = _queued_events(ui_app)
+    assert event.payload == {"content": "hello all", "target": ""}
+
+
+def test_whisper_reuses_open_tab_whatever_the_case(ui_app):
+    _type_and_send(ui_app, "/w Zib")
+    _type_and_send(ui_app, "/s")
+    _type_and_send(ui_app, "/w zib")
+
+    assert ui_app.tabbed_chat.get_current_tab_id() == "Zib"
+    assert list(ui_app.tabbed_chat.tabs) == ["main", "Zib"]
+
+
+def test_bad_whisper_nick_is_refused(ui_app):
+    _type_and_send(ui_app, "/w %c[255,0,0,0]x hi")
+
+    assert ui_app.tabbed_chat.get_current_tab_id() == "main"
+    assert list(ui_app.tabbed_chat.tabs) == ["main"]
+    (event,) = _queued_events(ui_app)
+    assert "valid nick" in str(vars(event))
+
+
+def test_switching_tab_updates_input_mode(ui_app):
+    _type_and_send(ui_app, "/w Zib")
+    ui_app.tabbed_chat.notebook.select(ui_app.tabbed_chat.get_tab("main"))
+    ui_app.update()
+
+    assert ui_app.input_mode_label.cget("text") == "[Say]"
+
+
+def _type_then_space(app, text):
+    app.input_message.delete(0, "end")
+    app.input_message.insert(0, text)
+    return app._switch_input_mode_on_space(None)
+
+
+def test_space_after_whisper_nick_switches_right_away(ui_app):
+    result = _type_then_space(ui_app, "/w Popov")
+
+    assert result == "break"
+    assert ui_app.input_message.get() == ""
+    assert ui_app.tabbed_chat.get_current_tab_id() == "Popov"
+    assert ui_app.input_mode_label.cget("text") == "[Popov]"
+    ui_app.incoming_queue.put_nowait.assert_not_called()
+
+
+def test_space_after_say_switches_back(ui_app):
+    _type_then_space(ui_app, "/w Popov")
+    result = _type_then_space(ui_app, "/s")
+
+    assert result == "break"
+    assert ui_app.tabbed_chat.get_current_tab_id() == "main"
+    assert ui_app.input_mode_label.cget("text") == "[Say]"
+
+
+@pytest.mark.parametrize(
+    "text", ("/w", "/w Popov hi", "hello", "/trade Popov", "/w bad%nick")
+)
+def test_space_elsewhere_types_a_space(ui_app, text):
+    assert _type_then_space(ui_app, text) is None
+    assert ui_app.input_message.get() == text
+    assert ui_app.tabbed_chat.get_current_tab_id() == "main"
+
+
+def test_whisper_prefix_uses_direct_message_color(ui_app):
+    _type_and_send(ui_app, "/w Popov")
+    colors = ui_app.pysaic_config.colors
+
+    assert ui_app.input_mode_label.cget("foreground") == (
+        colors.content.direct_message
+    )
+    assert ui_app.input_mode_label.cget("background") == (
+        colors.background.content
+    )
+
+
+def test_prefix_sits_inside_the_input_box(ui_app):
+    assert ui_app.input_mode_label.master is ui_app.input_box
+    assert ui_app.input_message.master is ui_app.input_box

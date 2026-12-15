@@ -12,7 +12,19 @@ function ChatBox:__init() super()
 	self.xml:InitStatic("background_userlist", self)
 	self.xml:InitFrame("frame", self)
 
+	-- the entry bar's background, drawn under both the prefix and the edit box
+	-- (which has no texture of its own) so they look like one bar
+	self.xml:InitStatic("input_background", self)
 	self.editBox = self.xml:InitEditBox("edit_box", self)
+	self.input_mode_label = self.xml:InitStatic("input_mode", self)
+	-- copy the numbers: GetWndPos returns the live position, which moves
+	-- every time UpdateInputMode moves the edit box
+	local edit_box_position = self.editBox:GetWndPos()
+	self.edit_box_x = edit_box_position.x
+	self.edit_box_y = edit_box_position.y
+	self.edit_box_width = self.editBox:GetWidth()
+	self.edit_box_height = self.editBox:GetHeight()
+	self:UpdateInputMode()
 	self.list_channel = self.xml:InitComboBox("list_channel", self)
 	self.scroll = self.xml:InitScrollView("scroll", self)
 
@@ -70,6 +82,8 @@ function ChatBox:OnKeyboard(dik, keyboard_action)
             self:deleteTillPreviousWord()
         elseif dik == DIK_keys.MOUSE_2 then
             self:OpenUserMenu()
+        elseif dik == DIK_keys.DIK_SPACE then
+            self:SwitchInputModeOnSpace()
         end
     end
     return true
@@ -94,10 +108,49 @@ function ChatBox:OpenUserMenu()
     self.user_menu:Open(nick)
 end
 
--- Puts "/msg <nick> " in the chat box, ready to type the message
+-- Switches the chat box to whisper mode for <nick>, ready to type the message
 function ChatBox:StartDirectMessage(nick)
-    self.editBox:SetText("/msg " .. nick .. " ")
+    if pysaic_input_mode.start_whisper(nick) then
+        self:UpdateInputMode()
+    end
     self.editBox:CaptureFocus(true)
+end
+
+-- "/w nick" or "/s" then space switches the input mode right away.
+-- The edit box already got the space, so the check allows a trailing one.
+function ChatBox:SwitchInputModeOnSpace()
+    if pysaic_input_mode.switch_on_space(self.editBox:GetText()) then
+        self.editBox:SetText("")
+        self:UpdateInputMode()
+    end
+end
+
+-- Rough text width; the engine can't measure text from scripts.
+-- The UI is 1024 units wide whatever the screen, but text isn't stretched,
+-- so a letter takes fewer units on a wide screen. Tuned on a 16:9 screen
+-- (about 5.6 units per letter of letterica18 there).
+local INPUT_MODE_CHAR_WIDTH_4_3 = 7.5
+local INPUT_MODE_PADDING = 8
+
+local function input_mode_char_width()
+    local has_device, screen_aspect = pcall(function() return device().width / device().height end)
+    if not has_device or not screen_aspect or screen_aspect <= 0 then
+        screen_aspect = 16 / 9
+    end
+    return INPUT_MODE_CHAR_WIDTH_4_3 * (4 / 3) / screen_aspect
+end
+
+-- Shows "[Say]" or "[Nick]" before the input line and moves the input line
+-- to make room for it
+function ChatBox:UpdateInputMode()
+    local prefix = pysaic_input_mode.prefix_text()
+    self.input_mode_label:TextControl():SetText(prefix)
+    self.input_mode_label:TextControl():SetTextColor(pysaic_input_mode.prefix_argb())
+    local label_width = math.floor(#prefix * input_mode_char_width() + INPUT_MODE_PADDING)
+    self.input_mode_label:SetWndPos(vector2():set(self.edit_box_x, self.edit_box_y))
+    self.input_mode_label:SetWndSize(vector2():set(label_width, self.edit_box_height))
+    self.editBox:SetWndPos(vector2():set(self.edit_box_x + label_width, self.edit_box_y))
+    self.editBox:SetWndSize(vector2():set(self.edit_box_width - label_width, self.edit_box_height))
 end
 
 function ChatBox:StartTrade(nick)
@@ -159,7 +212,11 @@ function ChatBox:Send()
 	local input = self.editBox:GetText()
 	if input and input ~= "" then
 		self.editBox:SetText("")
-		send_message(input)
+		local content = pysaic_input_mode.process_input(input)
+		self:UpdateInputMode()
+		if content then
+			send_message(content)
+		end
 	end
 	if pysaic_config.option.closeChat then
 		self:Cancel()

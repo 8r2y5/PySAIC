@@ -43,6 +43,9 @@ end
 --- This results in a ton of bugs, for example, a single key press results in typing a random number of letters,
 --- not to mention not locking keyboard shortcuts while typing, resulting in funny systulations such as the PDA being thrown away while typing a word with the letter 'g'.
 --- This implementation solves these problems.
+--- on_key_press may return this to stop the key from being typed
+KEY_CONSUMED = "consumed"
+
 class "CRCTextbox"
 function CRCTextbox:__init(xml, xml_tag, parent)
     --- CECTextbox is not actually a gui element (it does not inherit under CUIScriptWnd)
@@ -73,6 +76,10 @@ function CRCTextbox:__init(xml, xml_tag, parent)
     --- text inside the textbox
     --- @type string
     self.value = ""
+
+    --- text shown before the value (e.g. "[Say] "), not part of the value
+    --- @type string
+    self.prefix = ""
 
     --- is shit pressed?
     --- @type boolean
@@ -143,7 +150,8 @@ end
 --- at the location specified by the selector_pos variable
 function CRCTextbox:__insert_cursor()
     self.checkbox:TextControl():SetText(
-        self:__txt_before_selector()
+        self.prefix
+        .. self:__txt_before_selector()
         .. self.selector_char
         .. self:__txt_after_selector()
     )
@@ -189,8 +197,23 @@ end
 --- displays a placeholder text if the textbox is not in the edit mode and has no content in it.
 function CRCTextbox:__display_placeholder()
     if not self.show_selector and self.value:len() == 0 then
-        self.checkbox:TextControl():SetText(game.translate_string('crc_entermessage'))
+        self.checkbox:TextControl():SetText(self.prefix .. game.translate_string('crc_entermessage'))
     end
+end
+
+--- sets the text shown before the value. With argb the whole line takes that
+--- colour, without it the line goes back to the textbox's own colour.
+--- @param prefix string
+--- @param argb number|nil
+function CRCTextbox:set_prefix(prefix, argb)
+    self.prefix = prefix
+    if not self.default_text_argb then
+        local has_color, color = pcall(function() return self.checkbox:TextControl():GetTextColor() end)
+        self.default_text_argb = has_color and color or GetARGB(255, 255, 255, 255)
+    end
+    self.checkbox:TextControl():SetTextColor(argb or self.default_text_argb)
+    self:__insert_cursor()
+    self:__display_placeholder()
 end
 
 --- makes textbox visable/hidden
@@ -282,9 +305,16 @@ function CRCTextbox:__handle_key_press(key)
     end
 
     --- run the gui handler from the parent class to react to its events.
-    if self.on_key_press ~= nil and self.on_key_press(key) then
-        self:unfocus()
-        return
+    --- true = leave edit mode, KEY_CONSUMED = the key did its job, don't type it
+    if self.on_key_press ~= nil then
+        local key_result = self.on_key_press(key)
+        if key_result == KEY_CONSUMED then
+            return
+        end
+        if key_result then
+            self:unfocus()
+            return
+        end
     end
 
     --- exit the edit mode after clicking any mouse button or esc key

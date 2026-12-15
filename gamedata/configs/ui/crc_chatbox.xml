@@ -20,10 +20,20 @@
 		</text_color>
 	</button_channel>
 
-	<edit_box x="10" y="705" width="1004" height="24">
+	<!-- entry bar background under the "[Say]" / "[Nick]" prefix and the edit box -->
+	<input_background x="10" y="705" width="1004" height="24" stretch="1">
 		<texture>ui_inGame2_edit_box_1</texture>
+	</input_background>
+
+	<!-- no texture: input_background draws the bar, the script shrinks this to make room for the prefix -->
+	<edit_box x="10" y="705" width="1004" height="24">
 		<text x="3" font="letterica18" vert_align="c"/>
 	</edit_box>
+
+	<!-- "[Say]" / "[Nick]" in front of the input line; script sets text, colour, width and moves edit_box -->
+	<input_mode x="10" y="705" width="60" height="24">
+		<text x="3" font="letterica18" vert_align="c"/>
+	</input_mode>
 
 	<button_send x="837" y="734" width="86" height="24" stretch="1">
 		<texture>ui_inGame2_button</texture>
