@@ -8,6 +8,7 @@ from pysaic.entities import ChatUser
 from pysaic.enums import FactionsEnum, HistoryMessageEnum
 from pysaic.state import HistoryEntry, State
 from pysaic.use_cases.irc_mode_to_user_type import parsed_mode_to_name
+from pysaic.use_cases.ui.input_mode import is_valid_nick
 
 logger = logging.getLogger(__name__)
 
@@ -94,6 +95,15 @@ def ask_for_actor_status():
 
 def ask_for_handshake(state_id):
     add_setting_to_game("Handshake", state_id)
+
+
+@ensure_game_is_running
+def send_last_whisper_from_to_game(nick: str):
+    """Who last sent us a private message, for "/r" in game."""
+    if not is_valid_nick(nick):
+        logger.warning("Not sending odd nick %r to the game for /r", nick)
+        return
+    add_setting_to_game("LastWhisperFrom", nick)
 
 
 def set_ingame_display_setting(value: str):

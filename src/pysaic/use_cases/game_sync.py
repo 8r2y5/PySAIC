@@ -14,6 +14,7 @@ from pysaic.controllers.game import (
     add_signal_state,
     add_users_list_to_game,
     replay_message_as_new,
+    send_last_whisper_from_to_game,
     set_ingame_display_setting,
     set_ingame_display_setting_order_setting,
 )
@@ -82,6 +83,9 @@ def send_settings_to_game(state: State, config: Config):
     )
     add_signal_state(str(state.fake_disconnect))
     add_faction_colored_nicks(config.faction_colored_nicks)
+    last_whisper_from = state.last_private_message_received_from
+    if isinstance(last_whisper_from, str) and last_whisper_from:
+        send_last_whisper_from_to_game(last_whisper_from)
 
 
 def _is_replayable(entry: HistoryEntry, nick: str) -> bool:

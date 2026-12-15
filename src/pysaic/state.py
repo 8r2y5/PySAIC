@@ -343,6 +343,8 @@ class State:
             NetworkDestructionStrategy
         ] = None
         self.last_private_message_from: Optional[str] = None
+        # only messages others sent us; "/r" whispers this player
+        self.last_private_message_received_from: Optional[str] = None
         self.game_transport: Optional[PySAICTransportProxy] = None
         self.sent_achievements: set[str] = set()
         self.trade: Optional[TradeSession] = None

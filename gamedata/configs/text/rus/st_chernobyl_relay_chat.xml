@@ -113,4 +113,7 @@
 	<string id="pysaic_input_bad_nick">
 		<text>Для шёпота нужен правильный ник: только буквы, цифры и [ ] \ ` _ ^ { | } -, не длиннее 30 символов.</text>
 	</string>
+	<string id="pysaic_input_no_reply">
+		<text>Вам ещё никто не писал в личку.</text>
+	</string>
 </string_table>

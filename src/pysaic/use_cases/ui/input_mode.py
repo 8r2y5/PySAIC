@@ -21,12 +21,15 @@ MAX_PREFIX_NICK_LENGTH = 16
 SAY_COMMANDS = {"s", "say"}
 # every private message command of CommandUseCase, plus "whisper"
 WHISPER_COMMANDS = {"w", "whisper", "msg", "m", "dm", "priv"}
+# whisper whoever last sent you a private message
+REPLY_COMMANDS = {"r", "reply"}
 SAY_PREFIX = "[Say]"
 
 
 class InputModeAction(Enum):
     SAY = "say"
     WHISPER = "whisper"
+    REPLY = "reply"
     BAD_NICK = "bad_nick"
 
 
@@ -58,6 +61,9 @@ def parse_input_mode_command(content: str) -> InputModeCommand | None:
     if command in SAY_COMMANDS:
         return InputModeCommand(InputModeAction.SAY, message=arguments)
 
+    if command in REPLY_COMMANDS:
+        return InputModeCommand(InputModeAction.REPLY, message=arguments)
+
     if command in WHISPER_COMMANDS:
         if not arguments:
             return None
@@ -75,8 +81,8 @@ def parse_input_mode_command(content: str) -> InputModeCommand | None:
 def mode_command_on_space(text: str) -> InputModeCommand | None:
     """
     The mode switch to make when space is pressed after text, like typing
-    "/w Popov" then space. Only a bare "/s" or "/w <nick>" switches; a bad
-    nick doesn't (Enter still reports it).
+    "/w Popov" then space. Only a bare "/s", "/r" or "/w <nick>" switches;
+    a bad nick doesn't (Enter still reports it).
     """
     command = parse_input_mode_command(text.strip(" "))
     if command is None or command.message:

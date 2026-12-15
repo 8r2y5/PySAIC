@@ -341,3 +341,39 @@ def test_whisper_prefix_uses_direct_message_color(ui_app):
 def test_prefix_sits_inside_the_input_box(ui_app):
     assert ui_app.input_mode_label.master is ui_app.input_box
     assert ui_app.input_message.master is ui_app.input_box
+
+
+def test_reply_whispers_last_sender(ui_app):
+    ui_app.pysaic_state.last_private_message_received_from = "Popov"
+
+    _type_and_send(ui_app, "/r")
+
+    assert ui_app.tabbed_chat.get_current_tab_id() == "Popov"
+    assert ui_app.input_mode_label.cget("text") == "[Popov]"
+
+
+def test_reply_with_message_sends_it(ui_app):
+    ui_app.pysaic_state.last_private_message_received_from = "Popov"
+
+    _type_and_send(ui_app, "/reply on my way")
+
+    (event,) = _queued_events(ui_app)
+    assert event.payload == {"content": "on my way", "target": "Popov"}
+
+
+def test_reply_on_space_switches(ui_app):
+    ui_app.pysaic_state.last_private_message_received_from = "Popov"
+
+    assert _type_then_space(ui_app, "/r") == "break"
+    assert ui_app.tabbed_chat.get_current_tab_id() == "Popov"
+
+
+@pytest.mark.parametrize("last_sender", (None, "", "bad%nick"))
+def test_reply_without_valid_sender_is_refused(ui_app, last_sender):
+    ui_app.pysaic_state.last_private_message_received_from = last_sender
+
+    _type_and_send(ui_app, "/r hi")
+
+    assert ui_app.tabbed_chat.get_current_tab_id() == "main"
+    (event,) = _queued_events(ui_app)
+    assert "No one has sent you" in str(vars(event))

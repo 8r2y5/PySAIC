@@ -101,3 +101,17 @@ def test_mode_command_on_space():
     assert mode_command_on_space("/w") is None
     assert mode_command_on_space("/w bad%nick") is None
     assert mode_command_on_space("hello") is None
+
+
+@pytest.mark.parametrize("alias", ("r", "reply", "R"))
+def test_reply_commands(alias):
+    assert parse_input_mode_command(f"/{alias}") == InputModeCommand(
+        InputModeAction.REPLY
+    )
+    assert parse_input_mode_command(f"/{alias} hi there") == (
+        InputModeCommand(InputModeAction.REPLY, message="hi there")
+    )
+    assert mode_command_on_space(f"/{alias}") == InputModeCommand(
+        InputModeAction.REPLY
+    )
+    assert mode_command_on_space(f"/{alias} hi") is None

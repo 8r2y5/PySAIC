@@ -16,9 +16,13 @@ local MAX_PREFIX_NICK_LENGTH = 16
 -- every private message command of the app (/w, /msg, /m, /dm, /priv) plus /whisper
 local WHISPER_COMMANDS = {["w"] = true, ["whisper"] = true, ["msg"] = true, ["m"] = true, ["dm"] = true, ["priv"] = true}
 local SAY_COMMANDS = {["s"] = true, ["say"] = true}
+-- whisper whoever last sent you a private message
+local REPLY_COMMANDS = {["r"] = true, ["reply"] = true}
 
 -- nick we whisper to, nil when in Say mode
 local whisper_target = nil
+-- who last sent us a private message (told by PySAIC), for "/r"
+local last_whisper_from = nil
 
 --- @return boolean
 function is_valid_nick(nick)
@@ -45,6 +49,14 @@ function start_whisper(nick)
     end
     whisper_target = nick
     return true
+end
+
+--- PySAIC tells us who last sent us a private message; odd nicks are ignored
+--- @param nick string
+function set_last_whisper_from(nick)
+    if is_valid_nick(nick) then
+        last_whisper_from = nick
+    end
 end
 
 function start_say()
@@ -93,6 +105,9 @@ function switch_on_space(text)
         start_say()
         return true
     end
+    if REPLY_COMMANDS[command] and arguments == "" and last_whisper_from then
+        return start_whisper(last_whisper_from)
+    end
     if WHISPER_COMMANDS[command] and arguments ~= "" and not arguments:find("%s") then
         return start_whisper(arguments)
     end
@@ -131,6 +146,17 @@ function process_input(input)
                 return nil
             end
             return arguments
+        end
+        if REPLY_COMMANDS[command] then
+            if not last_whisper_from then
+                show_error(game.translate_string("pysaic_input_no_reply"))
+                return nil
+            end
+            start_whisper(last_whisper_from)
+            if arguments == "" then
+                return nil
+            end
+            return "/msg " .. whisper_target .. " " .. arguments
         end
         if WHISPER_COMMANDS[command] then
             local nick, message = arguments:match("^(%S+)%s*(.*)$")

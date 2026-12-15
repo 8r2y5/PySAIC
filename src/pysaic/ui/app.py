@@ -58,6 +58,7 @@ from pysaic.use_cases.ui.input_mode import (
     MAX_NICK_LENGTH,
     InputModeAction,
     InputModeCommand,
+    is_valid_nick,
     mode_command_on_space,
     parse_input_mode_command,
     prefix_text,
@@ -718,6 +719,8 @@ class App(Tk):
                 self._start_say(command.message)
             case InputModeAction.WHISPER:
                 self._start_whisper(command.nick, command.message)
+            case InputModeAction.REPLY:
+                self._start_reply(command.message)
             case InputModeAction.BAD_NICK:
                 self._refuse_whisper_nick()
 
@@ -747,6 +750,18 @@ class App(Tk):
         self.input_message.delete(0, "end")
         self._switch_input_mode(command)
         return TK_BREAK
+
+    def _start_reply(self, message: str):
+        """/r: whisper whoever last sent us a private message."""
+        nick = self.pysaic_state.last_private_message_received_from
+        if not isinstance(nick, str) or not is_valid_nick(nick):
+            self.incoming_queue.put_nowait(
+                IncomingEvent.create_error_event(
+                    "No one has sent you a private message yet."
+                )
+            )
+            return
+        self._start_whisper(nick, message)
 
     def _refuse_whisper_nick(self):
         self.incoming_queue.put_nowait(
