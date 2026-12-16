@@ -232,4 +232,7 @@
 	<string id="pysaic_input_bad_nick">
 		<text>Whisper needs a valid nick: letters, digits and [ ] \ ` _ ^ { | } - only, up to 30 characters.</text>
 	</string>
+	<string id="pysaic_load_order_warning">
+		<text>The chat tab is missing from your PDA because another PDA mod (Taskboard, Fatal Error, Mod App Creator) loads after PySAIC. In your mod manager, drag PySAIC BELOW that mod, then restart the game.</text>
+	</string>
 </string_table>

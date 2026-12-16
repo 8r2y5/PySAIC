@@ -66,24 +66,33 @@
                             <files>
                                 <file source="02a_Taskboard/pda_16.xml" destination="gamedata/configs/ui/pda_16.xml" priority="1"/>
                             </files>
+                            <conditionFlags>
+                                <flag name="PdaPatch">Taskboard</flag>
+                            </conditionFlags>
                             <typeDescriptor>
                                 <type name="Optional"/>
                             </typeDescriptor>
                         </plugin>
-                        <plugin name="Fatal Error (with or without Taskboard)">
+                        <plugin name="Fatal Error (with or without Taskboard, PySAIC needs to be lower in load order)">
                             <description>For those who use version 1.7.9.3 of https://www.moddb.com/mods/stalker-anomaly/addons/fatal-error-by-ncenka</description>
                             <files>
                                 <folder source="02a_Fatal_Error/gamedata" destination="gamedata" priority="1"/>
                             </files>
+                            <conditionFlags>
+                                <flag name="PdaPatch">Fatal Error</flag>
+                            </conditionFlags>
                             <typeDescriptor>
                                 <type name="Optional"/>
                             </typeDescriptor>
                         </plugin>
-                        <plugin name="Mod App Creator (with or without Taskboard)">
+                        <plugin name="Mod App Creator (with or without Taskboard, PySAIC needs to be lower in load order)">
                             <description>For those who use Mod App Creator https://github.com/Ncenka/Mod-App-Creator/</description>
                             <files>
                                 <folder source="02a_Mod_App_Creator/gamedata" destination="gamedata" priority="1"/>
                             </files>
+                            <conditionFlags>
+                                <flag name="PdaPatch">Mod App Creator</flag>
+                            </conditionFlags>
                             <typeDescriptor>
                                 <type name="Optional"/>
                             </typeDescriptor>
@@ -93,8 +102,74 @@
                             <files>
                                 <file source="02a_Taskboard/pda_16.xml" destination="gamedata/configs/ui/pda_16.xml" priority="1"/>
                             </files>
+                            <conditionFlags>
+                                <flag name="PdaPatch">Taskboard</flag>
+                            </conditionFlags>
                             <typeDescriptor>
                                 <type name="Optional"/>
+                            </typeDescriptor>
+                        </plugin>
+                    </plugins>
+                </group>
+            </optionalFileGroups>
+        </installStep>
+
+        <installStep name="Important: move PySAIC below Taskboard">
+            <visible>
+                <dependencies operator="And">
+                    <flagDependency flag="InstallType" value="PDA"/>
+                    <flagDependency flag="PdaPatch" value="Taskboard"/>
+                </dependencies>
+            </visible>
+            <optionalFileGroups>
+                <group name="PySAIC must be BELOW Taskboard in your mod list" type="SelectExactlyOne">
+                    <plugins>
+                        <plugin name="I will move PySAIC below Taskboard">
+                            <description>Your mod manager lets the LOWER mod in the list win. If PySAIC sits above Taskboard, the chat tab will not show up in your PDA.&#10;&#10;After this installer closes: find PySAIC in the left list and drag it BELOW Taskboard.</description>
+                            <typeDescriptor>
+                                <type name="Required"/>
+                            </typeDescriptor>
+                        </plugin>
+                    </plugins>
+                </group>
+            </optionalFileGroups>
+        </installStep>
+
+        <installStep name="Important: move PySAIC below Fatal Error">
+            <visible>
+                <dependencies operator="And">
+                    <flagDependency flag="InstallType" value="PDA"/>
+                    <flagDependency flag="PdaPatch" value="Fatal Error"/>
+                </dependencies>
+            </visible>
+            <optionalFileGroups>
+                <group name="PySAIC must be BELOW Fatal Error in your mod list" type="SelectExactlyOne">
+                    <plugins>
+                        <plugin name="I will move PySAIC below Fatal Error">
+                            <description>Your mod manager lets the LOWER mod in the list win. If PySAIC sits above Fatal Error, the chat tab will not show up in your PDA.&#10;&#10;After this installer closes: find PySAIC in the left list and drag it BELOW Fatal Error.</description>
+                            <typeDescriptor>
+                                <type name="Required"/>
+                            </typeDescriptor>
+                        </plugin>
+                    </plugins>
+                </group>
+            </optionalFileGroups>
+        </installStep>
+
+        <installStep name="Important: move PySAIC below Mod App Creator">
+            <visible>
+                <dependencies operator="And">
+                    <flagDependency flag="InstallType" value="PDA"/>
+                    <flagDependency flag="PdaPatch" value="Mod App Creator"/>
+                </dependencies>
+            </visible>
+            <optionalFileGroups>
+                <group name="PySAIC must be BELOW Mod App Creator in your mod list" type="SelectExactlyOne">
+                    <plugins>
+                        <plugin name="I will move PySAIC below Mod App Creator">
+                            <description>Your mod manager lets the LOWER mod in the list win. If PySAIC sits above Mod App Creator, the chat tab will not show up in your PDA.&#10;&#10;After this installer closes: find PySAIC in the left list and drag it BELOW Mod App Creator.</description>
+                            <typeDescriptor>
+                                <type name="Required"/>
                             </typeDescriptor>
                         </plugin>
                     </plugins>

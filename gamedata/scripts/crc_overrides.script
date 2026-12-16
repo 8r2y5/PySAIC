@@ -21,6 +21,65 @@ function create_overrides()
     end
 end
 
+--- set when the PDA file read by the game has no chat tab button,
+--- which means another PDA mod is loaded after PySAIC in the mod manager
+local pda_tab_missing = false
+local load_order_warning_shown = false
+
+--- @return boolean true when the "tab" node of the PDA file has our button
+local function pda_has_chat_tab(xml_obj)
+    local tabs = xml_obj:query("tab")
+    if not is_not_empty(tabs) then
+        return false
+    end
+    for _, tab in ipairs(tabs) do
+        for _, kid in ipairs(tab.kids or {}) do
+            if kid.el == "button" then
+                local attributes = kid.attr or xml_obj:getElementAttr(kid)
+                if attributes and attributes.id == NODE_ID then
+                    return true
+                end
+            end
+        end
+    end
+    return false
+end
+
+--- PDA files our patches put the chat tab in (Fatal Error uses one per PDA model)
+local PDA_FILES = {
+    [ [[ui\pda_16.xml]] ] = true,
+    [ [[ui\pda_zero_16.xml]] ] = true,
+    [ [[ui\pda_one_16.xml]] ] = true,
+    [ [[ui\pda_two_16.xml]] ] = true,
+}
+
+--- only fires on game versions with XML callbacks (modded exes, GAMMA); elsewhere nothing happens
+function on_xml_read(file_name, xml_obj)
+    if not PDA_FILES[file_name] or not pysaic_state.USE_PDA then
+        return
+    end
+    if not pda_has_chat_tab(xml_obj) then
+        pda_tab_missing = true
+        printf("PySAIC: %s has no chat tab, another PDA mod loads after PySAIC", file_name)
+        warn_about_load_order()
+    end
+end
+
+--- shown once per game session; the PDA file can be read before or after the player spawns
+function warn_about_load_order()
+    if not pda_tab_missing or load_order_warning_shown or not db.actor then
+        return
+    end
+    load_order_warning_shown = true
+    db.actor:give_game_news(
+        "PySAIC",
+        game.translate_string("pysaic_load_order_warning"),
+        pysaic_icons.info, 0, 30000
+    )
+end
+
 function on_game_start()
 	RegisterScriptCallback("on_game_load", create_overrides)
+    RegisterScriptCallback("on_xml_read", on_xml_read)
+    RegisterScriptCallback("actor_on_first_update", warn_about_load_order)
 end

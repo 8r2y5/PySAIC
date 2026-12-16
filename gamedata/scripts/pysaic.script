@@ -15,6 +15,8 @@ local last_region_send
 local prev_reputation
 local prev_rank
 local gotHandshake = false
+local isDead = false
+local prev_fake_conn_status
 
 local function isTrue(value)
 	return value == "True"
@@ -198,7 +200,7 @@ function parseHistoryClear(body)
 end
 
 
-historyHandlers = {
+local historyHandlers = {
 	dm_from = historyFromPrivateHandler,
 	dm_to = historyToPrivateHandler,
 	channel = historyChannelHandler,
@@ -214,13 +216,14 @@ function parseHistoryMessage(body)
 	if message_metadata == nil then
 		addErrorMessage("Cannot handle history message '" .. body .. "'")
 		printf('!PYSAIC HISTORY NIL: "%s"', body)
+		return
 	end
 	local message_type, message_params = message_metadata:match("([^,]*),(.*)")
-	local handler = historyHandlers[message_type]
+	local handler = message_type and historyHandlers[message_type]
 	if handler then
 		handler(time, message, highlight, name, faction, icon_id, message_params, reputation, rank, user_type)
 	else
-		addErrorMessage("Cannot handle history type '" .. message_type .. "'")
+		addErrorMessage("Cannot handle history type '" .. tostring(message_type) .. "'")
 	end
 end
 
@@ -853,6 +856,7 @@ local function pick_killer_id(whoID)
 end
 
 local function onDeath(whoID)
+	local g_tostring = tostring
 	if isDead then
 		return
 	end
@@ -861,7 +865,7 @@ local function onDeath(whoID)
 	if ok_killer then
 		whoID = killer_id
 	else
-		printf("PySAIC: could not pick killer - %s", tostring(killer_id))
+		printf("PySAIC: could not pick killer - %s", g_tostring(killer_id))
 	end
 	last_attacker_id = nil
 	local section, class
@@ -878,10 +882,10 @@ local function onDeath(whoID)
 	end
 	local ok, region = pcall(get_region_id, db.actor:position())
 	if not ok then
-		printf("PySAIC: could not find death region - %s", tostring(region))
+		printf("PySAIC: could not find death region - %s", g_tostring(region))
 		region = ""
 	end
-	pysaic_io.send("Death/%s/%s/%s/%s/%s", db.actor:character_community(), level.name(), tostring(class or "UNKNOWN"):upper(), section, region)
+	pysaic_io.send("Death/%s/%s/%s/%s/%s", db.actor:character_community(), level.name(), g_tostring(class or "UNKNOWN"):upper(), section, region)
 	if chatBox then
 		pysaic_chatbox.ChatBox:Cancel()
 	end
@@ -1099,7 +1103,7 @@ function actorOnItemTake(item)
     if not gotHandshake then
         return
     end
-	item_name = pysaic_utils.gt(item:section()) or item:section()
+	local item_name = pysaic_utils.gt(item:section()) or item:section()
 	if IsArtefact(item) then
 		pysaic_io.send('ArtifactFound/%s/%s/%s', item:name(), level.name(), item_name)
 	else

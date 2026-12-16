@@ -98,8 +98,9 @@ end
 
 
 local function _parse_inventory_item(owner, item)
+    local g_tostring = tostring
     local section = item:section()
-    local id = tostring(item:id())
+    local id = g_tostring(item:id())
     local condition = item:condition()
 
     local amount = 1
@@ -119,7 +120,7 @@ local function _parse_inventory_item(owner, item)
     local base_cost = get_section_base_cost(section)
 
     -- Multiply base cost by current item condition (0.0 to 1.0)
-    local estimated_value = tostring(math.floor(base_cost * condition))
+    local estimated_value = g_tostring(math.floor(base_cost * condition))
 
     local parts_string = "none"
     local upgrades_string = "none"
@@ -142,7 +143,7 @@ local function _parse_inventory_item(owner, item)
 
     -- Added attachments_string to payload
     local payload = string.format('InventoryItem/%s/%s/%s/%s/%s/%s/%s/%s/%s/%s',
-        section, id, tostring(condition), tostring(amount), amount_type, estimated_value,
+        section, id, g_tostring(condition), g_tostring(amount), amount_type, estimated_value,
         parts_string, upgrades_string, attachments_string, is_equipped)
 
     pysaic_io.send(payload)
@@ -169,18 +170,23 @@ end
 -- preconditions (earlier upgrades, mechanic, money...) and refuses; Anomaly's
 -- own NPC techs and workshop set the same flag (axr_trade_manager, ui_workshop).
 function install_traded_upgrade(obj, item_id, upg_id)
+    local g_tostring = tostring
     inventory_upgrades.force_upgrade = true
     local ok, res = pcall(function() return obj:install_upgrade(upg_id) end)
     inventory_upgrades.force_upgrade = false
-    printf("[PySAIC] install_upgrade(%s) on %s -> ok=%s res=%s has_upgrade=%s", upg_id, item_id, tostring(ok), tostring(res), tostring(obj:has_upgrade(upg_id)))
+    printf("[PySAIC] install_upgrade(%s) on %s -> ok=%s res=%s has_upgrade=%s", upg_id, item_id, g_tostring(ok), g_tostring(res), g_tostring(obj:has_upgrade(upg_id)))
 end
 
 local function handle_add_item(item_id, game_id, amount, amount_type, condition, parts_string, upgrades_string, attachments_string)
+    local string_format = string.format
+    local string_gmatch = string.gmatch
+    local g_tonumber = tonumber
+    local g_tostring = tostring
     -- Cast primary values
     printf("handle_add_item: item_id:%s, game_id:%s, amount:%s, amount_type:%s, condition:%s, parts_string:%s, upgrades_string:%s, attachments_string:%s", item_id, game_id, amount, amount_type, condition, parts_string, upgrades_string, attachments_string)
-    amount = tonumber(amount) or 1
+    amount = g_tonumber(amount) or 1
     if amount <= 0 then amount = 1 end
-    condition = tonumber(condition) or 1.0
+    condition = g_tonumber(condition) or 1.0
 
     if not ini_sys:section_exist(item_id) then
         printf("handle_add_item: section %s does not exist", item_id)
@@ -265,7 +271,7 @@ local function handle_add_item(item_id, game_id, amount, amount_type, condition,
                 obj:set_condition(condition)
 
                 if IsWeapon(obj) then
-                    printf("[PySAIC] ATT receive spawned weapon %s id=%s, sent attachments_string=%s", obj:section(), tostring(se_id), tostring(attachments_string))
+                    printf("[PySAIC] ATT receive spawned weapon %s id=%s, sent attachments_string=%s", obj:section(), g_tostring(se_id), g_tostring(attachments_string))
                     get_weapon_attachments(obj)
                 end
 
@@ -274,10 +280,10 @@ local function handle_add_item(item_id, game_id, amount, amount_type, condition,
                 ---------------------------------------------------------
                 if parts_string and parts_string ~= "none" then
                     local parts_data = {}
-                    for part_str in string.gmatch(parts_string, "([^|]+)") do
+                    for part_str in string_gmatch(parts_string, "([^|]+)") do
                         local p_sec, p_cond = part_str:match("([^:]+):([^:]+)")
                         if p_sec and p_cond then
-                            parts_data[p_sec] = tonumber(p_cond)
+                            parts_data[p_sec] = g_tonumber(p_cond)
                         end
                     end
 
@@ -290,7 +296,7 @@ local function handle_add_item(item_id, game_id, amount, amount_type, condition,
                 -- 5. UPGRADES
                 ---------------------------------------------------------
                 if upgrades_string and upgrades_string ~= "none" then
-                    for upg_str in string.gmatch(upgrades_string, "([^|]+)") do
+                    for upg_str in string_gmatch(upgrades_string, "([^|]+)") do
                         -- entries come as "section:1000"; only the section is the upgrade
                         local upg_sec = upg_str:match("([^:]+)")
                         if upg_sec then
@@ -306,13 +312,13 @@ local function handle_add_item(item_id, game_id, amount, amount_type, condition,
         ---------------------------------------------------------
         -- 6. ATTACHMENTS
         ---------------------------------------------------------
-        printf("[PySAIC] ATT receive %s x%s attachments_string=%s", item_id, tostring(amount), tostring(attachments_string))
+        printf("[PySAIC] ATT receive %s x%s attachments_string=%s", item_id, g_tostring(amount), g_tostring(attachments_string))
         if attachments_string and attachments_string ~= "none" then
-            for att_str in string.gmatch(attachments_string, "([^|]+)") do
+            for att_str in string_gmatch(attachments_string, "([^|]+)") do
                 local att_type, att_sec = att_str:match("([^:]+):([^:]+)")
                 if att_sec then
                     local att_se_obj = alife_create_item(att_sec, db.actor)
-                    printf("[PySAIC] ATT receive entry '%s' type=%s section=%s section_exist=%s spawned_id=%s", att_str, tostring(att_type), att_sec, tostring(ini_sys:section_exist(att_sec)), tostring(att_se_obj and att_se_obj.id))
+                    printf("[PySAIC] ATT receive entry '%s' type=%s section=%s section_exist=%s spawned_id=%s", att_str, g_tostring(att_type), att_sec, g_tostring(ini_sys:section_exist(att_sec)), g_tostring(att_se_obj and att_se_obj.id))
                 else
                     printf("[PySAIC] ATT receive entry '%s' could not be parsed (expected type:section[:cost])", att_str)
                 end
@@ -325,11 +331,11 @@ local function handle_add_item(item_id, game_id, amount, amount_type, condition,
 
     local summary_text = ""
     if amount_type == "ammo" then
-        summary_text = string.format("%s (%s rounds)", item_name, amount)
+        summary_text = string_format("%s (%s rounds)", item_name, amount)
     elseif amount_type == "uses" then
-        summary_text = string.format("%s (%s uses)", item_name, amount)
+        summary_text = string_format("%s (%s uses)", item_name, amount)
     else
-        summary_text = string.format("%s x%s", item_name, amount)
+        summary_text = string_format("%s x%s", item_name, amount)
     end
 
     news_manager.send_tip(db.actor, "Received trade item:\n\n" .. summary_text, nil, "ui_inGame2_Log_Trade", 5000)
@@ -426,9 +432,10 @@ end
 -- the log shows how a mod (e.g. GAMMA 3DSS) describes its sights.
 local ADDON_KEY_PATTERNS = { "scope", "sight", "addon", "mount", "attach", "canted", "silencer", "launcher", "laser", "flashlight" }
 local function log_weapon_addon_keys(sec)
+    local g_tostring = tostring
     local ok_count, line_count = pcall(function() return ini_sys:line_count(sec) end)
     if not ok_count or not line_count then
-        printf("[PySAIC] ATT ltx keys %s: line_count failed (%s)", sec, tostring(line_count))
+        printf("[PySAIC] ATT ltx keys %s: line_count failed (%s)", sec, g_tostring(line_count))
         return
     end
     local key_list = {}
@@ -438,13 +445,13 @@ local function log_weapon_addon_keys(sec)
             local lower_key = string.lower(key_name)
             for _, pattern in ipairs(ADDON_KEY_PATTERNS) do
                 if string.find(lower_key, pattern, 1, true) then
-                    key_list[#key_list + 1] = string.format("%s=%s", key_name, tostring(key_value))
+                    key_list[#key_list + 1] = string.format("%s=%s", key_name, g_tostring(key_value))
                     break
                 end
             end
         end
     end
-    printf("[PySAIC] ATT ltx keys %s (%s lines): %s", sec, tostring(line_count), table.concat(key_list, " ; "))
+    printf("[PySAIC] ATT ltx keys %s (%s lines): %s", sec, g_tostring(line_count), table.concat(key_list, " ; "))
 end
 
 -- GAMMA 3DSS keeps canted (side) sights and lasers in script state, not in
@@ -491,6 +498,7 @@ end
 -- variant scopes already travel with the weapon section itself; sending
 -- them too would duplicate them.
 function get_weapon_attachments(wpn)
+    local g_tostring = tostring
     if not wpn or not IsWeapon(nil, wpn:clsid()) then return nil end
 
     local sec = wpn:section()
@@ -525,7 +533,7 @@ function get_weapon_attachments(wpn)
         local scope_method = wpn.weapon_is_scope
         local ok_scope, scope_res = false, "no method"
         if scope_method then ok_scope, scope_res = pcall(scope_method, wpn) end
-        printf("[PySAIC] ATT detect %s id=%s: parent_section=%s integrated_scope=%s scope_status=%s scope_name=%s scopes=%s scopes_sect=%s weapon_is_scope ok=%s res=%s flags=%s", sec, tostring(wpn:id()), tostring(ini_sys:r_string_ex(sec, "parent_section")), tostring(result.integrated_scope), tostring(ini_sys:r_string_ex(sec, "scope_status")), tostring(ini_sys:r_string_ex(sec, "scope_name")), tostring(ini_sys:r_string_ex(sec, "scopes")), tostring(ini_sys:r_string_ex(sec, "scopes_sect")), tostring(ok_scope), tostring(scope_res), tostring(flags))
+        printf("[PySAIC] ATT detect %s id=%s: parent_section=%s integrated_scope=%s scope_status=%s scope_name=%s scopes=%s scopes_sect=%s weapon_is_scope ok=%s res=%s flags=%s", sec, g_tostring(wpn:id()), g_tostring(ini_sys:r_string_ex(sec, "parent_section")), g_tostring(result.integrated_scope), g_tostring(ini_sys:r_string_ex(sec, "scope_status")), g_tostring(ini_sys:r_string_ex(sec, "scope_name")), g_tostring(ini_sys:r_string_ex(sec, "scopes")), g_tostring(ini_sys:r_string_ex(sec, "scopes_sect")), g_tostring(ok_scope), g_tostring(scope_res), g_tostring(flags))
         log_weapon_addon_keys(sec)
     end
 
@@ -546,14 +554,14 @@ function get_weapon_attachments(wpn)
         local m = wpn.weapon_is_grenadelauncher
         local ok, res = false, "no method"
         if m then ok, res = pcall(m, wpn) end
-        printf("[PySAIC] GL debug %s: grenade_launcher_status=%s grenade_launcher_name=%s weapon_is_grenadelauncher ok=%s res=%s flags=%s", sec, tostring(ini_sys:r_string_ex(sec, "grenade_launcher_status")), tostring(ini_sys:r_string_ex(sec, "grenade_launcher_name")), tostring(ok), tostring(res), tostring(flags))
+        printf("[PySAIC] GL debug %s: grenade_launcher_status=%s grenade_launcher_name=%s weapon_is_grenadelauncher ok=%s res=%s flags=%s", sec, g_tostring(ini_sys:r_string_ex(sec, "grenade_launcher_status")), g_tostring(ini_sys:r_string_ex(sec, "grenade_launcher_name")), g_tostring(ok), g_tostring(res), g_tostring(flags))
     end
 
     if attached("weapon_is_grenadelauncher", 4, "grenade_launcher_status") then
         result.grenade_launcher = ini_sys:r_string_ex(sec, "grenade_launcher_name")
     end
 
-    printf("[PySAIC] get_weapon_attachments %s: integrated_scope=%s scope=%s silencer=%s gl=%s canted_sight=%s laser=%s (silencer_status=%s, flags=%s)", sec, tostring(result.integrated_scope), tostring(result.scope), tostring(result.silencer), tostring(result.grenade_launcher), tostring(result.canted_sight), tostring(result.laser), tostring(ini_sys:r_string_ex(sec, "silencer_status")), tostring(flags))
+    printf("[PySAIC] get_weapon_attachments %s: integrated_scope=%s scope=%s silencer=%s gl=%s canted_sight=%s laser=%s (silencer_status=%s, flags=%s)", sec, g_tostring(result.integrated_scope), g_tostring(result.scope), g_tostring(result.silencer), g_tostring(result.grenade_launcher), g_tostring(result.canted_sight), g_tostring(result.laser), g_tostring(ini_sys:r_string_ex(sec, "silencer_status")), g_tostring(flags))
 
     return result
 end

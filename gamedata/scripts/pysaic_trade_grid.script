@@ -255,6 +255,7 @@ end
 
 -- Red -> yellow -> green, like Anomaly's condition_progess_bar profile.
 local function condition_color(cond)
+    local math_floor = math.floor
     cond = clamp(cond, 0, 1)
     local r, g, b
     if cond < 0.5 then
@@ -268,13 +269,15 @@ local function condition_color(cond)
         g = 255 + (207 - 255) * t
         b = 118 + (119 - 118) * t
     end
-    return GetARGB(255, math.floor(r), math.floor(g), math.floor(b))
+    return GetARGB(255, math_floor(r), math_floor(g), math_floor(b))
 end
 
 -- Draws what a showcase cell leaves out: condition/uses bar, ammo count,
 -- upgrade arrow and attachment icons. Uses the cell's own field names
 -- (bar, cnt, upgr, ico_scope, ...) so UICellItem hides them on reuse too.
 local function decorate_virtual_cell(ci, itm)
+    local string_format = string.format
+    local g_tostring = tostring
     local xml = ci:GetXML()
     local sec = itm.item_id
     local path = ci.path .. ":" .. ci.cx
@@ -327,11 +330,11 @@ local function decorate_virtual_cell(ci, itm)
     -- the number of boxes/packs, which is easy to misread
     local count_text
     if itm.amount_type == "ammo" then
-        count_text = "x" .. tostring(itm.amount)
+        count_text = "x" .. g_tostring(itm.amount)
     elseif pack_count then
-        count_text = "x" .. tostring(amount)
+        count_text = "x" .. g_tostring(amount)
     elseif itm.amount_type == "single" and amount > 1 then
-        count_text = "x" .. tostring(amount)
+        count_text = "x" .. g_tostring(amount)
     end
     if count_text then
         if not ci.cnt then
@@ -382,25 +385,25 @@ local function decorate_virtual_cell(ci, itm)
     -- (flags.note_str); its red colour is overridden in InitControls.
     local info = {}
     if itm.amount_type == "ammo" then
-        info[#info + 1] = string.format("%s rounds", tostring(itm.amount))
+        info[#info + 1] = string_format("%s rounds", g_tostring(itm.amount))
     elseif itm.amount_type == "uses" then
         if pack_count then
-            info[#info + 1] = string.format("%d uses in total (%d full packs)", amount, pack_count)
+            info[#info + 1] = string_format("%d uses in total (%d full packs)", amount, pack_count)
         elseif max_uses then
-            info[#info + 1] = string.format("Uses %s/%d", tostring(itm.amount), max_uses)
+            info[#info + 1] = string_format("Uses %s/%d", g_tostring(itm.amount), max_uses)
         else
-            info[#info + 1] = string.format("Uses %s", tostring(itm.amount))
+            info[#info + 1] = string_format("Uses %s", g_tostring(itm.amount))
         end
     else
         if amount > 1 then
-            info[#info + 1] = string.format("%d pieces", amount)
+            info[#info + 1] = string_format("%d pieces", amount)
         end
         if has_cond then
-            info[#info + 1] = string.format("Cond %d%%", itm.cond_pct)
+            info[#info + 1] = string_format("Cond %d%%", itm.cond_pct)
         end
     end
     if #itm.upgrades > 0 then
-        info[#info + 1] = string.format("%d upg", #itm.upgrades)
+        info[#info + 1] = string_format("%d upg", #itm.upgrades)
     end
     for _, kind in ipairs({ "s", "sn", "gl", "cs", "ls" }) do
         local a = itm.attachments[kind]
@@ -496,6 +499,7 @@ end
 -------------------------------------------------------------------------------
 
 local function build_offer_payload(obj)
+    local g_tostring = tostring
     local parts_str, upg_str, att_str = "none", "none", "none"
     local clsid = obj:clsid()
     if IsWeapon(nil, clsid) or IsOutfit(nil, clsid) or IsHeadgear(nil, clsid) then
@@ -504,21 +508,21 @@ local function build_offer_payload(obj)
             if parts_data and type(parts_data) == "table" then
                 local p_list = {}
                 for p_sec, p_cond in pairs(parts_data) do
-                    p_list[#p_list + 1] = string.format("%s:%s", p_sec, tostring(p_cond))
+                    p_list[#p_list + 1] = string.format("%s:%s", p_sec, g_tostring(p_cond))
                 end
                 if #p_list > 0 then parts_str = table.concat(p_list, "|") end
             end
         end
         local upg_list = {}
         obj:iterate_installed_upgrades(function(upg_sec)
-            upg_list[#upg_list + 1] = tostring(upg_sec)
+            upg_list[#upg_list + 1] = g_tostring(upg_sec)
         end)
         if #upg_list > 0 then upg_str = table.concat(upg_list, "|") end
         if IsWeapon(nil, clsid) and pysaic_item_utils and pysaic_item_utils.get_weapon_attachments then
             local atts = pysaic_item_utils.get_weapon_attachments(obj)
             if atts then
                 att_str = pysaic_item_utils.attachments_to_string(atts, false)
-                printf("[PySAIC] ATT offer string %s id=%s: %s", obj:section(), tostring(obj:id()), tostring(att_str))
+                printf("[PySAIC] ATT offer string %s id=%s: %s", obj:section(), g_tostring(obj:id()), g_tostring(att_str))
             end
         end
     end
@@ -595,10 +599,11 @@ function TradeGridWindow:CreateOfferedItem(itm, obj)
     local ref_id = tostring(self.next_ref_id)
     self.next_ref_id = self.next_ref_id + 1
     itm.ref_id = ref_id
-    itm.game_ids[1] = obj:id()
-    itm.object_amounts[obj:id()] = itm.amount
+    local obj_id = obj:id()
+    itm.game_ids[1] = obj_id
+    itm.object_amounts[obj_id] = itm.amount
     self.my_offered_items[ref_id] = itm
-    self.offered_by_gid[obj:id()] = ref_id
+    self.offered_by_gid[obj_id] = ref_id
     if itm.bundle_key then
         self.bundle_by_key[itm.bundle_key] = ref_id
     end
@@ -1036,7 +1041,7 @@ function TradeGridWindow:Update()
 end
 
 function TradeGridWindow:OnKeyboard(dik, keyboard_action)
-    local res = CUIScriptWnd.OnKeyboard(self, dik, keyboard_action)
+    CUIScriptWnd.OnKeyboard(self, dik, keyboard_action)
 
     if dik == DIK_keys.DIK_LCONTROL or dik == DIK_keys.DIK_RCONTROL then
         self.holding_ctrl = (keyboard_action == ui_events.WINDOW_KEY_PRESSED)

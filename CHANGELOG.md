@@ -38,6 +38,7 @@
    - **Online Status:** players in game first, then everyone else, each by name, no faction groups.
 ### What fixed:
  - **User list:** the player tooltip now shows only when you hover over a player, not over the empty space below the list.
+ - **Chat history in game:** a damaged chat history line from the app no longer causes a script error in game; it is skipped with a notice instead.
  - **User list:** players caught in a psy storm now show the same lightning icon as players caught in an emission, and the icons use the **Emission / Psy storm** and **Underground** colors from your theme.
  - **Commands:** `/blockword del <word>` removes the word again (before, nothing happened), and `/help blockword` and `/help whowas` show the right description.
  - **Death reports:** a player's nick at the start of a death report keeps its exact spelling ("brzys died..." no longer becomes "Brzys died...").
