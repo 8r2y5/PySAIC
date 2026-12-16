@@ -1,28 +1,118 @@
 SECURITY_KEY = nil
 CPU = nil
+VERSION = "1.7.9.6"
+S_COND_BROKEN = 0.05
+
+LEVEL_PASSIVE_GLITCH = {
+
+    ["fake_start"]              = 0,
+
+	["k00_marsh"]				= 0.01,
+    ["l01_escape"]				= 0.01,
+	["l02_garbage"]				= 0.01,
+    ["y04_pole"]				= 0.01,
+
+    ["l03_agroprom"]			= 0.01,
+    ["l03u_agr_underground"]	= 0.05,
+
+	["l04_darkvalley"]			= 0.01,
+    ["l04u_labx18"]				= 0.05,
+
+    ["l05_bar"]					= 0.015,
+
+    ["k02_trucks_cemetery"]		= 0.025,
+    ["k01_darkscape"]			= 0.025,
+	["l06_rostok"]				= 0.05,
+	["l07_military"]			= 0.05,
+
+	["l08_yantar"]				= 0.05,
+    ["l08u_brainlab"]			= 0.15,
+
+	["l09_deadcity"]			= 0.025,
+	["l10_limansk"]				= 0.075,
+
+	["l10_radar"]				= 0.20,
+    ["l10u_bunker"]				= 0.30,
+
+	["l10_red_forest"]			= 0.20,
+
+	["l11_hospital"]			= 0.15,
+	["l11_pripyat"]				= 0.15,
+    ["pripyat"]					= 0.15,
+    ["labx8"]					= 0.20,
+
+	["l12_stancia"]				= 0.20,
+	["l12_stancia_2"]			= 0.20,
+
+	["l12u_control_monolith"]	= 0.30,
+	["l12u_sarcofag"]			= 0.30,
+	["l13_generators"]			= 0.30,
+	["l13u_warlab"]				= 0.30,
+
+    ["jupiter"]					= 0.10,
+    ["jupiter_underground"]		= 0.15,
+
+	["zaton"]					= 0.10,
+}
 
 ----------------------------------------------------------------------------------------------------
 -- Setters
 ----------------------------------------------------------------------------------------------------
 
-function set_broken(obj, val)
+function set_s_cond(obj, val)
 	if not failsafe(obj) then return end -- failsafe
-    if not val then val = 2 end -- failsafe
+	if not val then val = 1 end -- failsafe
 
+	local was_broken = is_broken(obj)
+	val = clamp(val, 0, 1)
+	item_device.dev_items[obj:id()].s_cond = val
+	local now_broken = val <= S_COND_BROKEN
+
+	if now_broken and not was_broken then
+		-- device just broke
+		obj:set_device_enabled(false)
+		play_shutdown_sound()
+
+		if db.actor:item_in_slot(8) and db.actor:item_in_slot(8):id() == obj:id() then
+			ui_pda_radio_tab.action_radio_stop()
+			ui_pda_radio_tab.action_plyr_stop()
+		end
+	elseif (not now_broken) and was_broken then
+		-- device just got fixed
+		obj:set_device_enabled(true)
+	end
+end
+
+function set_screen_damage(obj, val)
+    if not failsafe(obj) then return end -- failsafe
+
+    local damage
     if val == 1 then
-	    item_device.dev_items[obj:id()].is_broken = true
-        obj:set_device_enabled(false)
-        play_shutdown_sound()
-        if db.actor:item_in_slot(8) and db.actor:item_in_slot(8):id() == obj:id() then
-            ui_pda_radio_tab.action_radio_stop()
-            ui_pda_radio_tab.action_plyr_stop()
+        damage = get_screen_damage(obj) + 1
+        if damage > 5 then
+            set_s_cond(obj, 0) -- screen shattered badly enough to take the whole device out
         end
+        damage = clamp(damage, 0, 5)
+        utils_obj.play_sound("material\\glass\\glass_fall03hl")
     elseif val == 2 then
-        item_device.dev_items[obj:id()].is_broken = false
-        news_manager.send_tip(db.actor, game.translate_string("st_device_fix"), nil, default, 10000)
-        obj:set_device_enabled(true)
+        damage = get_screen_damage(obj)
+    else
+        damage = 0
+        news_manager.send_tip(db.actor, game.translate_string("st_pda_screen_fix"), nil, default, 10000)
     end
 
+    if damage == 0 then
+        obj:set_shader(1, "pda_screen", "item\\item_pda2\\item_pda_glass", true)
+    else
+        obj:set_shader(1, "pda_screen", "item\\item_pda2\\item_pda_glass_damage" .. damage, true)
+    end
+    item_device.dev_items[obj:id()].screen_damage = damage
+
+end
+
+function set_battery(obj, val)
+    if not failsafe(obj) then return end -- failsafe
+    item_device.dev_items[obj:id()].battery = val
 end
 
 function set_bsod(obj, val)
@@ -32,62 +122,20 @@ function set_bsod(obj, val)
     item_device.dev_items[obj:id()].is_bsod = val
 end
 
-function set_screen_damage(obj, val)
-    if not failsafe(obj) then return end -- failsafe
-
-    local damage
-    if val == 1 then
-       damage = get_damage(obj) + 1
-       if damage > 5 then
-            set_broken(obj, 1)
-        end
-       damage = clamp(damage, 0, 5)
-       utils_obj.play_sound("material\\glass\\glass_fall03hl")
-    elseif val == 2 then
-        damage = get_damage(obj)
-    else
-        damage = 0
-        news_manager.send_tip(db.actor, game.translate_string("st_pda_screen_fix"), nil, default, 10000)
-    end
-
-    if damage == 0 then
-        obj:set_shader(1, "pda_screen", "item\\item_pda2\\item_pda_glass", true)
-        item_device.dev_items[obj:id()].damage = 0
-    else
-        obj:set_shader(1, "pda_screen", "item\\item_pda2\\item_pda_glass_damage" .. damage, true)
-        item_device.dev_items[obj:id()].damage = damage
-    end
-
-end
-
-function set_damage(obj, val)
-    if not failsafe(obj) then return end -- failsafe
-
-    local damage
-    if val == 1 then
-       damage = get_damage(obj) + 1
-       damage = clamp(damage, 0, 5)
-       play_shutdown_sound()
-    elseif val == 2 then
-        damage = 0
-    else
-        damage = 0
-        news_manager.send_tip(db.actor, game.translate_string("st_device_fix"), nil, default, 10000)
-    end
-    item_device.dev_items[obj:id()].damage = damage
-
-end
-
 function set_pda_xml(obj)
     if not failsafe(obj) then return end -- failsafe
-    local obj_id = obj:id()
-    if item_device.dev_items[obj_id].interface == nil then item_device.dev_items[obj_id].interface = "pda" end -- fallback to default UI if UI is nil
+    if item_device.dev_items[obj:id()].interface == nil then item_device.dev_items[obj:id()].interface = "pda" end -- fallback to default UI if UI is nil
 
     local curr_interface = ActorMenu.get_pda_menu():GetPdaXml():gsub("%.xml", "")
-    local base_interface = item_device.dev_items[obj_id].interface
+    local base_interface = item_device.dev_items[obj:id()].interface
 
     if curr_interface ~= base_interface then
-        ActorMenu.get_pda_menu():SetPdaXml(base_interface .. ".xml")
+        base_interface = base_interface:gsub("^pda", "")
+        ActorMenu.get_pda_menu():SetPdaXml(
+        "pda" .. base_interface .. ".xml",
+        "pda_tasks" .. base_interface .. ".xml",
+        "pda_ranking" .. base_interface .. ".xml",
+        "pda_logs" .. base_interface .. ".xml")
     end
 
     if fatal_error_mcm.REBOOT > 0 then
@@ -96,17 +144,27 @@ function set_pda_xml(obj)
 
 end
 
+function set_brightness(obj, val)
+    if not failsafe(obj) then return end -- failsafe
+    if not val then val = 1 end -- failsafe
+
+    item_device.dev_items[obj:id()].brightness = val
+    --obj:SetPdaBrightness(val)
+
+end
+
 local cache_obj
 function set_apps(obj)
     if not failsafe(obj) then return end -- failsafe
-    local obj_sec = obj:section()
-    if cache_obj == obj_sec then return end
-    cache_obj = obj_sec
+    if cache_obj == obj:section() then return end
+    cache_obj = obj:section()
 
     if mac_mcm.PDA_APPS.app_taskboard then mac_mcm.remove_app("app_taskboard") end
     if mac_mcm.PDA_APPS.app_interactive then mac_mcm.remove_app("app_interactive") end
-    local taskboard = ui_pda_taskboard_tab and ini_sys:r_bool_ex(obj_sec,"tab_taskboard")
-    local interactive = pda_inter_gui and ini_sys:r_bool_ex(obj_sec,"tab_interactive")
+    if mac_mcm.PDA_APPS.app_military_database then mac_mcm.remove_app("app_military_database") end
+    local taskboard = ui_pda_taskboard_tab and ini_sys:r_bool_ex(obj:section(),"tab_taskboard")
+    local interactive = pda_inter_gui and ini_sys:r_bool_ex(obj:section(),"tab_interactive")
+    local database = ini_sys:r_bool_ex(obj:section(),"tab_database")
     local pysaic = crc_pda and ini_sys:r_bool_ex(obj_sec,"crc_pda")
 
     if taskboard == true then
@@ -132,15 +190,65 @@ function set_apps(obj)
         )
     end
 
+    if database == true then
+
+        if not fatal_error_mcm.SETTINGS.censor_insignia then
+
+            local western_factions = {
+                ["isg"] = true,
+                ["killer"] = true,
+            }
+
+            if western_factions[get_actor_true_community()] then
+                mac_mcm.add_app("app_military_database",
+                {name = "st_database", texture = "nato_database", tab = "eptMilitaryDatabase"}
+                )
+            else
+                mac_mcm.add_app("app_military_database",
+                {name = "st_database", texture = "afu_database", tab = "eptMilitaryDatabase"}
+                )
+            end
+
+        else
+            mac_mcm.add_app("app_military_database",
+                {name = "st_database", texture = "database", tab = "eptMilitaryDatabase"}
+            )
+        end
+
+    end
+
 end
 
 ----------------------------------------------------------------------------------------------------
--- Issers\Getters
+-- Issers\Getters\Havers
 ----------------------------------------------------------------------------------------------------
+
+function get_glitch(obj)
+    if not failsafe(obj) then return 0 end -- failsafe
+
+    local radiation_glitch = clamp(get_radiation(obj), 0, 10) * fatal_error_mcm.SETTINGS.other.radiation.glitch_scale
+    local damage_glitch = (1 - get_s_cond(obj)) * 0.5
+    local screen_damage_glitch = get_screen_damage(obj) * 0.1
+    local overclock_glitch = is_overclocked(obj) and 0.15 or 0
+    local surge_psi_glitch = get_surge_psi(obj)
+    local electra_glitch = get_electra(obj)
+
+    local passive_glitch
+    if obj:section():find("device_torch_") then -- make sure NVGs dont suffer from loc glitch
+        passive_glitch = fatal_error_mcm.SETTINGS.other.passive_glitch or 0
+    else
+        passive_glitch = fatal_error_mcm.SETTINGS.other.passive_glitch + (LEVEL_PASSIVE_GLITCH[level.name()] and LEVEL_PASSIVE_GLITCH[level.name()] * fatal_error_mcm.SETTINGS.locs.loc_glitch_scale or 0)
+    end
+
+    local glitch_factor = obj:has_upgrade("up_fourta_pda") and ini_sys:r_float_ex(obj:section(),"glitch_factor") - 0.90 or ini_sys:r_float_ex(obj:section(),"glitch_factor") or 1
+    local final_glitch = (radiation_glitch + damage_glitch + screen_damage_glitch + overclock_glitch + surge_psi_glitch + electra_glitch + passive_glitch) * glitch_factor
+
+    return final_glitch
+end
 
 function is_broken(obj)
 	if not failsafe(obj) then return false end -- failsafe
-	return item_device.dev_items[obj:id()].is_broken
+	return get_s_cond(obj) <= S_COND_BROKEN
 end
 
 function is_bsod(obj)
@@ -153,12 +261,37 @@ function is_overclocked(obj)
 	return item_device.dev_items[obj:id()].is_overclocked
 end
 
-function get_damage(obj)
-    if not failsafe(obj) then return 0 end -- failsafe
-    return item_device.dev_items[obj:id()].damage
+-- more complex for devices with "none" battery
+function have_battery_or_charged(obj)
+    if not failsafe(obj) then return true end -- failsafe
+    if get_battery(obj) == nil then return false
+    elseif get_battery(obj) == "none" and obj:condition() >= 0.05 then return true
+    else
+        return true
+    end
 end
 
-function get_pda_tier(obj)
+function get_battery(obj)
+    if not failsafe(obj) then return nil end -- failsafe
+    return item_device.dev_items[obj:id()].battery
+end
+
+function get_brightness(obj)
+    if not failsafe(obj) then return 1 end -- failsafe
+    return item_device.dev_items[obj:id()].brightness or 1
+end
+
+function get_s_cond(obj)
+    if not failsafe(obj) then return 1 end -- failsafe
+    return item_device.dev_items[obj:id()].s_cond or 1
+end
+
+function get_screen_damage(obj)
+    if not failsafe(obj) then return 0 end -- failsafe
+    return item_device.dev_items[obj:id()].screen_damage or 0
+end
+
+function get_device_tier(obj)
     if not failsafe(obj) then return 5 end -- failsafe
     if ini_sys:r_float_ex(obj:section(),"tier") <= 5 then
         return ini_sys:r_float_ex(obj:section(),"tier")
@@ -170,6 +303,7 @@ end
 function get_surge_psi(obj)
     if not failsafe(obj) then return 0 end -- failsafe
     if obj:has_upgrade("up_firste_pda") then return 0 end
+    if ini_sys:r_bool_ex(obj:section(),"can_break") == false then return 0 end
 
     local surge_psi = 0
 	if GetEvent("surge", "state") then
@@ -187,9 +321,69 @@ function get_surge_psi(obj)
 	return surge_psi
 end
 
+function get_electra(obj)
+    if not failsafe(obj) then return 0 end -- failsafe
+    if obj:has_upgrade("up_firstc_pda") then return 0 end
+    if ini_sys:r_bool_ex(obj:section(),"can_break") == false then return 0 end
+	return fatal_error_mcm.ELECTRA_GLITCH_VALUE
+end
+
+function get_radiation(obj)
+    if not failsafe(obj) then return 0 end -- failsafe
+    if obj:has_upgrade("up_firsta_pda") then return 0 end
+    if ini_sys:r_bool_ex(obj:section(),"can_break") == false then return 0 end
+	return fatal_error_mcm.RADIATION_AMOUNT
+end
+
 ----------------------------------------------------------------------------------------------------
--- Utilities
+-- Utilities / Random stuff
 ----------------------------------------------------------------------------------------------------
+
+-- i used AI to do this shit cuz im very bad at math. Yes, its specificaly non-liniar
+-- brightness в диапазоне [0.10, 1.5]
+-- Возвращает множитель энергопотребления
+function brightness_power_multiplier(brightness)
+    brightness = clamp(brightness, 0.10, 1.5)
+    -- Нормируем отклонение от 1.0 в диапазон [-1, 1]
+    --   при 0.10 -> -1, при 1.0 -> 0, при 1.5 -> +1
+    local delta
+    if brightness >= 1.0 then
+        delta = (brightness - 1.0) / 0.5      -- [0 .. 1]
+    else
+        delta = (brightness - 1.0) / 0.9      -- [-1 .. 0]
+    end
+    -- Нелинейность: знак сохраняем, модуль возводим в степень
+    -- p > 1 -> более "пологий" у нуля, резче у краёв
+    local p = 1.5
+    local shaped = (delta >= 0) and (delta ^ p) or -((-delta) ^ p)
+    return 1.0 + 0.25 * shaped
+end
+
+-- in case we need to registry something manually (like WD devices)
+function reg_device(obj)
+    if not obj then return end
+
+    local sec = obj:section()
+
+    if item_device.dev_items[obj:id()] then return end
+
+    item_device.dev_items[obj:id()] = {
+        s_cond = 1,
+        is_bsod = false,
+        is_overclocked = false,
+        interface = ini_sys:r_string_ex(sec, "interface") or nil,
+        screen_damage = 0,
+        brightness = 1.0,
+    }
+
+    if ini_sys:r_float_ex(sec, "s_cond") then
+        item_device.dev_items[obj:id()].s_cond = ini_sys:r_float_ex(sec, "s_cond")
+    end
+
+    if ini_sys:r_float_ex(sec, "screen_damage") then
+        item_device.dev_items[obj:id()].screen_damage = ini_sys:r_float_ex(sec, "screen_damage")
+    end
+end
 
 function get_cpu()
     local fs = getFS()
@@ -197,28 +391,26 @@ function get_cpu()
 
     for i = 0, flist:Size() - 1 do
         local filename = flist:GetAt(i):NameFull()
-        printf('!FE DEBUG: %s', filename)
         if filename:sub(-4) == ".log" then
             local path = fs:update_path("$logs$", "") .. filename
-             printf('!FE DEBUG: %s', path)
             local file = io.open(path, "r")
             if file then
                 CPU = file:read("*l")
-                printf('FE DEBUG: %s', CPU)
                 file:close()
 
-                local cpu_model = CPU:match(": (.-)%s*[@%[]")
-                local cpu_ghz = CPU:match("@ (%d+%.%d+%s?[Gg]Hz)")
-                local cpu_mhz = CPU:match(", (%d+%.%d+%s?[Mm]hz)")
+                local cpu_model = CPU:match(": (.-) [@[]")
+                local cpu_ghz = CPU:match("@ (%d+%.%d+GHz)")
+                local cpu_mhz = CPU:match(", (%d+%.%d+ mhz)")
 
                 if cpu_model and cpu_ghz then
-                    CPU = cpu_model .. " @ " .. cpu_ghz:gsub("%s+", "")
+                    CPU = cpu_model .. " @ " .. cpu_ghz
                 elseif cpu_model and cpu_mhz then
                     local mhz_value = tonumber(cpu_mhz:match("%d+%.%d+"))
                     local ghz_value = math.floor(mhz_value / 100 + 0.5) / 10
                     CPU = cpu_model .. " @ " .. ghz_value .. "GHz"
                 else
                     CPU = "ERROR: UNABLE TO DETECT CPU"
+                    ffi_message("Fatal Error Addon", game.translate_string("st_fe_error") .. " " .. game.translate_string("st_fe_error_cpu") .. " " .. game.translate_string("st_fe_error_end"), 0x00000030, "cpu_error")
                 end
                 return
             end
@@ -226,6 +418,7 @@ function get_cpu()
     end
 
     CPU = "ERROR: UNABLE TO DETECT CPU"
+    ffi_message("Fatal Error Addon", game.translate_string("st_fe_error") .. " " .. game.translate_string("st_fe_error_cpu") .. " " .. game.translate_string("st_fe_error_end"), 0x00000030, "cpu_error")
 end
 
 function generate_random_string(length)
@@ -273,6 +466,7 @@ end
 
 function ffi_message(title, message, type, info)
     printf("!FE: Calling FFI! Title: s%, Message: s%, Type: s%, Info: s%", title, message, type, info)
+    if true then return end
     if db.actor:has_info(info) then return end -- show message only once.
 
     give_info(info)
@@ -293,8 +487,8 @@ function failsafe(obj)
     return true
 end
 
-function reboot_call(seconds)
-	fatal_error_mcm.REBOOT = seconds
+function reboot_call(seconds, obj)
+	fatal_error_mcm.REBOOT = seconds * (1 - (get_device_tier(obj) - 1 ) * 0.1)
 	fatal_error_mcm.process_pda_call()
 end
 
@@ -323,11 +517,17 @@ function on_game_start()
     RegisterScriptCallback("load_state", load_state)
     RegisterScriptCallback("actor_on_first_update", get_cpu)
 
+    --rfs
+    RegisterScriptCallback("save_state", rfs_save_state)
+    RegisterScriptCallback("load_state", rfs_load_state)
+    RegisterScriptCallback("actor_on_first_update", load_rfs)
+    RegisterScriptCallback("actor_on_first_update", check_conditions_rfs)
+
 	if not SECURITY_KEY then
 		SECURITY_KEY = generate_random_string(20)
 	end
 
-    mac_mcm.add_blocked_tabs({"eptReboot","eptBSOD","eptBroken","eptMonolith","eptMonolithHackers","eptBlocked","eptBios","eptBiosBoot","eptBiosDebug", "eptNPC"})
+    mac_mcm.add_blocked_tabs({"eptReboot","eptBSOD","eptBroken","eptMonolith","eptMonolithHackers","eptBlocked","eptBios", "eptNPC", "eptMilitaryDatabase"})
     mac_mcm.add_app("app_bios", {name = "BIOS", texture = "settings", tab = "eptBios"})
     exec_console_cmd("g_3d_pda 1")
 
@@ -341,4 +541,429 @@ function on_game_start()
         assert(false, game.translate_string("st_fe_modded_exes"))
     end
 
+end
+
+----------------------------------------------------------------------------------------------------
+-- Red Forest Secrets
+----------------------------------------------------------------------------------------------------
+
+local rfs_active = false
+local rfs_tp_active = false
+local rfs_player = ""
+
+local rfs_owner_id = script_name()
+
+local function rfs_owned_by_other()
+    local m_data = alife_storage_manager.get_state()
+    return m_data.rfs_owner ~= nil
+        and m_data.rfs_owner ~= rfs_owner_id
+end
+
+local function rfs_try_claim()
+    local m_data = alife_storage_manager.get_state()
+    if m_data.rfs_owner ~= nil
+        and m_data.rfs_owner ~= rfs_owner_id
+    then
+        return false
+    end
+
+    -- Claim immediately, before another copy processes its update.
+    m_data.rfs_owner = rfs_owner_id
+    return true
+end
+
+function check_conditions_rfs()
+    if rfs_owned_by_other() then return end
+    if level.name() ~= "l10_red_forest" then return end
+    if db.actor:object("af_compass") then return end
+    if db.actor:has_info("rfs_ended") then return end
+    if math.random(1, 100) < 98 or rfs_active then return end
+
+    RegisterScriptCallback("actor_on_update",check_player_position_rfs)
+end
+
+function start_rfs_things()
+    tp_to_random_place(100)
+    disable_devices()
+
+    local compass_places = {
+        {-120.99035644531,-6.2507266998291,-43.034023284912, 7480, 2772}, -- inside mine 2, down at the toilets
+        {23.489326477051,-1.1079267263412,-208.6944732666, 78487, 2818}, -- inside superconduct anomaly
+        {175.96200561523,-2.8659892082214,-6.8937125205994, 116324, 2774}, -- inside electras, near to the tank way
+        {-64.09334564209,1.3276805877686,-111.4214553833, 19582, 2805}, -- somewhere in the forest
+    }
+    local compass = compass_places[math.random(1,4)]
+    alife_create_item("af_compass",{vector():set(compass[1],compass[2],compass[3]),compass[4],compass[5]})
+
+    CreateTimeEvent("rfs_time_event", "set_power_to_zero", 1, function () set_power_to_zero() return true end)
+    CreateTimeEvent("rfs_time_event", "time_skip", 1, function () xr_effects.set_game_time(nil, nil, {21, 45}) return true end)
+    CreateTimeEvent("rfs_time_event", "random_event", math.random(240, 540), random_event)
+    give_info("rfs_started")
+end
+
+function check_player_position_rfs()
+    if rfs_owned_by_other() then
+        rfs_active = false
+        UnregisterScriptCallback("actor_on_update", check_player_position_rfs)
+        return
+    end
+
+    if level.name() ~= "l10_red_forest" then
+        rfs_active = false
+        UnregisterScriptCallback("actor_on_update", check_player_position_rfs)
+        return
+    end
+
+    -- if player have compass artifact end this shit
+    if db.actor:has_info("rfs_started") and db.actor:object("af_compass") then
+        give_info("rfs_ended")
+        return
+    end
+
+    local actor_position = db.actor:position()
+
+    local triggers = {
+        {21.101602554321,-2.238162279129,-266.97286987305, 77413, 2761}, -- in the forest, near army warehouses gate
+        {-61.103202819824,-0.66831123828888,-218.13870239258, 21174, 2832}, -- in the forest, near bridge
+        {-4.0379362106323,1.2061252593994,-102.4517364502, 63261, 2767}, -- in the forest, near gate to forest keeper
+        {-2.7160024642944,0.17031598091125,-169.83821105957, 65277, 2820}, -- inside a bush
+        {230.96008300781,-5.2789211273193,64.027755737305, 143337, 2842}, -- tank
+        {192.09297180176,-1.1055542230606,-299.65020751953, 124166, 2756}, -- devilish encampment
+        {181.84365844727,0.6038556098938,-199.33644104004, 118724, 2801}, -- in a mine, inside a trolley
+        {-84.255821228027,2.3007183074951,-55.229274749756, 13016, 2816}, -- player near a mine 2 entrance
+    }
+
+    local exists = {
+        {-13.60728263855,-2.4843099117279,-281.0234375, 54876, 2826}, -- gate to Army warehouses
+        {-90.809501647949,0.093643724918365,-240.15713500977, 12097, 2822}, -- to Bridge
+        {-2.1570639610291,-0.96878230571747,-59.997730255127, 64943, 2809}, -- gate to forest keeper
+        {255.57528686523,-1.4647505283356,-310.45309448242, 153040, 2753}, -- to Brainscorcher
+        {230.96008300781,-5.2789211273193,64.027755737305, 143337, 2842}, -- tank
+        {-112.1695022583,-0.65634703636169,-211.77874755859, 8805, 2792}, -- from tunnel
+    }
+
+    -- low range
+    local lr_exists = {
+        {-60.666820526123,-5.4693260192871,-147.84097290039, 21241, 2817}, -- inside a tunnel, behind playable area
+        {-152.3963470459,2.2691841125488,-5.1595005989075, 20899, 2814}, -- inside other mine, behind playable area
+        {-179.19206237793,2.2697989940643,-25.448923110962, 20899, 2814}, -- inside other mine, behind playable area 2
+        {39.903583526611,-0.093412980437279,-20.877489089966, 85803, 2768}, -- if player managed to get teleported from a tank
+    }
+
+    local function is_near(places, radius)
+        for i = 1, #places do
+            local place = places[i]
+
+            local distance = actor_position:distance_to(
+                vector():set(place[1], place[2], place[3]),
+                place[4],
+                place[5]
+            )
+
+            if distance < radius then
+                return true
+            end
+        end
+
+        return false
+    end
+
+    -- to prevent shit
+    if rfs_tp_active then return end
+
+    -- player close to triggers
+    if not rfs_active and is_near(triggers, 20) then
+        if not rfs_try_claim() then
+            UnregisterScriptCallback("actor_on_update", check_player_position_rfs)
+            return
+        end
+        rfs_player = os.getenv("USERNAME") or "user"
+        rfs_active = true
+    end
+
+    -- player near exit - trigger real shit
+    if rfs_active and is_near(exists, 10) and not db.actor:has_info("rfs_started") then
+        start_rfs_things()
+        return
+    end
+
+    -- player near exit - teleport him randomly
+    if rfs_active and db.actor:has_info("rfs_started") and is_near(exists, 15) then
+        tp_to_random_place(10)
+        return
+    end
+
+    -- player near lr_exit - teleport him randomly
+    if rfs_active and db.actor:has_info("rfs_started") and is_near(lr_exists, 5) then
+        tp_to_random_place(10)
+        return
+    end
+
+    -- player survived till down - end
+    if rfs_active and db.actor:has_info("rfs_started") and level.get_time_hours() > 5 and level.get_time_hours() < 20 then
+        give_info("rfs_ended")
+        rfs_active = false
+        return
+    end
+
+    -- player got lucky - end
+    if rfs_active == false and db.actor:has_info("rfs_started") then
+        UnregisterScriptCallback("actor_on_update", check_player_position_rfs)
+        give_info("rfs_ended")
+        return
+    end
+
+end
+
+local tp_sounds = {
+    "monsters\\poltergeist\\hit_0",
+    "monsters\\poltergeist\\hit_1",
+    "monsters\\poltergeist\\idle_0",
+    "monsters\\poltergeist\\idle_1",
+    "monsters\\poltergeist\\idle_2",
+    "monsters\\poltergeist\\idle_3",
+    "monsters\\poltergeist\\attack_6",
+    "monsters\\poltergeist\\attack_7",
+    "monsters\\poltergeist\\attack_8",
+}
+
+function tp_to_random_place(consc_lost_chance)
+
+    rfs_tp_active = true
+
+    local places = {
+        {192.09297180176,-1.1055542230606,-299.65020751953, 124166, 2756}, -- devilish encampment
+        {181.84365844727,0.6038556098938,-199.33644104004, 118724, 2801}, -- in a mine, inside a trolley
+        {164.84182739258,5.0231175422668,79.462837219238, 96697, 2812}, -- in a swingset anomaly, on a rock
+        {-80.679626464844,-4.8757104873657,-165.05923461914, 13607, 2792}, -- inside a tunnel, near BTR
+        {-57.128360748291,-5.4750099182129,-127.46910858154, 23245, 2814}, -- inside a tunnel, behind playable area
+        {-2.7160024642944,0.17031598091125,-169.83821105957, 65277, 2820}, -- inside a bush
+        {-31.17000579834,-2.3823139667511,-218.89288330078, 39521, 2760}, -- inside a bunch of rocks
+        {-124.6077041626,-6.0692095756531,-58.888732910156, 7097, 2772}, -- inside other mine, down
+        {-184.41265869141,2.4859552383423,-49.882831573486, 2733, 2772}, -- inside other mine, up
+        {-192.31248474121,2.2563953399658,15.156700134277, 2524, 2772}, -- inside other mine, behind playable area
+        {-146.75810241699,2.4913816452026,15.491084098816, 3263, 2772}, -- inside other mine, behind playable area 2
+        {-72.383445739746,0.39725607633591,-136.94316101074, 16081, 2765}, -- somewhere in the forest
+        {47.222965240479,3.4631521701813,-341.34521484375, 16078, 2765}, -- somewhere in the forest, on a tree
+        {120.02998352051,-1.9473385810852,-317.607421875, 102546, 2781}, -- somewhere in the forest, near rocks
+        {219.02377319336,2.8764660358429,-108.60018920898, 137491, 2773}, -- in simbiont anomaly, on a tree
+        {219.69236755371,-3.6347243785858,4.0344033241272, 137919, 2829}, -- somewhere in the forest, near simbiont anomaly
+        {273.67584228516,2.3360593318939,-74.183586120605, 158239, 2834}, -- somewhere in the forest, near simbiont anomaly 2
+        {19.456644058228,5.5267653465271,-148.92864990234, 76773, 2763}, -- somewhere in the forest
+        {130.00259399414,2.2098965644836,-258.97817993164, 103236, 2780}, -- inside carousel anomaly
+        {3.7041501998901,-3.1487240791321,-234.03073120117, 67768, 2825}, -- somewhere in the forest
+    }
+    local random_place = places[math.random(1, #places)]
+
+    local snd = sound_object(tp_sounds[math.random(#tp_sounds)])
+	snd:play_no_feedback(db.actor, sound_object.s2d, 0, VEC_ZERO, 2.0, 1.0)
+
+	level.add_pp_effector("surge_fade.ppe", 1000, false)
+
+    if math.random(1,100) < consc_lost_chance then
+        level.add_cam_effector("camera_effects\\surge_02.anm", 1001, false, "")
+        xr_effects.disable_ui_only(db.actor, nil)
+        CreateTimeEvent("rfs_time_event", "lost_cons", 6, function() xr_effects.enable_ui(db.actor, nil) return true end)
+        CreateTimeEvent("rfs_time_event", "lost_cons2", 2.5, function() level.add_cam_effector("camera_effects\\surge_01.anm", 1002, false, "") return true end)
+    end
+
+    CreateTimeEvent("rfs_time_event", "teleport", 2, function()
+       db.actor:set_actor_position(
+            vector():set(random_place[1], random_place[2], random_place[3]),
+            random_place[4],
+            random_place[5]
+        )
+
+        xr_effects.forward_game_time(nil, nil, {0, 15})
+
+        local m_data = alife_storage_manager.get_state()
+        arszi_psy.save_state(m_data)
+        local psy_table = m_data.psy_table
+        if psy_table.actor_psy_health > 0.50 then
+            psy_table.actor_psy_health = psy_table.actor_psy_health - 0.10
+        end
+
+        rfs_tp_active = false
+
+        if math.random(1,100) == 1 then
+            rfs_active = false
+        end
+
+        return true
+    end)
+
+end
+
+----------------------------------------------------------------------------------------------------
+-- Red Forest Secrets - Devices and Power
+----------------------------------------------------------------------------------------------------
+
+function disable_devices()
+    local available_devices = {}
+
+    local function inventory_iterator(actor, item)
+        local section = item:section()
+        if IsItem("device", section)
+            and not section:find("glowstick")
+        then
+            table.insert(available_devices, item)
+        end
+    end
+
+    db.actor:iterate_inventory(inventory_iterator, db.actor)
+
+    for i = 1, #available_devices do
+        available_devices[i]:set_device_enabled(false)
+    end
+end
+
+base_get_light_flicker = level_environment.get_light_flicker()
+function level_environment.get_light_flicker()
+	if level.name() == "l10_red_forest" and db.actor and db.actor:has_info("rfs_started") and rfs_active then
+		return true
+    end
+	return base_get_light_flicker
+end
+
+function set_power_to_zero()
+    local available_devices = {}
+
+    local function inventory_iterator(actor, item)
+        local section = item:section()
+        if (IsItem("device", section) or IsItem("battery", section))
+            and not section:find("glowstick")
+        then
+            table.insert(available_devices, item)
+        end
+    end
+
+    db.actor:iterate_inventory(inventory_iterator, db.actor)
+
+    for i = 1, #available_devices do
+        alife_process_item(available_devices[i]:section(), available_devices[i]:id(), {cond = 0})
+    end
+end
+
+----------------------------------------------------------------------------------------------------
+-- Red Forest Secrets - Random Events
+----------------------------------------------------------------------------------------------------
+
+function random_event()
+
+    RemoveTimeEvent("rfs_time_event", "random_event")
+    CreateTimeEvent("rfs_time_event", "random_event", math.random(240, 540), random_event)
+
+    local events = {
+        triple_tp,
+        random_consc_lost,
+        meta_bloodsucker,
+        play_scary_sound
+    }
+
+    local event = events[math.random(1, #events)]
+    event()
+
+end
+
+function triple_tp()
+    if db.actor:has_info("rfs_triple_tp") then return end
+    give_info("rfs_triple_tp")
+    CreateTimeEvent("rfs_time_event", "triple_tp_1", 1, function () tp_to_random_place(5) return true end)
+    CreateTimeEvent("rfs_time_event", "triple_tp_2", math.random(10, 20), function () tp_to_random_place(5) return true end)
+    CreateTimeEvent("rfs_time_event", "triple_tp_3", math.random(20, 30), function () tp_to_random_place(5) return true end)
+end
+
+function random_consc_lost()
+
+    local snd = sound_object(tp_sounds[math.random(#tp_sounds)])
+	snd:play_no_feedback(db.actor, sound_object.s2d, 0, VEC_ZERO, 2.0, 1.0)
+
+	level.add_pp_effector("surge_fade.ppe", 1000, false)
+    level.add_cam_effector("camera_effects\\surge_02.anm", 1001, false, "")
+    xr_effects.disable_ui_only(db.actor, nil)
+    CreateTimeEvent("rfs_time_event", "lost_cons", 6, function() xr_effects.enable_ui(db.actor, nil) return true end)
+    CreateTimeEvent("rfs_time_event", "lost_cons2", 2.5, function() level.add_cam_effector("camera_effects\\surge_01.anm", 1002, false, "") return true end)
+    xr_effects.forward_game_time(nil, nil, {0, math.random(30, 60)})
+
+    local m_data = alife_storage_manager.get_state()
+    arszi_psy.save_state(m_data)
+    local psy_table = m_data.psy_table
+    if psy_table.actor_psy_health > 0.50 then
+        psy_table.actor_psy_health = psy_table.actor_psy_health - 0.10
+    end
+
+end
+
+function meta_bloodsucker()
+    if db.actor:has_info("rfs_meta_bloodsucker") then return end
+
+    sound_object("rfs_sucker"):play_no_feedback(db.actor, sound_object.s2d, 0, VEC_ZERO, 2.0, 1.0)
+    CreateTimeEvent("rfs_time_event", "sucker", 16.2, function()
+        level.add_cam_effector("camera_effects\\head_shot.anm",1000,false, "")
+        level.add_pp_effector("amk_shoot.ppe", 1001, false)
+        sound_object("actor\\pain_4"):play(actor,0,sound_object.s2d)
+        if db.actor:active_item() then
+            db.actor:drop_item(db.actor:active_item())
+        end
+        if db.actor.health > 0.5 then
+            db.actor.health = db.actor.health - 0.1
+        end
+        level.press_action(bind_to_dik(key_bindings.kCROUCH))
+        level.press_action(bind_to_dik(key_bindings.kACCEL))
+        give_info("rfs_meta_bloodsucker")
+        return true
+    end)
+end
+
+function play_scary_sound()
+
+    local scary_sounds = {
+    "monsters\\controller\\controller_tube_prepare",
+    "monsters\\controller\\controller_control2",
+    "monsters\\poltergeist\\tele_idle_0",
+    "org_moan_2",
+    "organic_moan1",
+    "howling_1",
+    "howling_2",
+    }
+
+    sound_object(scary_sounds[math.random(#scary_sounds)]):play_no_feedback(db.actor, sound_object.s2d, 0, VEC_ZERO, 2.0, 1.0)
+end
+
+----------------------------------------------------------------------------------------------------
+-- Red Forest Secrets - Other
+----------------------------------------------------------------------------------------------------
+
+function rfs_save_state(m_data)
+    if m_data.rfs_owner == rfs_owner_id then
+        m_data.rfs_active = rfs_active
+        m_data.rfs_player = rfs_player or "user"
+    end
+end
+
+function rfs_load_state(m_data)
+    rfs_active = false
+
+    rfs_player = m_data.rfs_player or "user"
+
+    -- Migrate old saves: only the first copy claims an active event.
+    if m_data.rfs_owner == nil and m_data.rfs_active then
+        m_data.rfs_owner = rfs_owner_id
+    end
+
+    if m_data.rfs_owner == rfs_owner_id then
+        rfs_active = m_data.rfs_active or false
+    end
+end
+
+function load_rfs()
+    if rfs_active and rfs_player == os.getenv("USERNAME") then
+        RegisterScriptCallback("actor_on_update",check_player_position_rfs)
+        if db.actor:has_info("rfs_started") then
+            CreateTimeEvent("rfs_time_event", "random_event", math.random(240, 540), random_event)
+            disable_devices()
+        end
+    else
+        rfs_active = false
+    end
 end
