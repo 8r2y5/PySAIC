@@ -129,6 +129,10 @@
 		<status x="4" y="45" width="114" height="56">
 			<text font="letterica16" align="r" vert_align="c"/>
 		</status>
+
+		<region x="4" y="60" width="114" height="56">
+			<text font="letterica16" align="r" vert_align="c"/>
+		</region>
 	</pysaic_card>
 
 	<edit_box x="36" y="675" width="500" height="27" frame_mode="0" stretch="1">
