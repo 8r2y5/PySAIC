@@ -16,7 +16,7 @@ Beyond basic chat, PySAIC adds deep gameplay integration—including **cross-mod
   - During installation, you can choose: full PDA chat (with unread message markers and message times) or only the chatbox, without any changes to your PDA.
 - **Works with any version of Stalker Anomaly and modpack that uses it**
 - **Patches for:**
-  - [Fatal Error](https://www.moddb.com/addons/fatal-error-by-ncenka)
+  - [Fatal Error](https://github.com/Ncenka/Fatal-Error)
   - [iTheon-PDA-Taskboard](https://github.com/lTheon/iTheon-PDA-Taskboard)
   - [Mod App Creator](https://github.com/Ncenka/Mod-App-Creator)
   - [MAGS Redux](https://github.com/RAX-Anomaly/MagsRedux)
