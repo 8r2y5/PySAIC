@@ -43,6 +43,7 @@
  - **Chat history in game:** a damaged chat history line from the app no longer causes a script error in game; it is skipped with a notice instead.
  - **User list:** players caught in a psy storm now show the same lightning icon as players caught in an emission, and the icons use the **Emission / Psy storm** and **Underground** colors from your theme.
  - **Commands:** `/blockword del <word>` removes the word again (before, nothing happened), and `/help blockword` and `/help whowas` show the right description.
+ - **Private chats:** in your earlier private messages, the player you wrote to now shows with their real spelling (not all lowercase) and their faction color, and your own nick is colored when you are the one receiving the message.
  - **Death reports:** a player's nick at the start of a death report keeps its exact spelling ("brzys died..." no longer becomes "Brzys died...").
  - **Connecting:** new installs no longer get a "No such nick/channel" error right after connecting. Your existing `server.yml` keeps the old line: change `MODE +x {nick}` to `MODE {nick} +x` under `commands` (or remove it) to get rid of the error.
 

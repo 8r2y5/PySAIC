@@ -281,8 +281,30 @@ def faction_tag(faction) -> str:
         return FactionsEnum.Anonymous.name
 
 
-def row_to_line(row: HistoryRow, own_nick: str) -> ChatLine:
-    """How a stored message looks in the chat."""
+def _known_user(chat_users, nick: str):
+    """The chat user with this nick, any letter case (IRC nicks ignore it)."""
+    if not chat_users or not nick:
+        return None
+    folded = nick.casefold()
+    for user_nick, user in chat_users.items():
+        if user_nick.casefold() == folded:
+            return user
+    return None
+
+
+def _user_tags(user, own_nick: str) -> list[str]:
+    tags = [faction_tag(getattr(user, "faction", None))]
+    if own_nick and getattr(user, "name", None) == own_nick:
+        tags.append("OwnMessage")
+    return tags
+
+
+def row_to_line(row: HistoryRow, own_nick: str, chat_users=None) -> ChatLine:
+    """
+    How a stored message looks in the chat. `chat_users` (nick -> ChatUser)
+    gives the private message target its real nick and faction colour; the
+    stored channel name is lowercase.
+    """
     if row.msg_type == MessageType.system:
         line = ChatLine(
             created_at=row.created_at,
@@ -313,8 +335,14 @@ def row_to_line(row: HistoryRow, own_nick: str) -> ChatLine:
     )
     if row.msg_type == MessageType.pm:
         sent_by_us = bool(own_nick) and row.nick == own_nick
-        line.target = row.channel if sent_by_us else own_nick
-        line.target_tags = [FactionsEnum.Anonymous.name]
+        target = row.channel if sent_by_us else own_nick
+        user = _known_user(chat_users, target)
+        line.target = user.name if user and user.name else target
+        line.target_tags = (
+            _user_tags(user, own_nick)
+            if user
+            else [FactionsEnum.Anonymous.name]
+        )
     elif row.msg_type in (MessageType.chat, MessageType.travel):
         line.highlight = bool(
             own_nick

@@ -170,7 +170,12 @@ class App(Tk):
         return tab_id
 
     def _lines(self, rows: list[HistoryRow]) -> list:
-        return [row_to_line(row, self.pysaic_state.nick) for row in rows]
+        return [
+            row_to_line(
+                row, self.pysaic_state.nick, self.pysaic_state.chat_users
+            )
+            for row in rows
+        ]
 
     def _older_page_loader(self, channel: str):
         history = self.pysaic_state.history
