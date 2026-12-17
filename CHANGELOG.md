@@ -30,6 +30,7 @@
 ### What changed:
  - **Trading:** the old list-style trade window is gone. Trades always open in the drag-and-drop window.
  - **In-game user list:** with the **PySAIC card** style, each player now shows their nick, the full map name and, on a third line, where on the map they are (e.g. "Rookie Village"). The compact style shows the nick and the map. The short map names like "(AW)" and the **Show map region instead of map** option are gone.
+ - **PDA mods:** PySAIC works with the new Fatal Error version. With Fatal Error or Mod App Creator, it no longer matters whether PySAIC sits above or below them in your mod list, and the installer no longer asks you to move it. Only Taskboard still needs PySAIC below it.
  - **User list:** when grouping by faction, players without a faction are always listed last, in the app and in game.
  - **User list sort order:** one **Sort order** option (`Options` -> `Appearance` -> **User list**) now sorts both the app's player list and the in-game one. The app's separate **Display mode** option is gone. Each order now does what its name says:
    - **Nick:** everyone by name, no faction groups.
@@ -37,6 +38,7 @@
    - **Faction Counter:** grouped by faction with the number of players, the faction with the most players in game on top. If two have the same number in game, the bigger one goes first.
    - **Online Status:** players in game first, then everyone else, each by name, no faction groups.
 ### What fixed:
+ - **Fatal Error patch:** player roles in the chat (Operator, Half OP, Voiced) showed as raw text instead of their names.
  - **User list:** the player tooltip now shows only when you hover over a player, not over the empty space below the list.
  - **Chat history in game:** a damaged chat history line from the app no longer causes a script error in game; it is skipped with a notice instead.
  - **User list:** players caught in a psy storm now show the same lightning icon as players caught in an emission, and the icons use the **Emission / Psy storm** and **Underground** colors from your theme.

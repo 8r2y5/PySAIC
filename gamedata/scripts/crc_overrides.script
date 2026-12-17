@@ -21,31 +21,33 @@ function create_overrides()
     end
 end
 
---- set when the PDA file read by the game has no chat tab button,
---- which means another PDA mod is loaded after PySAIC in the mod manager
+--- set when the PDA file read by the game had no chat tab button and there is no
+--- app launcher (Fatal Error, Mod App Creator) to open our hidden one,
+--- which means another PDA mod (like Taskboard) is loaded after PySAIC in the mod manager
 local pda_tab_missing = false
 local load_order_warning_shown = false
 
---- @return boolean true when the "tab" node of the PDA file has our button
-local function pda_has_chat_tab(xml_obj)
-    local tabs = xml_obj:query("tab")
-    if not is_not_empty(tabs) then
-        return false
-    end
-    for _, tab in ipairs(tabs) do
-        for _, kid in ipairs(tab.kids or {}) do
-            if kid.el == "button" then
-                local attributes = kid.attr or xml_obj:getElementAttr(kid)
-                if attributes and attributes.id == NODE_ID then
-                    return true
-                end
+--- hidden tab button: PDA app launchers open the chat through it, the tab bar does not show it
+local HIDDEN_CHAT_TAB_BUTTON = [[
+<button x="1000" y="0" width="0" height="0" id="eptChat" frame_mode="0">
+    <text align="c" vert_align="c" x="0" y="0" font="letterica16">pda_btn_pysaic</text>
+</button>
+]]
+
+--- @return boolean true when this "tab" node has our button
+local function tab_has_chat_button(xml_obj, tab)
+    for _, kid in ipairs(tab.kids or {}) do
+        if kid.el == "button" then
+            local attributes = kid.attr or xml_obj:getElementAttr(kid)
+            if attributes and attributes.id == NODE_ID then
+                return true
             end
         end
     end
     return false
 end
 
---- PDA files our patches put the chat tab in (Fatal Error uses one per PDA model)
+--- PDA files that can hold the chat tab (Fatal Error uses one per PDA model)
 local PDA_FILES = {
     [ [[ui\pda_16.xml]] ] = true,
     [ [[ui\pda_zero_16.xml]] ] = true,
@@ -53,15 +55,26 @@ local PDA_FILES = {
     [ [[ui\pda_two_16.xml]] ] = true,
 }
 
---- only fires on game versions with XML callbacks (modded exes, GAMMA); elsewhere nothing happens
+--- XML callbacks need modded exes, which PySAIC requires
+--- adds the hidden chat tab button to a PDA file that lacks it, so it does not matter
+--- whether PySAIC loads above or below other PDA mods
 function on_xml_read(file_name, xml_obj)
     if not PDA_FILES[file_name] or not pysaic_state.USE_PDA then
         return
     end
-    if not pda_has_chat_tab(xml_obj) then
-        pda_tab_missing = true
-        printf("PySAIC: %s has no chat tab, another PDA mod loads after PySAIC", file_name)
-        warn_about_load_order()
+    local tabs = xml_obj:query("tab")
+    if not is_not_empty(tabs) then
+        return
+    end
+    for _, tab in ipairs(tabs) do
+        if not tab_has_chat_button(xml_obj, tab) then
+            xml_obj:insertFromXMLString(HIDDEN_CHAT_TAB_BUTTON, tab, #tab.kids)
+            printf("PySAIC: added hidden chat tab to %s", file_name)
+            if not mac_mcm then
+                pda_tab_missing = true
+                warn_about_load_order()
+            end
+        end
     end
 end
 
