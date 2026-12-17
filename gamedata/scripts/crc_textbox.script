@@ -81,6 +81,10 @@ function CRCTextbox:__init(xml, xml_tag, parent)
     --- @type string
     self.prefix = ""
 
+    --- colour tag (e.g. "%c[255,214,140,255]") put in front of the whole line, or ""
+    --- @type string
+    self.color_tag = ""
+
     --- is shit pressed?
     --- @type boolean
     self.capital_mode = false
@@ -150,7 +154,8 @@ end
 --- at the location specified by the selector_pos variable
 function CRCTextbox:__insert_cursor()
     self.checkbox:TextControl():SetText(
-        self.prefix
+        self.color_tag
+        .. self.prefix
         .. self:__txt_before_selector()
         .. self.selector_char
         .. self:__txt_after_selector()
@@ -197,21 +202,18 @@ end
 --- displays a placeholder text if the textbox is not in the edit mode and has no content in it.
 function CRCTextbox:__display_placeholder()
     if not self.show_selector and self.value:len() == 0 then
-        self.checkbox:TextControl():SetText(self.prefix .. game.translate_string('crc_entermessage'))
+        self.checkbox:TextControl():SetText(self.color_tag .. self.prefix .. game.translate_string('crc_entermessage'))
     end
 end
 
---- sets the text shown before the value. With argb the whole line takes that
---- colour, without it the line goes back to the textbox's own colour.
+--- sets the text shown before the value. With a colour tag the whole line takes
+--- that colour, without it the line keeps the textbox's own colour.
+--- A colour tag is used because the checkbox resets SetTextColor on every update.
 --- @param prefix string
---- @param argb number|nil
-function CRCTextbox:set_prefix(prefix, argb)
+--- @param color_tag string|nil
+function CRCTextbox:set_prefix(prefix, color_tag)
     self.prefix = prefix
-    if not self.default_text_argb then
-        local has_color, color = pcall(function() return self.checkbox:TextControl():GetTextColor() end)
-        self.default_text_argb = has_color and color or GetARGB(255, 255, 255, 255)
-    end
-    self.checkbox:TextControl():SetTextColor(argb or self.default_text_argb)
+    self.color_tag = color_tag or ""
     self:__insert_cursor()
     self:__display_placeholder()
 end

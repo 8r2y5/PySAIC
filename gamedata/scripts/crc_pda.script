@@ -218,8 +218,8 @@ end
 --- shows the Say / whisper prefix at the start of the textbox; while whispering
 --- the whole line turns the whisper colour so it's obvious
 function CRCPda:update_input_mode()
-	local whisper_argb = pysaic_input_mode.get_whisper_target() and pysaic_input_mode.prefix_argb() or nil
-	self.edit_box:set_prefix(pysaic_input_mode.prefix_text() .. " ", whisper_argb)
+	local whisper_color = pysaic_input_mode.get_whisper_target() and pysaic_config.WHISPER_COLOR or nil
+	self.edit_box:set_prefix(pysaic_input_mode.prefix_text() .. " ", whisper_color)
 end
 
 --- send the message from the textbox to the EXE application via pysaic_io.
