@@ -74,7 +74,7 @@
                             </typeDescriptor>
                         </plugin>
                         <plugin name="Fatal Error (with or without Taskboard)">
-                            <description>For those who use version 1.7.9.3 or newer of https://www.moddb.com/mods/stalker-anomaly/addons/fatal-error-by-ncenka</description>
+                            <description>For those who use version 1796 or newer https://github.com/Ncenka/Fatal-Error/releases</description>
                             <files>
                                 <folder source="02a_Fatal_Error_App/gamedata" destination="gamedata" priority="1"/>
                             </files>
