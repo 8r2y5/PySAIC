@@ -611,7 +611,7 @@ class CleanScriptsStrategy(BuildStrategy):
             return
         logger.info("Cleaning scripts (removing printf)...")
         # Process files directly inside the dist directory to avoid mutating workspace files
-        target_scripts_dir = ctx.dist_path / "gamedata/scripts"
+        target_scripts_dir = ctx.dist_path / "gamedata" / "scripts"
 
         if not target_scripts_dir.exists():
             raise RuntimeError("No scripts dir found.")
@@ -683,7 +683,7 @@ class ArchivingStrategy(BuildStrategy):
         parser.add_argument(
             "--compression-level",
             type=int,
-            default=9,  # Set default to highest compression
+            default=9,  # Set default to the highest compression
             choices=range(0, 10),  # 0-9 are valid 7-zip compression levels
             metavar="[0-9]",
             help="Set the 7-zip compression level (0-9). Default is 9 (highest).",
