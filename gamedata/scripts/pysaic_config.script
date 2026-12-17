@@ -13,8 +13,7 @@ AFK_ARGB = GetARGB(255, 255, 255, 32)  -- yellow
 NOT_IN_GAME_ARGB = GetARGB(255, 255, 128, 128) -- red
 IN_GAME_ARGB = GetARGB(255, 128, 255, 154)  -- green
 SAY_ARGB = GetARGB(255, 128, 255, 154)  -- green, chat input "[Say]" prefix
-WHISPER_ARGB = GetARGB(255, 214, 140, 255)  -- purple, chat input "[Nick]" prefix in whisper mode
-WHISPER_COLOR = "%c[255,214,140,255]"  -- same purple as a text colour tag (PDA input line)
+WHISPER_ARGB = GetARGB(255, 255, 120, 220)  -- pink, chat input "[Nick]" prefix in whisper mode
 SCRIPT_VERSION = 20
 
 -- Options
