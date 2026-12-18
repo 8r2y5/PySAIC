@@ -3,6 +3,9 @@
 	<string id="crc_info">
 		<text>Информация</text>
 	</string>
+	<string id="crc_warning">
+		<text>Предупреждение</text>
+	</string>
 	<string id="crc_error">
 		<text>Ошибка</text>
 	</string>

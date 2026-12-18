@@ -255,6 +255,7 @@ logger.debug("Loaded locations: %s", list(LocationEnum.__members__.keys()))
 
 class HistoryMessageEnum(StrEnum):
     info = auto()
+    warning = auto()
     error = auto()
     dm_from = auto()
     dm_to = auto()

@@ -156,9 +156,9 @@ def app_event_router(mock_state, mock_config):
 
 
 @pytest.mark.parametrize("reason", ALL_REASONS)
-@patch("pysaic.router.app_event_router.AppEventRouter._add_error_text")
+@patch("pysaic.router.app_event_router.AppEventRouter._add_warning_text")
 def test_lost_connection_shown_for_every_active_reason(
-    mock_add_error_text, app_event_router, reason
+    mock_add_warning_text, app_event_router, reason
 ):
     app_event_router.event = IncomingEvent.create_app_event(
         what=AppEventEnum.DISCONNECTED_FROM_PDA_NETWORK, payload=reason
@@ -167,11 +167,11 @@ def test_lost_connection_shown_for_every_active_reason(
     app_event_router._handle_disconnected_from_channel()
 
     if reason.is_active:
-        mock_add_error_text.assert_called_once_with(
+        mock_add_warning_text.assert_called_once_with(
             "Lost connection to the network."
         )
     else:
-        mock_add_error_text.assert_not_called()
+        mock_add_warning_text.assert_not_called()
 
 
 # --- other players parting

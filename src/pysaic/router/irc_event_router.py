@@ -270,7 +270,7 @@ class IrcEventRouter(Router):
 
     def _hande_user_is_banned(self):
         logger.debug("User banned: %r", self.event.event.payload)
-        self._add_error_text(
+        self._add_warning_text(
             f"{self.event.event.payload} has been banned from the channel."
         )
 
@@ -382,7 +382,7 @@ class IrcEventRouter(Router):
         self.state.nick = self.config.nick = random_name().replace(" ", "_")
         self.config.save_config()
 
-        self._add_error_text(
+        self._add_warning_text(
             "Error in nickname - changing it to a random one. Please wait."
         )
         self.outgoing_queue.put_nowait(

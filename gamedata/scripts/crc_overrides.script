@@ -87,7 +87,7 @@ function warn_about_load_order()
     db.actor:give_game_news(
         "PySAIC",
         game.translate_string("pysaic_load_order_warning"),
-        pysaic_icons.info, 0, 30000
+        pysaic_icons.warning, 0, 30000
     )
 end
 

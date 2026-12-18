@@ -235,6 +235,7 @@ class ColorsOptions:
         text_items = [
             ("Highlight", "highlight"),
             ("Information", "information"),
+            ("Warning", "warning"),
             ("Error", "error"),
             ("Find match", "find_match"),
             ("Current find match", "find_current"),

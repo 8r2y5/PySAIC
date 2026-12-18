@@ -21,6 +21,7 @@ from pysaic.enums import HistoryMessageEnum
         (HistoryMessageEnum.money_recv, None, "money_recv,None"),
         (HistoryMessageEnum.money_sent, None, "money_sent,None"),
         (HistoryMessageEnum.info, None, "info,"),
+        (HistoryMessageEnum.warning, None, "warning,"),
         (HistoryMessageEnum.error, None, "error,"),
         (HistoryMessageEnum.dm_to, 1337, "dm_to,test_nick"),
         (HistoryMessageEnum.dm_from, 1337, "dm_from,test_nick"),

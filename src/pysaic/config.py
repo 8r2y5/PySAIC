@@ -367,6 +367,7 @@ class ContentColors(Colors):
     highlight: str = "#7f7f7f"
     hyper_link: str = "#3b8ed0"
     information: str = "#add8e6"
+    warning: str = "#ff9900"
     error: str = "#cd0000"
     # backgrounds of Ctrl+F matches and of the selected one; their text
     # keeps its own color, so these must stay readable under it

@@ -767,7 +767,7 @@ class App(Tk):
 
     def _refuse_whisper_nick(self):
         self.incoming_queue.put_nowait(
-            IncomingEvent.create_error_event(
+            IncomingEvent.create_warning_event(
                 "Whisper needs a valid nick: letters, digits and"
                 f" [ ] \\ ` _ ^ {{ | }} - only, up to {MAX_NICK_LENGTH} characters."
             )

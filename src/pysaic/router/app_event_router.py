@@ -140,7 +140,7 @@ class AppEventRouter(Router):
     def _handle_disconnected_from_channel(self):
         reason: NetworkDestroyReasonEnum = self.event.event.payload
         if reason.is_active:
-            self._add_error_text("Lost connection to the network.")
+            self._add_warning_text("Lost connection to the network.")
         self.ui.disable_input()
         self.state.set_not_in_channel()
         self.state.player.irc_mode = ""

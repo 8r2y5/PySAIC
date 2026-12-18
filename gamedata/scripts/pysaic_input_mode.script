@@ -124,8 +124,8 @@ function switch_on_space(text)
     return false
 end
 
-local function show_error(text)
-    pysaic.addErrorMessage(os.date("%H:%M") .. "/" .. text)
+local function show_warning(text)
+    pysaic.addWarningMessage(os.date("%H:%M") .. "/" .. text)
 end
 
 --- Reads what the player typed and returns the text to send to PySAIC
@@ -175,7 +175,7 @@ function process_input(input)
                 return trimmed
             end
             if not start_whisper(nick) then
-                show_error(game.translate_string("pysaic_input_bad_nick"))
+                show_warning(game.translate_string("pysaic_input_bad_nick"))
                 return nil
             end
             if message == "" then

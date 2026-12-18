@@ -224,7 +224,7 @@ class GameChannelMessageUseCase:
         if state.is_in_channel.is_set() is False:
             self.logger.debug("Not in channel, ignoring message")
             await self.incoming_queue.put(
-                IncomingEvent.create_error_event(
+                IncomingEvent.create_warning_event(
                     "Not connected to network yet."
                 )
             )
@@ -376,7 +376,7 @@ class ConnectionLostUseCase:
                     content = "[PySAIC SYSTEM] // Signal reception detected. Communications may be unreliable."
 
             await asyncio.sleep(SLEEP_TIME_BEFORE_DISCONNECT)
-            self.incoming_queue.create_error_event(content)
+            self.incoming_queue.create_warning_event(content)
 
         add_signal_state(str(state.fake_disconnect))
         # noinspection argument-list

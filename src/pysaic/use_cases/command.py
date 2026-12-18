@@ -19,6 +19,7 @@ from pysaic.entities import (
 )
 from pysaic.enums import AppEventEnum, HistoryMessageEnum, IrcEvents
 from pysaic.irc_protocol import PySaicIrcProtocol
+from pysaic.settings import DEBUG
 from pysaic.state import State
 from pysaic.tasks.background import keep_task_reference
 from pysaic.ui.app import App
@@ -166,6 +167,24 @@ class CommandUseCase:
             "trade": self.handle_trade,
             "export": self.handle_export,
         }
+        if DEBUG:
+            self.commands["testnotice"] = self.handle_test_notice
+
+    @inject.autoparams()
+    def handle_test_notice(self, _params, incoming_queue: IncomingQueue):
+        """
+        Debug only (PYSAIC_DEBUG=1): shows one info, one warning and one
+        error, to check how they look. Usage: /testnotice
+        """
+        incoming_queue.put_nowait(
+            IncomingEvent.create_information_event("Test information notice.")
+        )
+        incoming_queue.put_nowait(
+            IncomingEvent.create_warning_event("Test warning notice.")
+        )
+        incoming_queue.put_nowait(
+            IncomingEvent.create_error_event("Test error notice.")
+        )
 
     def handle_export(self, params):
         """
@@ -317,7 +336,7 @@ class CommandUseCase:
         """
         if self.config.block_money_transfer:
             incoming_queue.put_nowait(
-                IncomingEvent.create_error_event(
+                IncomingEvent.create_warning_event(
                     "Money transfer is blocked. Check settings."
                 )
             )
@@ -333,7 +352,7 @@ class CommandUseCase:
 
         if not amount or amount <= 0:
             incoming_queue.put_nowait(
-                IncomingEvent.create_error_event(
+                IncomingEvent.create_warning_event(
                     f"Invalid amount {param!r}. "
                     f"Use formats like 1000, 1.5k, 2kk or 2M."
                 )
@@ -656,7 +675,7 @@ class CommandUseCase:
 
         if target not in self.chat_users:
             incoming_queue.put_nowait(
-                IncomingEvent.create_error_event(
+                IncomingEvent.create_warning_event(
                     f"User {target!r} not found in chat users."
                 )
             )
@@ -690,7 +709,7 @@ class CommandUseCase:
         last_private = self.state.last_private_message_from
         if not last_private:
             incoming_queue.put_nowait(
-                IncomingEvent.create_error_event(
+                IncomingEvent.create_warning_event(
                     "No one has sent you a private message yet."
                 )
             )

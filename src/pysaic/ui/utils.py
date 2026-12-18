@@ -151,6 +151,7 @@ def apply_color_tags_to_text(
         "Information",
         foreground=colors.content.information,
     )
+    widget.tag_config("Warning", foreground=colors.content.warning)
     widget.tag_config("Error", foreground=colors.content.error)
     widget.tag_config(
         FactionsEnum.Clear_Sky.name,

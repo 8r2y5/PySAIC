@@ -151,6 +151,19 @@ function addInformationMessage(body)
 	)
 end
 
+function addWarningMessage(body)
+	local time, message = body:match("([^/]+)/(.+)")
+	addMessage(
+		pysaic_icons.warning,
+		pysaic_utils.gt("crc_warning"),
+		pysaic_config.WARNING_COLOR .. message,
+		nil,
+		nil,
+        "pysaic",
+		time
+	)
+end
+
 function addErrorMessage(body)
 	local time, message = body:match("([^/]+)/(.+)")
 	addMessage(
@@ -190,6 +203,18 @@ function historyInformationMessage(time, message, highlight, name, faction, icon
 	)
 end
 
+function historyWarningMessage(time, message, highlight, name, faction, icon_id, message_params, reputation, rank, user_type)
+	add_message_to_history(
+		pysaic_icons.warning,
+		pysaic_utils.gt("crc_warning"),
+		pysaic_config.WARNING_COLOR .. message,
+		nil,
+		nil,
+        "pysaic",
+		time
+	)
+end
+
 function historyErrorMessage(time, message, highlight, name, faction, icon_id, message_params, reputation, rank, user_type)
 	add_message_to_history(
 		pysaic_icons.error,
@@ -212,6 +237,7 @@ local historyHandlers = {
 	dm_to = historyToPrivateHandler,
 	channel = historyChannelHandler,
 	info = historyInformationMessage,
+	warning = historyWarningMessage,
 	error = historyErrorMessage,
 	money_recv = historyMoneyFromHandler,
 	money_sent = historyMoneyToHandler,
@@ -668,6 +694,7 @@ end
 
 local inputActions = {
 	Information = addInformationMessage,
+	Warning = addWarningMessage,
 	Error = addErrorMessage,
 	Message = parseChannelMessage,
 	Query = parsePrivateMessage,
@@ -913,7 +940,7 @@ local function onKeyPress(dik)
 	end
 	if dik == pysaic_config.option.chatKey then
 		if IS_SIGNAL_LOST then
-			db.actor:give_game_news(pysaic_utils.gt("crc_info"), pysaic_utils.gt("crc_signallost"), pysaic_icons.info, 0, pysaic_config.option.newsDuration)
+			db.actor:give_game_news(pysaic_utils.gt("crc_warning"), pysaic_utils.gt("crc_signallost"), pysaic_icons.warning, 0, pysaic_config.option.newsDuration)
 			xr_sound.set_sound_play(db.actor:id(), "pda_tips")
 			pysaic_io.send("ConnLost/%s/%s", prev_fake_conn_status, get_disconnect_reason())
 			return

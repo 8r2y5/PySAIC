@@ -143,6 +143,11 @@ class ErrorEvent(InformationEvent):
 
 
 @dataclass
+class WarningEvent(InformationEvent):
+    """Not a failure: a hazard, a retry or a typo in a command."""
+
+
+@dataclass
 class AppEvent:
     what: AppEventEnum
     payload: Optional[Any] = None
@@ -216,6 +221,14 @@ class IncomingEvent:
         )
 
     @classmethod
+    def create_warning_event(cls, content: str):
+        return cls(
+            author="",
+            target="",
+            event=WarningEvent(content),
+        )
+
+    @classmethod
     def create_app_event(cls, what, payload=None):
         return cls(
             author="",
@@ -240,6 +253,9 @@ class IncomingQueue(Queue):
 
     def create_error_event(self, content):
         self.put_nowait(IncomingEvent.create_error_event(content))
+
+    def create_warning_event(self, content: str):
+        self.put_nowait(IncomingEvent.create_warning_event(content))
 
     def create_game_event(self, what, payload):
         self.put_nowait(IncomingEvent.create_game_event(what, payload))

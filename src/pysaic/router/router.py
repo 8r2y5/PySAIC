@@ -7,6 +7,7 @@ from pysaic.controllers.game import (
     add_error_message_to_game,
     add_information_message_to_game,
     add_users_list_to_game,
+    add_warning_message_to_game,
     ask_for_actor_status,
 )
 from pysaic.entities import (
@@ -18,6 +19,7 @@ from pysaic.entities import (
     InformationEvent,
     OutgoingCTCP,
     OutgoingQueue,
+    WarningEvent,
 )
 from pysaic.enums import (
     AvatarEnum,
@@ -101,6 +103,16 @@ class Router:
             event.content,
         )
 
+    def _add_warning_text(self, text):
+        event = WarningEvent(content=normalize_content(text))
+        self._show_notice(event.created_at, event.content, "Warning")
+        add_warning_message_to_game(event.content)
+        self.state.add_message(
+            HistoryMessageEnum.warning,
+            self.state.player.create_chat_user(),
+            event.content,
+        )
+
     def _add_error_text(self, text):
         event = ErrorEvent(content=normalize_content(text))
         self._show_notice(event.created_at, event.content, "Error")
@@ -115,7 +127,7 @@ class Router:
         return self.config.server.previous_channel
 
     def _show_notice(self, created_at: datetime, content: str, tag: str):
-        """An app notice (information or error) in the main chat."""
+        """An app notice (information, warning or error) in the main chat."""
         self.ui.show_chat_lines(
             [
                 ChatLine(
@@ -173,17 +185,16 @@ class Router:
             if event.event.type == InformationType.debug:
                 if self.config.show_less_information:
                     return
-        tag, game_callback = (
-            (
-                "Error",
-                add_error_message_to_game,
-            )
-            if isinstance(event.event, ErrorEvent)
-            else (
-                "Information",
-                add_information_message_to_game,
-            )
-        )
+        match event.event:
+            case ErrorEvent():
+                tag, game_callback = "Error", add_error_message_to_game
+            case WarningEvent():
+                tag, game_callback = "Warning", add_warning_message_to_game
+            case _:
+                tag, game_callback = (
+                    "Information",
+                    add_information_message_to_game,
+                )
         self._show_notice(
             getattr(event, "created_at", None) or datetime.now(),
             event.event.content,

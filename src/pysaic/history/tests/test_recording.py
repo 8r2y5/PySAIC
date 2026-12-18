@@ -69,6 +69,7 @@ def no_tk_no_game():
         patch("pysaic.use_cases.ui.our_message.add_channel_message_to_game"),
         patch("pysaic.router.router.add_information_message_to_game"),
         patch("pysaic.router.router.add_error_message_to_game"),
+        patch("pysaic.router.router.add_warning_message_to_game"),
     ):
         yield render
 
@@ -230,10 +231,12 @@ def test_irc_events_count_identities(state, config, history, mock_ui):
 def test_app_notices_are_system_messages(state, config, history, mock_ui):
     router = Router(state, config, mock_ui, None)
     router._add_information_text("Welcome to the channel")
+    router._add_warning_text("Emission is coming")
     router._add_error_text("Something broke")
 
     rows = _rows(history, "#crcr")
     assert [(r.msg_type, r.content, r.user_id) for r in rows] == [
         ("system", "Welcome to the channel", None),
+        ("system", "Emission is coming", None),
         ("system", "Something broke", None),
     ]

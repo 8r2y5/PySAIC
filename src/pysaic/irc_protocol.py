@@ -116,7 +116,7 @@ class PySaicIrcProtocol(IrcProtocol):
                     break
                 else:
                     incoming_queue.put_nowait(
-                        IncomingEvent.create_error_event(
+                        IncomingEvent.create_warning_event(
                             f"Failed to connect to server. Retrying in {delay_in_sec_on_failure} seconds."
                         )
                     )

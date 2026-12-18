@@ -6,6 +6,7 @@ MAX_LINES_PER_FRAME = 10  -- lines from PySAIC handled per frame, so a big sync 
 MAX_MESSAGE_LOG_LENGTH = 50
 MESSAGE_COLOR = "%c[255,255,255,255]"  -- white
 QUERY_COLOR = "%c[255,255,192,192]"  -- light pink
+WARNING_COLOR = "%c[255,255,190,90]"  -- amber
 ERROR_COLOR = "%c[255,255,128,128]"  -- light red
 HIGHLIGHT_COLOR = "%c[255,255,255,128]"  -- light yellow
 MONEY_COLOR = "%c[255,255,139,1]"  -- orange
@@ -14,7 +15,7 @@ NOT_IN_GAME_ARGB = GetARGB(255, 255, 128, 128) -- red
 IN_GAME_ARGB = GetARGB(255, 128, 255, 154)  -- green
 SAY_ARGB = GetARGB(255, 128, 255, 154)  -- green, chat input "[Say]" prefix
 WHISPER_ARGB = GetARGB(255, 255, 120, 220)  -- pink, chat input "[Nick]" prefix in whisper mode
-SCRIPT_VERSION = 20
+SCRIPT_VERSION = 21
 
 -- Options
 option = {

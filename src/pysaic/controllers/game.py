@@ -110,6 +110,11 @@ def add_information_message_to_game(content: str):
 
 
 @ensure_game_is_running
+def add_warning_message_to_game(content: str):
+    add_to_crc_input_file(f"Warning/{time_now()}/{content}")
+
+
+@ensure_game_is_running
 def add_error_message_to_game(content: str):
     add_to_crc_input_file(f"Error/{time_now()}/{content}")
 
@@ -476,7 +481,15 @@ def send_trade_abort_to_game(session_id: str, reason: str = "cancelled"):
 # map); they are replayed from State.last_messages on the next sync instead.
 # Money, items, trade and settings still go through.
 CHAT_LINE_TYPES = frozenset(
-    ("Message", "Query", "Information", "Error", "History", "HistoryClear")
+    (
+        "Message",
+        "Query",
+        "Information",
+        "Warning",
+        "Error",
+        "History",
+        "HistoryClear",
+    )
 )
 
 

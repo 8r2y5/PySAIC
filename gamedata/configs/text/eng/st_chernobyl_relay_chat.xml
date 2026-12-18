@@ -26,6 +26,9 @@
 	<string id="crc_info">
 		<text>Information</text>
 	</string>
+	<string id="crc_warning">
+		<text>Warning</text>
+	</string>
 	<string id="crc_error">
 		<text>Error</text>
 	</string>

@@ -1,7 +1,8 @@
 -- PySAIC's Icon Library
 
-info = "crc_icon_info"
-error = "crc_icon_error"
+info = "pysaic_info"
+warning = "pysaic_warning"
+error = "pysaic_error"
 unknown = "crc_icon_unknown"
 
 local factions = {

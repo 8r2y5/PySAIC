@@ -15,6 +15,7 @@ from pysaic.entities import (
     OutgoingCommand,
     OutgoingMessage,
     OutgoingQueue,
+    WarningEvent,
 )
 from pysaic.enums import AppEventEnum, IrcEvents
 from pysaic.irc_protocol import PySaicIrcProtocol
@@ -80,6 +81,8 @@ def _shown(mock_incoming_queue):
         event = call.args[0].event
         if isinstance(event, ErrorEvent):
             shown.append(("error", event.content))
+        elif isinstance(event, WarningEvent):
+            shown.append(("warning", event.content))
         elif isinstance(event, InformationEvent):
             shown.append(("info", event.content))
         else:
@@ -204,7 +207,7 @@ def test_pay_blocked_by_settings(run, mock_config, mock_incoming_queue):
 
     send.assert_not_called()
     assert _shown(mock_incoming_queue) == [
-        ("error", "Money transfer is blocked. Check settings.")
+        ("warning", "Money transfer is blocked. Check settings.")
     ]
 
 
@@ -259,11 +262,11 @@ def test_reply_goes_to_last_private_message_author(
     assert (message.target, message.content) == ("Friend", "ok")
 
 
-def test_reply_without_private_message_is_an_error(run, mock_incoming_queue):
+def test_reply_without_private_message_is_a_warning(run, mock_incoming_queue):
     run("reply", "hello")
 
     assert _shown(mock_incoming_queue) == [
-        ("error", "No one has sent you a private message yet.")
+        ("warning", "No one has sent you a private message yet.")
     ]
 
 
@@ -394,14 +397,14 @@ async def test_kick_sends_kick_to_current_channel(
     await _cancel_unhook_tasks()
 
 
-def test_kick_unknown_user_is_an_error(
+def test_kick_unknown_user_is_a_warning(
     run, mock_incoming_queue, mock_outgoing_queue
 ):
     run("smite", "Nobody")
 
     mock_outgoing_queue.put_nowait.assert_not_called()
     assert _shown(mock_incoming_queue) == [
-        ("error", "User 'Nobody' not found in chat users.")
+        ("warning", "User 'Nobody' not found in chat users.")
     ]
 
 
@@ -459,3 +462,28 @@ async def test_hooks_handler_unhooks_and_reports_timeout(
 
     assert irc.unregister.call_count == 2
     assert _shown(mock_incoming_queue) == [("info", "WHO timed out")]
+
+
+# --- debug only -------------------------------------------------------------
+
+
+def test_testnotice_is_unknown_outside_debug_mode(run, mock_incoming_queue):
+    with patch(f"{MODULE}.DEBUG", False):
+        run("testnotice")
+
+    assert _shown(mock_incoming_queue) == [
+        ("info", "Unknown command None"),
+    ]
+
+
+def test_testnotice_shows_all_notice_kinds_in_debug_mode(
+    run, mock_incoming_queue
+):
+    with patch(f"{MODULE}.DEBUG", True):
+        run("testnotice")
+
+    assert _shown(mock_incoming_queue) == [
+        ("info", "Test information notice."),
+        ("warning", "Test warning notice."),
+        ("error", "Test error notice."),
+    ]
