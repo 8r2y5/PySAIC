@@ -1,0 +1,136 @@
+--| PySAIC page in MCM (Mod Configuration Menu) and the values set there.
+--| MCM only reads on_mcm_load from scripts whose name ends in "mcm".
+
+-- key that mutes/unmutes PySAIC chat pop-ups, -1 = not set
+local mute_key = -1
+-- 0 none, 1 Shift, 2 Ctrl, 3 Alt (MCM's modifier values)
+local mute_key_modifier = 0
+
+-- keyboard layouts for typing in the in-game chat, index into the lists below
+local keyboard_layout = 1
+local keyboard_layout_cyrillic = 1
+
+local keyboard_layouts = {
+	{ 1, "usa" },
+	{ 2, "uk" },
+	{ 3, "albanian" },
+	{ 4, "azerbaijani" },
+	{ 5, "azerbaijani_2010" },
+	{ 6, "czech_qwerty" },
+	{ 7, "czech_qwertz" },
+	{ 8, "danish" },
+	{ 9, "dutch" },
+	{10, "estonian" },
+	{11, "faroese" },
+	{12, "finnish"},
+	{13, "french_azerty" },
+	{14, "french_bepo" },
+	{15, "french_canada" },
+	{16, "german" },
+	{17, "hungary" },
+	{18, "icelandic" },
+	{19, "irish" },
+	{20, "italian" },
+	{21, "latvian" },
+	{22, "lithuanian_qwerty"},
+	{23, "lithuanian" },
+	{24, "maltese_47" },
+	{25, "maltese_48" },
+	{26, "norwegian" },
+	{27, "polish" },
+	{28, "portuguese" },
+	{29, "brazil" },
+	{30, "romanian" },
+	{31, "slovak_qwerty" },
+	{32, "slovak_qwertz"},
+	{33, "sorbian" },
+	{34, "spanish" },
+	{35, "spanish_latinamerican" },
+	{36, "swedish" },
+	{37, "swiss_french" },
+	{38, "swiss_german" },
+	{39, "turkish_f" },
+	{40, "turkish_q" },
+	{41, "turkmen" },
+	{42, "vietnamese" },
+}
+
+local keyboard_layouts_cyrillic = {
+	{1, "russian" },
+	{2, "azerbaijani" },
+	{3, "bashkir" },
+	{4, "belarusian" },
+	{5, "bulgarian" },
+	{6, "kazakh" },
+	{7, "kyrgyz" },
+	{8, "macedonian" },
+	{9, "mongolian" },
+	{10, "serbian" },
+	{11, "tajik" },
+	{12, "tatar" },
+	{13, "ukrainian" },
+	{14, "uzbek" },
+}
+
+function on_mcm_load()
+	-- built here, not at load time: ui_mcm only exists when MCM is installed
+	local options = {
+		{id = "mute_key", type = "key_bind", val = 2, def = -1},
+		{id = "mute_key_modifier", type = ui_mcm.kb_mod_radio, val = 2, def = 0, hint = "mcm_kb_modifier",
+			content = { {0, "mcm_kb_mod_none"}, {1, "mcm_kb_mod_shift"}, {2, "mcm_kb_mod_ctrl"}, {3, "mcm_kb_mod_alt"} }},
+	}
+	-- layouts are only used by the PDA chat's text box, not by the chat window
+	if pysaic_state.USE_PDA then
+		table.insert(options, {id = "keyboard_layout", type = "list", val = 2, def = 1, no_str = true, content = keyboard_layouts})
+		table.insert(options, {id = "keyboard_layout_cyrillic", type = "list", val = 2, def = 1, no_str = true, content = keyboard_layouts_cyrillic})
+	end
+	return { id = "pysaic", sh = true, gr = options }
+end
+
+--- true when dik plus the held modifier (Shift/Ctrl/Alt) is the mute key
+function is_mute_key(dik)
+	if mute_key == -1 or dik ~= mute_key then
+		return false
+	end
+	if ui_mcm and ui_mcm.get_mod_key then
+		return ui_mcm.get_mod_key(mute_key_modifier) and true or false
+	end
+	return true
+end
+
+--- name of a layout picked in MCM, first one when the value is unknown
+local function layout_name(layouts, index)
+	local layout = layouts[index] or layouts[1]
+	return layout[2]
+end
+
+--- latin keyboard layout name (crc_dik_latin.layout key)
+function get_keyboard_layout()
+	return layout_name(keyboard_layouts, keyboard_layout)
+end
+
+--- cyrillic keyboard layout name (crc_dik_cyrillic.layout key)
+function get_keyboard_layout_cyrillic()
+	return layout_name(keyboard_layouts_cyrillic, keyboard_layout_cyrillic)
+end
+
+local function load_settings()
+	if ui_mcm then
+		local value = ui_mcm.get("pysaic/mute_key")
+		if value then mute_key = value end
+
+		value = ui_mcm.get("pysaic/mute_key_modifier")
+		if value then mute_key_modifier = value end
+
+		value = ui_mcm.get("pysaic/keyboard_layout")
+		if value then keyboard_layout = value end
+
+		value = ui_mcm.get("pysaic/keyboard_layout_cyrillic")
+		if value then keyboard_layout_cyrillic = value end
+	end
+end
+
+function on_game_start()
+	RegisterScriptCallback("on_game_load", load_settings)
+	RegisterScriptCallback("on_option_change", load_settings)
+end

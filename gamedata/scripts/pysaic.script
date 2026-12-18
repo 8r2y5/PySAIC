@@ -64,13 +64,20 @@ local function add_message_to_history(icon, title, text, reputation, rank, autho
 	}
 end
 
-local function addMessage(icon, title, text, reputation, rank, author, time)
+-- can_mute: channel messages stay quiet while PySAIC is muted (they still
+-- go to the chat); direct messages, money and notices always show
+local function addMessage(icon, title, text, reputation, rank, author, time, can_mute)
 	add_message_to_history(icon, title, text, reputation, rank, author, time)
+	local pda_ui = crc_pda.get_ui()
+	local pda_open = pda_ui and pda_ui:is_open()
+	if can_mute and not pda_open and not chatBox and pysaic_mute.is_muted() then
+		pysaic_mute.count_missed()
+		return
+	end
 	if pysaic_config.option.newsSound then
 		xr_sound.set_sound_play(db.actor:id(), getNewsSound(icon))
 	end
-	local pda_ui = crc_pda.get_ui()
-	if pda_ui and pda_ui:is_open() then
+	if pda_open then
 		pda_ui:add_message(icon, title, text, author or "pysaic")
 	else
 		db.actor:give_game_news(title, text, icon, 0, pysaic_config.option.newsDuration)
@@ -253,7 +260,8 @@ function parseChannelMessage (body)
         reputation,
         rank,
         name,
-		time
+		time,
+		true
     )
 end
 
@@ -765,10 +773,16 @@ local function update()
         local messages = pysaic_io.update()
         if messages then
             queueLines(messages)
+            if #messages > 0 then
+                pysaic_mute.lines_received()
+            end
         end
     end
 
     parsePendingLines()
+
+    local pda_ui = crc_pda.get_ui()
+    pysaic_mute.update(chatBox ~= nil or (pda_ui ~= nil and pda_ui:is_open()))
 end
 
 -- Death reports name the map region (smart terrain) the player died in.
@@ -893,6 +907,10 @@ local function onDeath(whoID)
 end
 
 local function onKeyPress(dik)
+	if pysaic_mcm.is_mute_key(dik) then
+		pysaic_mute.toggle()
+		return
+	end
 	if dik == pysaic_config.option.chatKey then
 		if IS_SIGNAL_LOST then
 			db.actor:give_game_news(pysaic_utils.gt("crc_info"), pysaic_utils.gt("crc_signallost"), pysaic_icons.info, 0, pysaic_config.option.newsDuration)
@@ -1081,6 +1099,7 @@ end
 function save_state(m_data)
 	m_data.connstatus = prev_fake_conn_status
 	m_data.prevChannel = pysaic_state.prevChannel
+	pysaic_mute.save_now()
 end
 
 function load_state(m_data)
@@ -1094,6 +1113,7 @@ function actor_on_net_destroy()
 	-- loading a save or changing map: chat sent from now on can't be shown,
 	-- PySAIC shows it as new messages once the game is back
 	pysaic_io.send("Away/null")
+	pysaic_mute.save_now()
 	if chatBox and pysaic_config.option.disconnectWhenBlowoutOrUnderground then
 		pysaic_chatbox.ChatBox:Cancel()
 	end
@@ -1114,6 +1134,7 @@ end
 function start_pysaic()
     pysaic_io.init()
     pysaic_io.send_handshake('startup')
+    pysaic_mute.schedule_announce()
 end
 
 function on_game_start()

@@ -1,0 +1,141 @@
+--| PySAIC mute: a key (set in MCM) turns chat pop-ups off and on.
+--| While muted, new channel messages still go to the chat (PDA and chat
+--| window) but don't pop up or play a sound; direct messages, trade and
+--| PySAIC notices still do. Muted messages are counted, opening the chat
+--| resets the count, and after each game load one
+--| line says how many are waiting.
+--| Mute and the count live in axr_options.ltx, so they survive a restart
+--| and don't depend on which save is loaded.
+
+local CONFIG_SECTION = "pysaic"
+local MAX_COUNT = 9999  -- a chat flood can't grow the number without end
+local SAVE_INTERVAL = 10000  -- 10 s: a flood doesn't write the file every message
+local ANNOUNCE_DELAY = 3000  -- 3 s: let the sync after loading land first
+local ANNOUNCE_QUIET = 1000  -- 1 s without new lines from PySAIC
+
+local muted = false
+local missed_count = 0
+local loaded = false
+local dirty = false
+local next_save = 0
+local announce_at
+
+local function options_file_or_nil()
+	return axr_main and axr_main.config
+end
+
+local function read_saved()
+	if loaded then
+		return
+	end
+	loaded = true
+	local options_file = options_file_or_nil()
+	if not options_file then
+		return
+	end
+	local ok_muted, raw_muted = pcall(options_file.r_value, options_file, CONFIG_SECTION, "muted")
+	local ok_count, raw_count = pcall(options_file.r_value, options_file, CONFIG_SECTION, "missed_count")
+	muted = ok_muted and tostring(raw_muted) == "true"
+	local count = ok_count and tonumber(raw_count) or 0
+	missed_count = math.max(0, math.min(math.floor(count), MAX_COUNT))
+end
+
+local function save()
+	dirty = false
+	next_save = time_global() + SAVE_INTERVAL
+	local options_file = options_file_or_nil()
+	if not options_file then
+		return
+	end
+	local ok, err = pcall(function()
+		options_file:w_value(CONFIG_SECTION, "muted", muted and "true" or "false")
+		options_file:w_value(CONFIG_SECTION, "missed_count", tostring(missed_count))
+		options_file:save()
+	end)
+	if not ok then
+		printf("PySAIC: could not save mute state - %s", tostring(err))
+	end
+end
+
+local function notice(text)
+	if not (db.actor and text) then
+		return
+	end
+	db.actor:give_game_news("PySAIC", text, pysaic_icons.info, 0, pysaic_config.option.newsDuration)
+end
+
+local function set_count(count)
+	if count ~= missed_count then
+		missed_count = count
+		dirty = true
+	end
+end
+
+function is_muted()
+	read_saved()
+	return muted
+end
+
+-- A channel message that would have popped up was kept quiet
+function count_missed()
+	read_saved()
+	set_count(math.min(missed_count + 1, MAX_COUNT))
+end
+
+-- The player opened the chat (chat window or PDA chat tab)
+function chat_opened()
+	if missed_count > 0 then
+		set_count(0)
+	end
+end
+
+function toggle()
+	read_saved()
+	muted = not muted
+	save()
+	notice(pysaic_utils.gt(muted and "pysaic_mute_on" or "pysaic_mute_off"))
+end
+
+-- After a game load: say how many messages wait
+function schedule_announce()
+	announce_at = time_global() + ANNOUNCE_DELAY
+end
+
+-- More lines came from PySAIC: wait until the sync is over
+function lines_received()
+	if announce_at then
+		announce_at = math.max(announce_at, time_global() + ANNOUNCE_QUIET)
+	end
+end
+
+local function announce()
+	announce_at = nil
+	read_saved()
+	if not muted or missed_count <= 0 then
+		return
+	end
+	local text = pysaic_utils.gt("pysaic_mute_waiting")
+	if text then
+		notice(string.format(text, missed_count))
+	end
+end
+
+-- called every frame from pysaic.update
+function update(chat_is_open)
+	if chat_is_open then
+		chat_opened()
+	end
+	local now = time_global()
+	if announce_at and now >= announce_at then
+		announce()
+	end
+	if dirty and now >= next_save then
+		save()
+	end
+end
+
+function save_now()
+	if dirty then
+		save()
+	end
+end

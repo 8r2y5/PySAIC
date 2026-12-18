@@ -235,4 +235,34 @@
 	<string id="pysaic_load_order_warning">
 		<text>The chat tab is missing from your PDA because another PDA mod (like Taskboard) loads after PySAIC. In your mod manager, drag PySAIC BELOW that mod, then restart the game.</text>
 	</string>
+	<string id="ui_mcm_menu_pysaic">
+		<text>PySAIC</text>
+	</string>
+	<string id="ui_mcm_pysaic_mute_key">
+		<text>Mute chat pop-ups</text>
+	</string>
+	<string id="ui_mcm_pysaic_mute_key_desc">
+		<text>Press to turn PySAIC chat pop-ups off and on. While they are off, channel messages still go to the chat but don't pop up; direct messages and trades still do.</text>
+	</string>
+	<string id="ui_mcm_pysaic_keyboard_layout">
+		<text>Chat keyboard layout</text>
+	</string>
+	<string id="ui_mcm_pysaic_keyboard_layout_desc">
+		<text>The keyboard layout you type with in the PDA chat. Pick the one your keyboard uses so letters and symbols come out right.</text>
+	</string>
+	<string id="ui_mcm_pysaic_keyboard_layout_cyrillic">
+		<text>Chat Cyrillic keyboard layout</text>
+	</string>
+	<string id="ui_mcm_pysaic_keyboard_layout_cyrillic_desc">
+		<text>The Cyrillic layout used in the PDA chat when Cyrillic typing is turned on.</text>
+	</string>
+	<string id="pysaic_mute_on">
+		<text>Chat pop-ups are off. Channel messages still go to the chat, direct messages and trades still pop up. Press the key again to turn them back on.</text>
+	</string>
+	<string id="pysaic_mute_off">
+		<text>Chat pop-ups are on again.</text>
+	</string>
+	<string id="pysaic_mute_waiting">
+		<text>Chat pop-ups are off: %s new chat messages are waiting. Open the chat to read them.</text>
+	</string>
 </string_table>

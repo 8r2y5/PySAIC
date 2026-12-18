@@ -113,4 +113,34 @@
 	<string id="pysaic_input_bad_nick">
 		<text>Для шёпота нужен правильный ник: только буквы, цифры и [ ] \ ` _ ^ { | } -, не длиннее 30 символов.</text>
 	</string>
+	<string id="ui_mcm_menu_pysaic">
+		<text>PySAIC</text>
+	</string>
+	<string id="ui_mcm_pysaic_mute_key">
+		<text>Отключить всплывающие сообщения чата</text>
+	</string>
+	<string id="ui_mcm_pysaic_mute_key_desc">
+		<text>Нажмите, чтобы выключить или включить всплывающие сообщения PySAIC. Пока они выключены, сообщения канала попадают в чат, но не всплывают; личные сообщения и обмен по-прежнему всплывают.</text>
+	</string>
+	<string id="ui_mcm_pysaic_keyboard_layout">
+		<text>Раскладка клавиатуры для чата</text>
+	</string>
+	<string id="ui_mcm_pysaic_keyboard_layout_desc">
+		<text>Раскладка, которой вы печатаете в чате КПК. Выберите раскладку вашей клавиатуры, чтобы буквы и символы вводились правильно.</text>
+	</string>
+	<string id="ui_mcm_pysaic_keyboard_layout_cyrillic">
+		<text>Кириллическая раскладка для чата</text>
+	</string>
+	<string id="ui_mcm_pysaic_keyboard_layout_cyrillic_desc">
+		<text>Кириллическая раскладка в чате КПК, когда включён ввод кириллицей.</text>
+	</string>
+	<string id="pysaic_mute_on">
+		<text>Всплывающие сообщения чата выключены. Сообщения канала попадают в чат, личные сообщения и обмен по-прежнему всплывают. Нажмите клавишу ещё раз, чтобы включить их.</text>
+	</string>
+	<string id="pysaic_mute_off">
+		<text>Всплывающие сообщения чата снова включены.</text>
+	</string>
+	<string id="pysaic_mute_waiting">
+		<text>Всплывающие сообщения чата выключены: новых сообщений в чате: %s. Откройте чат, чтобы прочитать их.</text>
+	</string>
 </string_table>
