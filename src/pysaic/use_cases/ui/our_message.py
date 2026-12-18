@@ -21,6 +21,8 @@ class TkinterMessageListController:
         content,
         created_at,
         use_static_nick_color: bool,
+        target=None,
+        target_tags=(),
     ):
         tags = [
             (
@@ -40,6 +42,9 @@ class TkinterMessageListController:
                     content=content,
                     author=f"{chat_user.name}",
                     author_tags=tags,
+                    # a private chat tab shows "nick -> partner"
+                    target=target,
+                    target_tags=list(target_tags),
                     normalize=False,
                 )
             ],
@@ -84,7 +89,15 @@ class OurMessageUseCase:
             outgoing_message.created_at,
             user.name == self.state.player.name
             and self.config.use_static_nick_color,
+            target=target or None,
+            target_tags=[self._faction_tag_of(target)] if target else (),
         )
+
+    def _faction_tag_of(self, nick):
+        user = self.chat_users.get(nick)
+        if user and user.faction:
+            return user.faction.name
+        return FactionsEnum.Anonymous.name
 
     def execute(self, content, target=""):
         logger.debug("Outgoing message: %r, target: %r", content, target)
