@@ -126,6 +126,13 @@ function TradeGridWindow:InitControls()
     partner.disable_drag = true
     partner.can_select = true
 
+    -- Inventory Antifreeze (GAMMA) queues AddItem on containers that were
+    -- never Reinit'd and draws them frames later, so a stack joining its
+    -- offered item finds no cell and the count is lost. Both offer grids are
+    -- small and need their cells at once.
+    self.CC["my_offer"].deferred = false
+    partner.deferred = false
+
     -- Chat
     self.scroll_chat = self.xml:InitScrollView("scroll_chat", self)
     self.edit_chat = self.xml:InitEditBox("edit_chat", self)
