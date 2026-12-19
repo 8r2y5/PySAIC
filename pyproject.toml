@@ -12,7 +12,7 @@ app = "pysaic.main:main"
 mock_ui = "pysaic.ui.mock_ui:mock_ui"
 
 [tool.poetry.dependencies]
-python = "^3.11"
+python = "^3.14"
 async-irc = "^0.2.0"
 watchdog = "^4.0.1"
 pyyaml = "^6.0.1"
@@ -47,7 +47,7 @@ asyncio_default_fixture_loop_scope = "function"
 
 [tool.black]
 line-length = 79
-target-version = ["py311"]
+target-version = ["py313"]
 
 [tool.isort]
 profile = "black"
@@ -55,7 +55,7 @@ line_length = 79
 
 [tool.ruff]
 line-length = 79
-target-version = "py311"
+target-version = "py313"
 
 [tool.ruff.lint]
 # ruff 0.6 defaults (E4, E7, E9, F) plus bugbear, naming, Python errors,

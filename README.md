@@ -322,7 +322,7 @@ See [CHANGELOG.md](CHANGELOG.md) for details.
 `build.py` in the repo root builds a release of the mod: the `pysaic.exe` app, the game scripts and a FOMOD installer layout, packed into one `.7z` archive.
 
 ## Requirements
-* Windows, Python 3.11+ and the project's virtual environment with the dev dependencies (`poetry install`). PyInstaller must also be installed in it.
+* Windows, Python 3.14+ and the project's virtual environment with the dev dependencies (`poetry install`). PyInstaller must also be installed in it.
 * `upx` in the repo root (used by PyInstaller to compress the exe).
 * `lupa` (a dev dependency) for the Lua syntax check. Without it the check is skipped with a warning.
 * `signtool.exe` from the Windows SDK, only if you sign the exe (see below).

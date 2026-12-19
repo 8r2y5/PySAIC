@@ -1,6 +1,6 @@
 import logging
 from dataclasses import field
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 from enum import StrEnum
 from functools import partial, wraps
@@ -31,7 +31,7 @@ class Actor(NamedTuple):
 
 
 class ActorTimestamped(Actor):
-    last_update: datetime = field(default_factory=datetime.utcnow)
+    last_update: datetime = field(default_factory=lambda: datetime.now(UTC))
 
 
 class DirectMessage(NamedTuple):
