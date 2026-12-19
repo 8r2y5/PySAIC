@@ -419,10 +419,6 @@ async def handle_user_banned(conn, message, incoming_queue):
     )
 
 
-async def handle_command(conn, message, message_list):
-    pass
-
-
 async def handle_privmsg(_conn, message, incoming_queue):
     await incoming_queue.put(
         IncomingMessage(

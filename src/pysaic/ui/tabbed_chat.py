@@ -31,7 +31,6 @@ class ChatTab(Frame):
         self.messages_list.grid(row=0, column=0, sticky="nsew")
         self.chat_scroll.config(command=self._on_scrollbar)
         self.chat_scroll.grid(row=0, column=1, sticky="ns")
-        self.messages_list.list_scroll = self.chat_scroll
         self.hyperlinks = HyperlinkManager(self.messages_list)
 
         # set by the app once it knows where this tab's history lives

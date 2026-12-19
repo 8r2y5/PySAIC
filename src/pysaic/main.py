@@ -313,7 +313,7 @@ def main():
     from pysaic.tasks.look_for_game import look_for_game_process
 
     looking_for_game_task = loop.create_task(
-        look_for_game_process(loop, incoming_queue, config, state),
+        look_for_game_process(incoming_queue),
         name="LookForGameTask",
     )
     looking_for_game_task.add_done_callback(prepared_callback)

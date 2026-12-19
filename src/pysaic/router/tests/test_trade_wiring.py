@@ -116,7 +116,7 @@ def test_lost_server_connection_reaches_trade(app_router):
         patch.object(AppEventRouter, "_update_ui_user_list"),
         patch.object(AppEventRouter, "_update_crc_users_data"),
     ):
-        router._handle_connection_to_server_issue(bot=Mock(), loop=Mock())
+        router._handle_connection_to_server_issue()
     trade.handle_lost_server_connection.assert_called_once_with()
 
 

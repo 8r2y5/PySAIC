@@ -77,7 +77,7 @@ class XMLFileController:
             for node in eng_node.iter():
                 if node.tag != "eng":
                     yield node
-            return StopIteration
+            return
 
         nodes_map = {
             node.tag: node for node in eng_node.iter() if node.tag != "eng"

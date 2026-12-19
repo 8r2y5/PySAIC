@@ -1,10 +1,7 @@
 import logging
-from asyncio import AbstractEventLoop
 from datetime import UTC, datetime
 from logging import LogRecord
 from tkinter import TclError
-
-import inject
 
 from pysaic.controllers.game import (
     add_faction_colored_nicks,
@@ -20,7 +17,6 @@ from pysaic.entities import (
     OutgoingPart,
 )
 from pysaic.enums import AppEventEnum, NetworkDestroyReasonEnum
-from pysaic.irc_protocol import PySaicIrcProtocol
 from pysaic.log import escape_stand_and_end
 from pysaic.router.router import Router
 from pysaic.router.utils import send_saic_afk, send_saic_avatar
@@ -279,10 +275,7 @@ class AppEventRouter(Router):
         self._update_ui_user_list()
         self._add_information_text(f"Nick changed to {self.state.nick!r}")
 
-    @inject.autoparams()
-    def _handle_connection_to_server_issue(
-        self, bot: PySaicIrcProtocol, loop: AbstractEventLoop
-    ):
+    def _handle_connection_to_server_issue(self):
         self._add_information_text(
             f"Connection problem: {self.event.event.payload}"
         )

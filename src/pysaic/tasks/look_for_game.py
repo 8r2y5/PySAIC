@@ -24,7 +24,7 @@ def find_game_process():
     return None
 
 
-async def look_for_game_process(loop, incoming_queue, config, state):
+async def look_for_game_process(incoming_queue):
     last_status = False
     logger.debug("Starting look for game process")
     pid = None

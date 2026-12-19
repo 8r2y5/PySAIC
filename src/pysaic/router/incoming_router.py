@@ -4,10 +4,7 @@ from itertools import chain
 from typing import Callable, Union
 
 from pysaic.config import Config
-from pysaic.controllers.game import (
-    add_channel_message_to_game,
-    add_user_update_to_game,
-)
+from pysaic.controllers.game import add_user_update_to_game
 from pysaic.entities import (
     AppEvent,
     ChatUser,
@@ -22,7 +19,6 @@ from pysaic.entities import (
 from pysaic.enums import (
     AppEventEnum,
     FactionsEnum,
-    HistoryMessageEnum,
     LocationEnum,
     NetworkDestroyReasonEnum,
     RankEnum,
@@ -45,13 +41,11 @@ from pysaic.ui.app import App
 from pysaic.ui.history.renderer import faction_tag
 from pysaic.use_cases.command import CommandUseCase
 from pysaic.use_cases.hazard import handle_synced_hazards
-from pysaic.use_cases.irc_mode_to_user_type import parsed_mode_to_name
 from pysaic.use_cases.money_transfer import IncomingMoneyTransferUseCase
 from pysaic.use_cases.text import make_content_malformed
 from pysaic.use_cases.trade import TradeUseCase
 from pysaic.use_cases.ui.add_dm_message import AddDmMessage
 from pysaic.use_cases.ui.add_message import AddMessageUseCase
-from pysaic.use_cases.ui.utils import get_faction_actor, normalize_content
 
 logger = logging.getLogger(__name__)
 
@@ -394,40 +388,6 @@ class IncomingRouter(Router):
         self.chat_users.set_user(author, user)
         add_user_update_to_game(user)
         self._update_ui_user_list()
-
-    def _add_channel_message_to_game(self, event: IncomingMessage):
-        if START_OF_ACTOR_CHARACTER in event.content:
-            author, faction_actor, content = (
-                self._get_death_message_author_and_content(event)
-            )
-        else:
-            author, content = event.author.nick, normalize_content(
-                event.content
-            )
-            try:
-                faction_actor = get_faction_actor(self.chat_users[author])
-            except KeyError:
-                self._readd_user_to_chat_users()
-                try:
-                    faction_actor = get_faction_actor(self.chat_users[author])
-                except KeyError:
-                    # happens in edge cases when user was deleted from
-                    # the list before message was processed
-                    faction_actor = FactionsEnum.Anonymous.value
-
-        user = self.chat_users.get(author, ChatUser(name=author))
-        self.state.add_message(HistoryMessageEnum.channel, user, content)
-
-        add_channel_message_to_game(
-            faction_actor=faction_actor,
-            author=author,
-            icon_id=user.avatar,
-            reputation_author=user.reputation,
-            rank_author=user.rank,
-            highlight=str(self.nick in event.content),
-            user_type=parsed_mode_to_name(user.irc_mode),
-            content=content,
-        )
 
     def _parse_saicsync(self, author, content):
         # SAIC: 1/location/avatar/rank/reputation/afk
