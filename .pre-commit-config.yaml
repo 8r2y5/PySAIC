@@ -36,6 +36,12 @@ repos:
         language: system
         entry: .venv/Scripts/python.exe scripts/check_lua.py
         files: \.script$
+      - id: res-sync
+        name: res/ and crc_strings in sync
+        language: system
+        entry: .venv/Scripts/python.exe scripts/check_res_sync.py
+        files: ^(res|src/pysaic/crc_strings)/.*\.xml$
+        pass_filenames: false
       - id: pytest
         name: pytest
         language: system
