@@ -1,6 +1,9 @@
 import logging
 
-from pysaic.controllers.game import add_channel_message_to_game
+from pysaic.controllers.game import (
+    add_channel_message_to_game,
+    add_dm_message_to_game,
+)
 from pysaic.entities import ChatUser, IncomingEvent, OutgoingMessage
 from pysaic.enums import FactionsEnum, HistoryMessageEnum
 from pysaic.history.types import MessageType
@@ -142,6 +145,10 @@ class OurMessageUseCase:
             created_at=outgoing_message.created_at,
         )
 
+        if target:
+            self._add_our_dm_to_game(user, target, content)
+            return
+
         self.state.add_message(HistoryMessageEnum.channel, user, content)
         add_channel_message_to_game(
             faction_actor=get_faction_actor(user),
@@ -151,5 +158,25 @@ class OurMessageUseCase:
             rank_author=user.rank,
             highlight="False",
             user_type=parsed_mode_to_name(user.irc_mode),
+            content=content,
+        )
+
+    def _add_our_dm_to_game(self, user: ChatUser, target, content):
+        # same as /msg: the game shows it as "nick -> target" in whisper colour
+        target_user = self.chat_users.get(target)
+        if target_user:
+            history_user = target_user.copy()
+        else:
+            history_user = self.state.player.create_chat_user()
+        history_user.name = target
+        self.state.add_message(HistoryMessageEnum.dm_to, history_user, content)
+        add_dm_message_to_game(
+            author_faction_actor=get_faction_actor(user),
+            user_type=parsed_mode_to_name(user.irc_mode),
+            author=user.name,
+            icon_id=user.avatar,
+            reputation_author=user.reputation,
+            rank_author=user.rank,
+            receiver=target,
             content=content,
         )
