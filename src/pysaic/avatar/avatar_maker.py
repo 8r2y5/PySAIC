@@ -14,11 +14,6 @@ from pysaic.settings import GAMEDATA_PATH
 
 logger = logging.getLogger(__name__)
 
-if not GAMEDATA_PATH.exists():
-    raise FileNotFoundError(
-        f"Textures directory does not exists at {GAMEDATA_PATH}."
-    )
-
 textures_path = GAMEDATA_PATH / "textures" / "ui"
 textures_path = textures_path.resolve().absolute()
 

@@ -2,6 +2,7 @@ import hashlib
 import json
 import os
 import shutil
+import sys
 from datetime import timedelta
 from pathlib import Path
 
@@ -34,7 +35,12 @@ NUMBER_OF_BACKUPS = 2
 avatar_images_path = (
     Path(os.path.abspath(os.path.dirname(__file__))) / "avatar"
 )
-WORKDIR = Path(os.getcwd())
+# Frozen exe: use its own folder, not the working directory, which is
+# C:\Windows when Windows starts it from a toast click (pysaic:// link)
+if getattr(sys, "frozen", False):
+    WORKDIR = Path(sys.executable).resolve().parent
+else:
+    WORKDIR = Path(os.getcwd())
 PROJECT_PATH = Path(os.environ["APPDATA"]) / "PySAIC"
 PROJECT_PATH.mkdir(parents=True, exist_ok=True)
 

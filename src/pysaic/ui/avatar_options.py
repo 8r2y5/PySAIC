@@ -38,10 +38,6 @@ from pysaic.use_cases.avatar import (
 )
 
 PATH = Path(os.path.abspath(os.path.dirname(__file__)))
-if not GAMEDATA_PATH.exists():
-    raise FileNotFoundError(
-        f"gamedata files directory not found at {GAMEDATA_PATH}."
-    )
 
 crc_dss_path = textures_path / "crc_icons.dds"
 faction_file = {
