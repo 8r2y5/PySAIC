@@ -111,8 +111,8 @@ class AddDmMessage(UiUseCase):
             # self.event.author.nick is already cleared out of irc mode
             author=self.event.author.nick,
             icon_id=user.avatar,
-            reputation_author=user.rank,
-            rank_author=user.reputation,
+            reputation_author=user.reputation,
+            rank_author=user.rank,
             receiver=self.event.target,
             content=normalize_content(content),
         )
