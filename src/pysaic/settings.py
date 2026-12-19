@@ -1,3 +1,5 @@
+import hashlib
+import json
 import os
 import shutil
 from datetime import timedelta
@@ -48,15 +50,66 @@ else:
     # this happens during exe runtime
     GAMEDATA_PATH = (WORKDIR / ".." / "gamedata").resolve()
 
+# res files that belong to the player (their own names, or files the app
+# rewrites itself): copied only when missing, never replaced by an update
+PLAYER_RES_FILES = frozenset(
+    {"death_regions_custom.xml", "locations.yml", "factions.yml"}
+)
+# remembers the hash of every shipped res file as it was last copied, so an
+# update can tell a file the player edited from one they never touched
+RES_HASHES_FILE = "res_hashes.json"
+
+
+def _file_hash(file_path: Path) -> str:
+    return hashlib.sha256(file_path.read_bytes()).hexdigest()
+
+
+def update_res_files(shipped_res: Path, app_data_res: Path) -> None:
+    """
+    Copy shipped res files to the player's res folder. New files are copied,
+    files the player never edited are replaced when an update changes them,
+    edited files and PLAYER_RES_FILES are left alone.
+    """
+    app_data_res.mkdir(parents=True, exist_ok=True)
+    hashes_path = app_data_res / RES_HASHES_FILE
+    try:
+        copied_hashes = json.loads(hashes_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        # first start with this feature: any file that differs from the
+        # shipped one is replaced once
+        copied_hashes = {}
+    if not isinstance(copied_hashes, dict):
+        copied_hashes = {}
+
+    for shipped_file in shipped_res.iterdir():
+        if not shipped_file.is_file():
+            continue
+        installed_file = app_data_res / shipped_file.name
+        if not installed_file.exists():
+            shutil.copy2(shipped_file, installed_file)
+            copied_hashes[shipped_file.name] = _file_hash(shipped_file)
+            continue
+        if shipped_file.name in PLAYER_RES_FILES:
+            continue
+        shipped_hash = _file_hash(shipped_file)
+        installed_hash = _file_hash(installed_file)
+        if installed_hash == shipped_hash:
+            copied_hashes[shipped_file.name] = shipped_hash
+            continue
+        last_copied_hash = copied_hashes.get(shipped_file.name)
+        if last_copied_hash is None or installed_hash == last_copied_hash:
+            shutil.copy2(shipped_file, installed_file)
+            copied_hashes[shipped_file.name] = shipped_hash
+
+    hashes_path.write_text(
+        json.dumps(copied_hashes, indent=1, sort_keys=True), encoding="utf-8"
+    )
+
+
 RES_PATH = (GAMEDATA_PATH / ".." / "res").resolve()
 if RES_PATH.exists():
     app_data_res = PROJECT_PATH / "res"
-    app_data_res.mkdir(parents=True, exist_ok=True)
-    # Copy files that are new in this version. Files the player already has
-    # are never overwritten, so their own edits survive updates.
-    for res_file in RES_PATH.iterdir():
-        if res_file.is_file() and not (app_data_res / res_file.name).exists():
-            shutil.copy2(res_file, app_data_res / res_file.name)
+    update_res_files(RES_PATH, app_data_res)
     RES_PATH = app_data_res
 
 LOCATIONS_FOR_ENUM_PATH = RES_PATH / "locations.yml"

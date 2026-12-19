@@ -40,6 +40,7 @@
    - **Faction:** grouped by faction, biggest faction on top, whether its players are in game or not.
    - **Faction Counter:** grouped by faction with the number of players, the faction with the most players in game on top. If two have the same number in game, the bigger one goes first.
    - **Online Status:** players in game first, then everyone else, each by name, no faction groups.
+ - **Updates:** death and travel messages, place names and other built-in texts now get the new version's fixes when you update. Texts you changed yourself are kept, and so are your own place names. The first time you start this version, built-in texts you edited before are replaced once.
 ### What fixed:
  - **Keyboard layout for the in-game chat:** the options to pick your keyboard layout (and Cyrillic layout) for typing in the PDA chat never showed up in the mod's settings. If you installed the PDA version, they are now in MCM under **PySAIC**, as **Chat keyboard layout** and **Chat Cyrillic keyboard layout**. Picking **turkish_q**, **turkmen** or **vietnamese** now gives you that layout instead of a different one.
  - **Fatal Error patch:** player roles in the chat (Operator, Half OP, Voiced) showed as raw text instead of their names.
