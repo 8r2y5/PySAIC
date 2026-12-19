@@ -121,6 +121,15 @@ class PyInstallerBuildStrategy(BuildStrategy):
         "mccabe",
         "pytest-asyncio",
         "distribute",
+        # Pulled in by optional imports only (PIL, aiohttp); pysaic uses none
+        "numpy",
+        "brotli",
+        "backports.zstd",
+        "doctest",
+        "PIL._avif",
+        "PIL.AvifImagePlugin",
+        "PIL._webp",
+        "PIL.WebPImagePlugin",
     ]
 
     def add_arguments(self, parser: argparse.ArgumentParser):
