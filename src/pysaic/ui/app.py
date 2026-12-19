@@ -80,7 +80,9 @@ CONTEXT_AROUND = 50
 TK_BREAK = "break"
 
 PATH = Path(os.path.abspath(os.path.dirname(__file__)))
-AUTO_COMPLETE_REGEXP = re.compile(r"(@)?([\w]+)$")
+# a nick being typed at the cursor: letters, digits and the other characters
+# IRC allows in nicks ([ ] \ ` ^ { | } -), so "Anatoli-[DCSF]" is one word
+AUTO_COMPLETE_REGEXP = re.compile(r"(@)?([\w\[\]\\`^{|}-]+)$")
 DELETION_STOP_CHARS = {" ", ",", ".", ":", ";", "@", "!", "(", ")"}
 
 

@@ -234,22 +234,6 @@ function ChatBox:Cancel()
 	pysaic.chatBox = nil
 end
 
-function ChatBox:cycleThroughUsers(user_list, current_nick)
-    local current_index
-    for i, user in ipairs(user_list) do
-        if user == current_nick then
-            current_index = i
-            break
-        end
-    end
-
-    if current_index then
-        local next_index = (current_index % #user_list) + 1
-        return user_list[next_index]
-    end
-    return user_list[1]
-end
-
 function ChatBox:deleteTillPreviousWord()
     -- Since we can't get the cursor position, we assume it's at the end
     local text = self.editBox:GetText()
@@ -278,35 +262,9 @@ function ChatBox:deleteTillPreviousWord()
 end
 
 function ChatBox:completeNick()
-    local text = self.editBox:GetText()
     -- Assuming cursor is at the end
-    local start_pos, prefix, partial_nick = text:match("()(@?)(%w+)$")
-
-    if not partial_nick or #partial_nick < 2 then
-        return
-    end
-
-    local user_list = {}
-    for nick, _ in pairs(pysaic_state.users) do
-        user_list[#user_list+1] = nick
-    end
-    table.sort(user_list)
-
-    local found_user
-    if pysaic_state.users[partial_nick] then
-        found_user = self:cycleThroughUsers(user_list, partial_nick)
-    else
-        for _, nick in ipairs(user_list) do
-            if nick:lower():sub(1, #partial_nick) == partial_nick:lower() then
-                found_user = nick
-                break
-            end
-        end
-    end
-
-    if found_user then
-        local completion = (prefix or "") .. found_user
-        local new_text = text:sub(1, start_pos - 1) .. completion
+    local new_text = pysaic_utils.complete_nick(self.editBox:GetText(), pysaic_state.users)
+    if new_text then
         self.editBox:SetText(new_text)
     end
 end

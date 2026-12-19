@@ -380,3 +380,42 @@ def test_reply_without_partner_goes_to_reply_command(ui_app, last_partner):
     (event,) = _queued_events(ui_app)
     assert event.what == AppEventEnum.COMMAND
     assert event.payload == "r hi"
+
+
+SPECIAL_NICK = "AnatoliY-[DEADCITYSNIPERFORCE]"
+
+
+@pytest.mark.parametrize(
+    "input_value, expected_result",
+    (
+        ("hi Anat", f"hi {SPECIAL_NICK}"),
+        ("hi @Anat", f"hi @{SPECIAL_NICK}"),
+        ("hi AnatoliY-[DEAD", f"hi {SPECIAL_NICK}"),
+        ("hi @AnatoliY-[", f"hi @{SPECIAL_NICK}"),
+    ),
+)
+def test_nick_autocomplete_nick_with_special_characters(
+    ui_app, input_value, expected_result
+):
+    ui_app.pysaic_state.chat_users = {SPECIAL_NICK: None, "bar": None}
+    ui_app.input_message.insert(0, input_value)
+
+    ui_app._nick_auto_complete(None)
+
+    assert ui_app.input_message.get() == expected_result
+
+
+def test_nick_autocomplete_cycles_through_nick_with_special_characters(ui_app):
+    ui_app.pysaic_state.chat_users = {SPECIAL_NICK: None, "Boris": None}
+    ui_app.input_message.insert(0, "hi @Anat")
+
+    seen = []
+    for _ in range(3):
+        ui_app._nick_auto_complete(None)
+        seen.append(ui_app.input_message.get())
+
+    assert seen == [
+        f"hi @{SPECIAL_NICK}",
+        "hi @Boris",
+        f"hi @{SPECIAL_NICK}",
+    ]

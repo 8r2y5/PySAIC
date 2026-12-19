@@ -191,21 +191,13 @@ function CRCPda:handle_edit_key_press(key)
 	return false
 end
 
---- automatically completes the user nickname in @name format inside the edit_box
+--- completes the nick at the end of the edit_box (with or without @), same as the chat box
 function CRCPda:__complete_nick()
-	local text = self.edit_box:get_text()
-    local nick = text:match("@(%w+)")
-
-    if nick then
-        for k, v in pairs(pysaic_state.users) do
-            if k:lower():find(nick:lower()) then
-                text = text:gsub("@"..nick, "@"..k)
-                self.edit_box:set_text(text)
-				self.edit_box:set_selector_pos(text:len())
-                break
-            end
-        end
-    end
+	local text = pysaic_utils.complete_nick(self.edit_box:get_text(), pysaic_state.users)
+	if text then
+		self.edit_box:set_text(text)
+		self.edit_box:set_selector_pos(text:len())
+	end
 end
 
 --- scrolls the message list up or down as much as possible depending on the current sorting mode

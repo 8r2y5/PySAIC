@@ -82,6 +82,55 @@ function count_faction_online()
     end
 end
 
+-- A nick being typed at the end of the text, with or without @. Besides
+-- letters and digits IRC nicks may have [ ] \ ` _ ^ { | } -, which must be
+-- part of the word or nicks like "Anatoli-[DCSF]" can't be completed.
+local NICK_AT_END_PATTERN = "()(@?)([%w%[%]\\`_%^{|}%-]+)$"
+
+local function next_nick_after(sorted_nicks, current_nick)
+    for index, nick in ipairs(sorted_nicks) do
+        if nick == current_nick then
+            return sorted_nicks[(index % #sorted_nicks) + 1]
+        end
+    end
+    return sorted_nicks[1]
+end
+
+-- Completes the nick at the end of text from the nicks (keys) of users.
+-- A whole nick already there is replaced by the next one, so the key cycles.
+-- Plain string comparisons only: nicks are never used as Lua patterns.
+-- Returns the new text, or nil when there is nothing to complete.
+function complete_nick(text, users)
+    local start_position, at_sign, partial_nick = text:match(NICK_AT_END_PATTERN)
+    if not partial_nick or #partial_nick < 2 then
+        return nil
+    end
+
+    local sorted_nicks = {}
+    for nick, _ in pairs(users) do
+        sorted_nicks[#sorted_nicks + 1] = nick
+    end
+    table.sort(sorted_nicks)
+
+    local found_nick
+    if users[partial_nick] then
+        found_nick = next_nick_after(sorted_nicks, partial_nick)
+    else
+        local lower_partial_nick = partial_nick:lower()
+        for _, nick in ipairs(sorted_nicks) do
+            if nick:lower():sub(1, #lower_partial_nick) == lower_partial_nick then
+                found_nick = nick
+                break
+            end
+        end
+    end
+
+    if not found_nick then
+        return nil
+    end
+    return text:sub(1, start_position - 1) .. at_sign .. found_nick
+end
+
 function pairsByKeys(t, f)
 	local a = {}
 	for n in pairs(t) do
