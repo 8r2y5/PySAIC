@@ -17,7 +17,7 @@ from pysaic.entities import (
     OutgoingCommand,
     OutgoingCTCP,
 )
-from pysaic.enums import FactionsEnum, IrcEvents
+from pysaic.enums import IrcEvents
 from pysaic.history.types import MessageType
 from pysaic.irc_protocol import PySaicIrcProtocol
 from pysaic.router.router import Router
@@ -140,23 +140,29 @@ class IrcEventRouter(Router):
             self._add_information_text(f"{self.event.author.nick} has quit.")
 
     def _user_nick_change(self):
-        remove_user_from_game(self.event.author.nick)
+        old_nick = self.event.author.nick
+        remove_user_from_game(old_nick)
         new_nick = self.event.event.payload["new_nick"]
-        logger.debug(
-            "User nick change: %r -> %r", self.event.author.nick, new_nick
-        )
-        if self.event.author.nick != self.state.nick:
-            TradeUseCase.handle_user_renamed(self.event.author.nick, new_nick)
+        logger.debug("User nick change: %r -> %r", old_nick, new_nick)
+        # our own rename from Options / /nick already switched state.nick
+        # to the new nick before the server confirmed it
+        is_our_nick = self.state.nick in (old_nick, new_nick)
+        if not is_our_nick:
+            TradeUseCase.handle_user_renamed(old_nick, new_nick)
+        if self.state.last_private_message_from == old_nick:
+            self.state.last_private_message_from = new_nick
 
-        try:
-            previous_chat_user = self.chat_users.pop(self.event.author.nick)
-        except KeyError:
-            if self.event.author.nick == self.state.nick:
-                previous_chat_user = self.state.player.create_chat_user()
-            else:
-                previous_chat_user = self.chat_users.update_or_create(
-                    self.event.author.nick, FactionsEnum.Anonymous.value
-                )
+        # never leave an entry under the old nick behind, or the old nick
+        # stays on the user lists next to the new one
+        previous_chat_user = self.chat_users.pop(old_nick, None)
+        if previous_chat_user is None:
+            previous_chat_user = self.chat_users.get(new_nick)
+        if previous_chat_user is None:
+            previous_chat_user = (
+                self.state.player.create_chat_user()
+                if is_our_nick
+                else ChatUser(name=old_nick)
+            )
 
         new_user = ChatUser(
             name=new_nick,
@@ -166,6 +172,9 @@ class IrcEventRouter(Router):
             region=previous_chat_user.region,
             rank=previous_chat_user.rank,
             reputation=previous_chat_user.reputation,
+            afk=previous_chat_user.afk,
+            irc_mode=previous_chat_user.irc_mode,
+            state=previous_chat_user.state,
             irc_user=self.event.author,
         )
         self.chat_users.set_user(new_nick, new_user)
@@ -179,7 +188,7 @@ class IrcEventRouter(Router):
             self.state.nick,
             self.config.nick,
         )
-        if self.event.author.nick == self.state.nick:
+        if old_nick == self.state.nick:
             self.state.nick = new_nick
         self._update_ui_user_list()
         add_user_update_to_game(new_user)

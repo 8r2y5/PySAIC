@@ -182,12 +182,13 @@ class AppEventRouter(Router):
             OutgoingCommand.create_nick_command(self.config.nick)
         )
         user = self.chat_users.pop(self.state.nick, None)
+        self.state.nick = self.config.nick
         if user is not None:
             user.name = self.config.nick
         else:
             user = self.state.player.create_chat_user()
+        # keyed by the new nick, so nothing is left under the old one
         self.chat_users.set_user(self.state.nick, user)
-        self.state.nick = self.config.nick
         self.config.save_config()
         self._update_ui_user_list()
         self._send_amogus_message()
