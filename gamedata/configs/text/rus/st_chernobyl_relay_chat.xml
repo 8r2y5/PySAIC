@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="windows-1251"?>
 <string_table>
 	<string id="crc_info">
-		<text>Информация</text>
+		<text>PySAIC, Информация</text>
 	</string>
 	<string id="crc_warning">
-		<text>Предупреждение</text>
+		<text>PySAIC, Предупреждение</text>
 	</string>
 	<string id="crc_error">
-		<text>Ошибка</text>
+		<text>PySAIC, Ошибка</text>
 	</string>
 	<string id="crc_money">
 		<text>отправил деньги</text>

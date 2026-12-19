@@ -65,3 +65,5 @@ FACTION_AVATARS = {
 }
 
 PYSAIC_ICON_PLAYER = "pysaic_icon_player"
+# player avatar texture size, width and height are multiples of 4 for DXT5
+AVATAR_SIZE = (128, 56)

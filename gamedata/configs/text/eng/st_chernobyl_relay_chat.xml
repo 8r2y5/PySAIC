@@ -24,13 +24,13 @@
 	</string>
 <!-- -->
 	<string id="crc_info">
-		<text>Information</text>
+		<text>PySAIC, Information</text>
 	</string>
 	<string id="crc_warning">
-		<text>Warning</text>
+		<text>PySAIC, Warning</text>
 	</string>
 	<string id="crc_error">
-		<text>Error</text>
+		<text>PySAIC, Error</text>
 	</string>
 	<string id="crc_money">
 		<text>has sent money to</text>

@@ -5,16 +5,12 @@ from typing import Optional
 from PIL import Image
 
 from pysaic.avatar.steps import (
-    add_dots,
-    add_frame,
-    add_light_shadow,
-    add_pysaic_logo,
-    add_secret_text,
-    add_stripes,
-    add_watermark,
+    apply_template_layers,
+    cut_corners,
     generate_xml_config,
 )
-from pysaic.settings import GAMEDATA_PATH, avatar_images_path
+from pysaic.constants import AVATAR_SIZE
+from pysaic.settings import GAMEDATA_PATH
 
 logger = logging.getLogger(__name__)
 
@@ -70,25 +66,18 @@ def generate_avatar(
     png_too=False,
     coordinates: Optional[tuple[int, int, int, int]] = None,
 ) -> Optional[Image.Image]:
-    frame_image = Image.open(avatar_images_path / "frame.png").convert("RGBA")
     if isinstance(filename, Image.Image):
         input_image = filename.crop(coordinates)
     else:
         input_image = Image.open(filename)
     input_image = input_image.convert("RGBA").resize(
-        frame_image.size, Image.Resampling.LANCZOS
+        AVATAR_SIZE, Image.Resampling.LANCZOS
     )
-    composite_image = add_stripes(input_image)
-    composite_image = add_pysaic_logo(composite_image)
-    composite_image = add_dots(composite_image)
-    composite_image = add_secret_text(composite_image)
-    composite_image = add_watermark(composite_image)
-    composite_image = add_light_shadow(composite_image)
-    composite_image = add_frame(composite_image, frame_image)
+    composite_image = cut_corners(apply_template_layers(input_image))
     if isinstance(filename, Image.Image):
         return composite_image
 
-    save_avatar(composite_image, filename, png_too)
+    save_avatar(composite_image, png_too)
 
 
 if __name__ == "__main__":

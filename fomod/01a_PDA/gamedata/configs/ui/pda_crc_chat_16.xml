@@ -41,6 +41,8 @@
 			<text align="l" font="letterica16" color="ui_4"/>
 		</text_static>
 		<image x="0" y="12" width="39" height="29" stretch="1"/>
+		<rank x="2" y="16" width="5" height="12" stretch="1"/>
+		<reputation x="4" y="14" width="4" height="8" stretch="1"/>
 	</message>
 
 	<message_medium x="0" y="0" width="565" height="65">
@@ -54,6 +56,8 @@
 			<text align="l" font="letterica16" color="ui_4"/>
 		</text_static>
 		<image x="0" y="12" width="39" height="29" stretch="1"/>
+		<rank x="2" y="16" width="5" height="12" stretch="1"/>
+		<reputation x="4" y="14" width="4" height="8" stretch="1"/>
 	</message_medium>
 
 	<message_big x="0" y="0" width="565" height="90">
@@ -67,6 +71,8 @@
 			<text align="l" font="letterica16" color="ui_4"/>
 		</text_static>
 		<image x="0" y="12" width="39" height="29" stretch="1"/>
+		<rank x="2" y="16" width="5" height="12" stretch="1"/>
+		<reputation x="4" y="14" width="4" height="8" stretch="1"/>
 	</message_big>
 
     <users_caption x="640" y="157" width="137" height="16">
@@ -115,16 +121,16 @@
 		</status>
 	</pysaic_compact>
 
-	<pysaic_card x="0" y="0" width="180" height="88">
-		<icon x="30" y="0" width="96" height="42" stretch="1"/>
+	<pysaic_card x="0" y="0" width="180" height="94">
+		<icon x="22" y="0" width="96" height="42" stretch="1"/>
 
 		<name x="4" y="30" width="114" height="56">
 			<text font="letterica16" align="r" vert_align="c"/>
 		</name>
 
-		<rank x="34" y="4" width="9" height="30" stretch="1"/>
+		<rank x="26" y="4" width="9" height="30" stretch="1"/>
 
-		<reputation x="40" y="1" width="9" height="16" stretch="1"/>
+		<reputation x="32" y="1" width="9" height="16" stretch="1"/>
 
 		<status x="4" y="45" width="114" height="56">
 			<text font="letterica16" align="r" vert_align="c"/>

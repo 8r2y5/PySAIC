@@ -16,9 +16,10 @@ from PIL.Image import LANCZOS
 
 from pysaic.avatar.avatar_maker import generate_avatar
 from pysaic.config import Config
+from pysaic.constants import AVATAR_SIZE
 from pysaic.ui.constants import WM_DELETE_WINDOW
 
-RECT_W, RECT_H = 126, 56
+RECT_W, RECT_H = AVATAR_SIZE
 
 
 class PlayerAvatarEditor:

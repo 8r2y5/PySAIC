@@ -1,19 +1,22 @@
+import json
 import logging
-from functools import partial
 from pathlib import Path
 from typing import Optional
 from xml.etree.ElementTree import Element, ElementTree, SubElement, indent
 
-from PIL import Image, ImageFilter
+from PIL import Image, ImageChops
 
 from pysaic.avatar.layer_modes import (
-    calculate_gimp_multiply_pixel,
-    do_add_mode,
-    do_merge_mode,
-    do_soft_light_mode,
+    LAYER_MODES,
+    SRGB_BYTE_TO_LINEAR,
+    LinearPixel,
+    linear_to_srgb,
 )
-from pysaic.constants import PYSAIC_ICON_PLAYER
+from pysaic.constants import AVATAR_SIZE, PYSAIC_ICON_PLAYER
 from pysaic.settings import avatar_images_path
+
+# exported from avatar_template.xcf by scripts/export_avatar_layers.py
+template_layers_path = avatar_images_path / "layers"
 
 logger = logging.getLogger(__name__)
 
@@ -28,8 +31,8 @@ def generate_xml_config(gamedata_path: Optional[Path] = None) -> None:
             "id": PYSAIC_ICON_PLAYER,
             "x": "0",
             "y": "0",
-            "width": "126",
-            "height": "56",
+            "width": str(AVATAR_SIZE[0]),
+            "height": str(AVATAR_SIZE[1]),
         },
     )
     file_element.append(avatar)
@@ -51,120 +54,66 @@ def generate_xml_config(gamedata_path: Optional[Path] = None) -> None:
     )
 
 
-def combine_images(
-    base_image: Image.Image,
-    overlay_image: Image.Image,
-    merge_function: callable,
-) -> Image.Image:
-    """
-    Merges the RGB values of the overlay image into the base image.
-    """
-    width, height = base_image.size
-    result_image = base_image.copy()
-    for x in range(width):
-        for y in range(height):
-            base_pixel = base_image.getpixel((x, y))
-            overlay_pixel = overlay_image.getpixel((x, y))
-
-            # Merge RGB values using the provided function
-            merged_pixel = tuple(merge_function(base_pixel, overlay_pixel))
-            result_image.putpixel((x, y), merged_pixel)
-
-    return result_image
-
-
-def add_stripes(composite_image: Image.Image) -> Image.Image:
-    composite_image = Image.blend(
-        composite_image,
-        Image.open(avatar_images_path / "rgb_stripes.png").convert("RGBA"),
-        alpha=0.03,
-    )
-    return combine_images(
-        composite_image,
-        Image.open(avatar_images_path / "rgb_stripes.png").convert("RGBA"),
-        # partial(do_apply_blend, power=0.01),
-        partial(do_merge_mode, power=0.05),
-        # partial(calculate_gimp_multiply_pixel, opacity=0.01)
-    )
-
-
-def add_pysaic_logo(composite_image):
-    # pysaic logo soft light
-    pysaic_logo = Image.open(avatar_images_path / "pysaic text.png").convert(
-        "RGBA"
-    )
-    # it looks a lot better than dots blured by this method
-    pysaic_logo_blured = pysaic_logo.filter(
-        ImageFilter.GaussianBlur(radius=1.5)
-    )
-    composite_image = combine_images(
-        composite_image, pysaic_logo_blured, do_soft_light_mode
-    )
-
-    return combine_images(
-        composite_image,
-        pysaic_logo,
-        partial(do_add_mode, power=0.2),
-    )
-
-
-def add_dots(composite_image):
-    # dots add mode
-    dots = Image.open(avatar_images_path / "dots.png").convert("RGBA")
-
-    # this is a workaround for the fact that PIL does not support
-    # ImageFilter.GaussianBlur on RGBA images with alpha channel
-    # dots_blured  = dots.filter(ImageFilter.GaussianBlur(radius=1.5))
-    # they look ugly and have artifacts, so we use a pre-rendered image
-    dots_blured = Image.open(avatar_images_path / "dots_blured.png").convert(
-        "RGBA"
-    )
-
-    alpha_band = dots_blured.split()[3]
-    dots_blured.putalpha(
-        alpha_band.point(
-            lambda pixel: int(
-                pixel
-                * 0.2  # power/opacity of the blur effect, 0.2 is a good value
-            )
+def to_linear_pixels(image: Image.Image) -> list[LinearPixel]:
+    return [
+        (
+            SRGB_BYTE_TO_LINEAR[red],
+            SRGB_BYTE_TO_LINEAR[green],
+            SRGB_BYTE_TO_LINEAR[blue],
+            alpha / 255,
         )
+        for red, green, blue, alpha in image.convert(
+            "RGBA"
+        ).get_flattened_data()
+    ]
+
+
+def to_image(pixels: list[LinearPixel], size: tuple[int, int]) -> Image.Image:
+    image = Image.new("RGBA", size)
+    image.putdata(
+        [
+            (
+                round(linear_to_srgb(red) * 255),
+                round(linear_to_srgb(green) * 255),
+                round(linear_to_srgb(blue) * 255),
+                round(max(0.0, min(1.0, alpha)) * 255),
+            )
+            for red, green, blue, alpha in pixels
+        ]
     )
-    composite_image = Image.alpha_composite(composite_image, dots_blured)
+    return image
 
-    # dots soft light
-    return combine_images(
-        composite_image, dots, partial(do_soft_light_mode, power=1)
+
+def apply_template_layers(player_image: Image.Image) -> Image.Image:
+    """
+    Puts the avatar template's layers over the player's image, bottom layer
+    first, with the blend mode and opacity each has in GIMP.
+    """
+    with open(template_layers_path / "layers.json", encoding="utf-8") as file:
+        template_layers = json.load(file)
+
+    pixels = to_linear_pixels(player_image)
+    for template_layer in template_layers:
+        composite_function = LAYER_MODES[template_layer["mode"]]
+        opacity = template_layer["opacity"]
+        layer_pixels = to_linear_pixels(
+            Image.open(template_layers_path / template_layer["file"])
+        )
+        pixels = [
+            composite_function(backdrop_pixel, layer_pixel, opacity)
+            for backdrop_pixel, layer_pixel in zip(
+                pixels, layer_pixels, strict=True
+            )
+        ]
+    return to_image(pixels, player_image.size)
+
+
+def cut_corners(image: Image.Image) -> Image.Image:
+    """Makes everything outside the avatar's frame shape transparent."""
+    shape_mask = Image.open(template_layers_path / "shape_mask.png").convert(
+        "L"
     )
-
-
-def add_secret_text(composite_image):
-    # secret "text"
-    return combine_images(
-        composite_image,
-        Image.open(avatar_images_path / "secret text.png").convert("RGBA"),
-        partial(do_soft_light_mode, power=1),
-    )
-
-
-def add_watermark(composite_image):
-    return combine_images(
-        composite_image,
-        Image.open(avatar_images_path / "water mark.png").convert("RGBA"),
-        partial(calculate_gimp_multiply_pixel, opacity=0.637),
-    )
-
-
-def add_light_shadow(composite_image):
-    # light shadow
-    return combine_images(
-        composite_image,
-        Image.open(avatar_images_path / "light shadow.png").convert("RGBA"),
-        partial(do_soft_light_mode, power=0.3),
-    )
-
-
-def add_frame(composite_image, frame_image):
-    frame_mask = Image.open(avatar_images_path / "frame_mask.png").convert("L")
-    composite_image = Image.composite(composite_image, frame_image, frame_mask)
-    composite_image.paste(frame_image, (0, 0), frame_image)
-    return composite_image
+    cut_image = image.copy()
+    # only alpha changes, like GIMP's layer mask; colours stay as they are
+    cut_image.putalpha(ImageChops.multiply(image.getchannel("A"), shape_mask))
+    return cut_image

@@ -4,6 +4,8 @@
 local xml = CScriptXmlInit()
 
 local SINGLETON = nil
+-- the PDA user list is narrower than the chat box one, so its region line fits fewer characters
+local PDA_REGION_MAX_CHARS = 22
 
 --- returns the pda ui instance
 --- @return CRCPda
@@ -277,7 +279,7 @@ end
 
 --- redraw the user list
 function CRCPda:update_users()
-	pysaic_user_list_utils.render_user_list(xml, self.user_list)
+	pysaic_user_list_utils.render_user_list(xml, self.user_list, PDA_REGION_MAX_CHARS)
 end
 
 --- check if list is scrolled to end
@@ -285,6 +287,18 @@ end
 --- @return boolean
 function CRCPda:is_list_max_scrolled(list)
 	return list:GetCurrentScrollPos() >= list:GetMaxScrollPos() - list:GetHeight()
+end
+
+--- rank and reputation badges drawn over the message icon (PySAIC card style)
+function set_message_badges(message_node_name, data, message)
+	if data.rank and data.rank ~= "unknown" then
+		xml:InitStatic(message_node_name .. ":rank", message):InitTexture("pysaic_rank_" .. data.rank)
+	end
+	if data.reputation == "Terrible" or data.reputation == "Dreary" or data.reputation == "Awful" or data.reputation == "Bad" then
+		xml:InitStatic(message_node_name .. ":reputation", message):InitTexture("pysaic_reputation_bad")
+	elseif data.reputation == "Good" or data.reputation == "Great" or data.reputation == "Brilliant" or data.reputation == "Excellent" then
+		xml:InitStatic(message_node_name .. ":reputation", message):InitTexture("pysaic_reputation_good")
+	end
 end
 
 --- redraw the displayed messages
@@ -310,6 +324,9 @@ function CRCPda:update_messages()
 		local message = xml:InitStatic(message_node_name, nil)
 
 		xml:InitStatic(message_node_name .. ":image", message):InitTexture(messageData.icon)
+		if pysaic_config.option.userDisplayStyle == pysaic_constants.UserDisplayStyleEnum.PySAIC_Card then
+			set_message_badges(message_node_name, messageData, message)
+		end
 		xml:InitStatic(message_node_name .. ":time", message):TextControl():SetText(messageData.time)
 		xml:InitStatic(message_node_name .. ":caption_static", message):TextControl():SetText(messageData.title)
 		xml:InitStatic(message_node_name .. ":text_static", message):TextControl():SetText(messageData.text)

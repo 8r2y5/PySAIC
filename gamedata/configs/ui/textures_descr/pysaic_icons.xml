@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="windows-1251"?>
 <w>
 	<file name="ui\pysaic_icons">
-		<texture id="pysaic_info" x="0" y="0" width="126" height="56" />
-		<texture id="pysaic_warning" x="126" y="0" width="126" height="56" />
-		<texture id="pysaic_error" x="252" y="0" width="126" height="56" />
+		<texture id="pysaic_info" x="0" y="0" width="128" height="56" />
+		<texture id="pysaic_warning" x="128" y="0" width="128" height="56" />
+		<texture id="pysaic_error" x="256" y="0" width="126" height="56" />
 	</file>
 </w>

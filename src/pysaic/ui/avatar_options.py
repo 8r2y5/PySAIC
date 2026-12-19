@@ -19,7 +19,12 @@ import inject
 from PIL import Image, ImageTk
 
 from pysaic.avatar.avatar_maker import save_avatar, textures_path
-from pysaic.constants import FACTION_AVATARS, PYSAIC_ICON_PLAYER, crcr_factions
+from pysaic.constants import (
+    AVATAR_SIZE,
+    FACTION_AVATARS,
+    PYSAIC_ICON_PLAYER,
+    crcr_factions,
+)
 from pysaic.entities import IncomingEvent, IncomingQueue
 from pysaic.enums import AppEventEnum, AvatarEnum, FactionsEnum
 from pysaic.settings import GAMEDATA_PATH
@@ -447,7 +452,7 @@ class AvatarOptions:
         image = (
             Image.open(texture_file)
             .convert("RGBA")
-            .crop((x, y, x + 126, y + 56))
+            .crop((x, y, x + AVATAR_SIZE[0], y + AVATAR_SIZE[1]))
             .resize((240, 81), Image.Resampling.LANCZOS)
         )
         resize_image = ImageTk.PhotoImage(image)

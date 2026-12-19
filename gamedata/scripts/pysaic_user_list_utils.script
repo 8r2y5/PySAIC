@@ -26,6 +26,7 @@ function set_pysaic_compact(xml_init, data, user_static)
 end
 
 -- The region line on the PySAIC card fits about this many characters.
+-- The PDA list is narrower and passes its own limit to render_user_list.
 local REGION_MAX_CHARS = 26
 
 -- The game's region names start with the map: "Cordon. Rookie Village", and
@@ -45,7 +46,7 @@ end
 -- Location comes as "<map id>" or "<map id>:<region id>" (older apps add
 -- ":<short map name>", ignored). Returns the map name and the region name,
 -- or nil when the region is unknown.
-local function location_texts(location)
+local function location_texts(location, region_max_chars)
     local level_id, region_id = location:match("^([^:]+):([^:]+)")
     if not level_id then
         return game.translate_string(location), nil
@@ -57,13 +58,13 @@ local function location_texts(location)
         return map_name, nil
     end
     region = strip_map_from_region(region, map_name)
-    if #region > REGION_MAX_CHARS then
-        region = region:sub(1, REGION_MAX_CHARS - 2) .. ".."
+    if #region > region_max_chars then
+        region = region:sub(1, region_max_chars - 2) .. ".."
     end
     return map_name, region
 end
 
-function add_user_to_list(xml_init, scroll_view, user_node_name, user_data)
+function add_user_to_list(xml_init, scroll_view, user_node_name, user_data, region_max_chars)
     local user_static, icon, name_static, status_static
     local NotInGame = user_data.location == "False"
     user_static = xml_init:InitStatic(user_node_name, nil)
@@ -97,7 +98,7 @@ function add_user_to_list(xml_init, scroll_view, user_node_name, user_data)
         if pysaic_config.option.userDisplayStyle == "CRCR" then
             text = game.translate_string("crc_ingame")
         elseif user_data.location ~= 'unknown' then
-            text, region = location_texts(user_data.location)
+            text, region = location_texts(user_data.location, region_max_chars or REGION_MAX_CHARS)
         else
             text = game.translate_string("crc_ingame")
         end
@@ -118,7 +119,7 @@ end
 
 -- Draws the user list. Returns the drawn rows ({window, nick}) so a
 -- right-click can find the player under the cursor (nick_under_cursor).
-function render_user_list(xml_init, scroll_view)
+function render_user_list(xml_init, scroll_view, region_max_chars)
     local user_rows = {}
     local last_scroll_pos = scroll_view:GetCurrentScrollPos()
     scroll_view:Clear()
@@ -155,7 +156,7 @@ function render_user_list(xml_init, scroll_view)
             scroll_view:AddWindow(faction_separator, true)
             faction_separator:SetAutoDelete(true)
         end
-        local user_static = add_user_to_list(xml_init, scroll_view, user_node_name, data)
+        local user_static = add_user_to_list(xml_init, scroll_view, user_node_name, data, region_max_chars)
         user_rows[#user_rows + 1] = { window = user_static, nick = data.nick }
     end
     scroll_view:SetScrollPos(last_scroll_pos)

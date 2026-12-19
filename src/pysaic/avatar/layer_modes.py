@@ -1,267 +1,107 @@
-import math
+"""
+GIMP 2.10 layer modes used by the avatar template, done the way GIMP does
+them: layers are mixed in linear light, Multiply blends linear values and
+Soft light blends perceptual (sRGB) values.
 
-RGBA_TUPLE = tuple[int, int, int, int]
+Pixels are (red, green, blue, alpha) tuples of floats in 0..1, with the
+colour channels in linear light.
+"""
 
+from typing import Callable
 
-def invert_color(value: int | float) -> int:
-    """
-    Inverts a single RGB color value.
-    """
-    return int(255 - value)
-
-
-def do_merge_mode(
-    base_rgb: RGBA_TUPLE, overlay_value: RGBA_TUPLE, power=1.0
-) -> RGBA_TUPLE:
-    """
-    Merges RGB values in overlay mode.
-    """
-    overlay_alpha = overlay_value[3] / 255.0
-    red = (
-        base_rgb[0]
-        * invert_color(invert_color(overlay_value[0] * overlay_alpha) * power)
-    ) // 255
-    green = (
-        base_rgb[1]
-        * invert_color(invert_color(overlay_value[1] * overlay_alpha) * power)
-    ) // 255
-    blue = (
-        base_rgb[2]
-        * invert_color(invert_color(overlay_value[2] * overlay_alpha) * power)
-    ) // 255
-
-    return (
-        int(red),
-        int(green),
-        int(blue),
-        255,  # Keep the alpha channel at full opacity
-    )
+LinearPixel = tuple[float, float, float, float]
+BlendFunction = Callable[[float, float], float]
+CompositeFunction = Callable[[LinearPixel, LinearPixel, float], LinearPixel]
 
 
-def _soft_light_blend_core_normalized(
-    top_norm: float, bottom_norm: float, power_strength: float
-) -> float:
-    top_norm = max(0.0, min(1.0, top_norm))
-    bottom_norm = max(0.0, min(1.0, bottom_norm))
-    power_strength = max(0.0, min(1.0, power_strength))
+def srgb_to_linear(value: float) -> float:
+    if value <= 0.04045:
+        return value / 12.92
+    return ((value + 0.055) / 1.055) ** 2.4
 
-    if power_strength == 0.0:
-        return bottom_norm
 
-    if top_norm <= 0.5:
-        full_soft_light_norm = bottom_norm - (
-            1.0 - 2.0 * top_norm
-        ) * bottom_norm * (1.0 - bottom_norm)
-    else:
-        full_soft_light_norm = bottom_norm + (2.0 * top_norm - 1.0) * (
-            math.sqrt(bottom_norm) - bottom_norm
+def linear_to_srgb(value: float) -> float:
+    value = max(0.0, min(1.0, value))
+    if value <= 0.0031308:
+        return value * 12.92
+    return 1.055 * value ** (1 / 2.4) - 0.055
+
+
+SRGB_BYTE_TO_LINEAR = [srgb_to_linear(byte / 255) for byte in range(256)]
+
+
+def blend_multiply(backdrop_color: float, layer_color: float) -> float:
+    return backdrop_color * layer_color
+
+
+def blend_soft_light(backdrop_color: float, layer_color: float) -> float:
+    backdrop_srgb = linear_to_srgb(backdrop_color)
+    layer_srgb = linear_to_srgb(layer_color)
+    multiply = backdrop_srgb * layer_srgb
+    screen = 1 - (1 - backdrop_srgb) * (1 - layer_srgb)
+    blended_srgb = (1 - backdrop_srgb) * multiply + backdrop_srgb * screen
+    return srgb_to_linear(blended_srgb)
+
+
+def composite_normal(
+    backdrop: LinearPixel, layer: LinearPixel, opacity: float
+) -> LinearPixel:
+    """GIMP Normal: layer over backdrop."""
+    layer_alpha = layer[3] * opacity
+    backdrop_alpha = backdrop[3]
+    result_alpha = layer_alpha + backdrop_alpha * (1 - layer_alpha)
+    if result_alpha == 0:
+        return (0.0, 0.0, 0.0, 0.0)
+    return tuple(
+        (
+            layer[channel] * layer_alpha
+            + backdrop[channel] * backdrop_alpha * (1 - layer_alpha)
         )
-
-    result_norm = (
-        bottom_norm * (1.0 - power_strength)
-        + full_soft_light_norm * power_strength
-    )
-
-    return result_norm
+        / result_alpha
+        for channel in range(3)
+    ) + (result_alpha,)
 
 
-def percentage_to_255(value: float) -> int:
-    return int(round(max(0.0, min(1.0, value)) * 255.0))
+def composite_merge(
+    backdrop: LinearPixel, layer: LinearPixel, opacity: float
+) -> LinearPixel:
+    """GIMP Merge (gimpoperationmerge.c)."""
+    layer_alpha = layer[3] * opacity
+    backdrop_alpha = min(backdrop[3], 1 - layer_alpha)
+    result_alpha = backdrop_alpha + layer_alpha
+    if result_alpha == 0:
+        return backdrop[:3] + (0.0,)
+    ratio = layer_alpha / result_alpha
+    return tuple(
+        backdrop[channel] + (layer[channel] - backdrop[channel]) * ratio
+        for channel in range(3)
+    ) + (result_alpha,)
 
 
-def do_soft_light_mode(
-    bottom_rgba: RGBA_TUPLE,
-    top_rgba: RGBA_TUPLE,
-    layer_opacity: float = 1.0,
-    power: float = 1.0,
-) -> RGBA_TUPLE:
+def clip_to_backdrop(blend_function: BlendFunction) -> CompositeFunction:
     """
-    Applies a soft light effect to the RGB values. GIMP-style soft light
+    GIMP's default for Multiply and Soft light: blend, then mix with the
+    backdrop by layer alpha * opacity, keeping the backdrop's alpha.
     """
-    top_r_norm = top_rgba[0] / 255.0
-    top_g_norm = top_rgba[1] / 255.0
-    top_b_norm = top_rgba[2] / 255.0
-    top_alpha_norm = top_rgba[3] / 255.0
 
-    bottom_r_norm = bottom_rgba[0] / 255.0
-    bottom_g_norm = bottom_rgba[1] / 255.0
-    bottom_b_norm = bottom_rgba[2] / 255.0
-    bottom_alpha_norm = bottom_rgba[3] / 255.0
+    def composite(
+        backdrop: LinearPixel, layer: LinearPixel, opacity: float
+    ) -> LinearPixel:
+        layer_alpha = layer[3] * opacity
+        if backdrop[3] == 0 or layer_alpha == 0:
+            return backdrop
+        return tuple(
+            blend_function(backdrop[channel], layer[channel]) * layer_alpha
+            + backdrop[channel] * (1 - layer_alpha)
+            for channel in range(3)
+        ) + (backdrop[3],)
 
-    layer_opacity = max(0.0, min(1.0, layer_opacity))
-    blended_r_mode_power = _soft_light_blend_core_normalized(
-        top_r_norm, bottom_r_norm, power
-    )
-    blended_g_mode_power = _soft_light_blend_core_normalized(
-        top_g_norm, bottom_g_norm, power
-    )
-    blended_b_mode_power = _soft_light_blend_core_normalized(
-        top_b_norm, bottom_b_norm, power
-    )
-
-    effective_top_alpha = top_alpha_norm * layer_opacity
-
-    final_r_norm = (
-        blended_r_mode_power * effective_top_alpha
-        + bottom_r_norm * (1.0 - effective_top_alpha)
-    )
-    final_g_norm = (
-        blended_g_mode_power * effective_top_alpha
-        + bottom_g_norm * (1.0 - effective_top_alpha)
-    )
-    final_b_norm = (
-        blended_b_mode_power * effective_top_alpha
-        + bottom_b_norm * (1.0 - effective_top_alpha)
-    )
-
-    final_alpha_norm = effective_top_alpha + bottom_alpha_norm * (
-        1.0 - effective_top_alpha
-    )
-
-    return (
-        percentage_to_255(final_r_norm),
-        percentage_to_255(final_g_norm),
-        percentage_to_255(final_b_norm),
-        percentage_to_255(final_alpha_norm),
-    )
+    return composite
 
 
-def do_soft_light_mode_inverted(
-    base_rgb: RGBA_TUPLE, overlay_value: RGBA_TUPLE, power=1.0
-) -> RGBA_TUPLE:
-    """
-    Applies a soft light effect to the RGB values, inverting the overlay.
-    """
-    red = int(
-        base_rgb[0]
-        + (invert_color(overlay_value[0] * power) - 128) * (base_rgb[0] / 255)
-    )
-    green = int(
-        base_rgb[1]
-        + (invert_color(overlay_value[1] * power) - 128) * (base_rgb[1] / 255)
-    )
-    blue = int(
-        base_rgb[2]
-        + (invert_color(overlay_value[2] * power) - 128) * (base_rgb[2] / 255)
-    )
-
-    return (
-        int(red),
-        int(green),
-        int(blue),
-        255,
-    )  # Keep the alpha channel at full opacity
-
-
-def do_add_mode(
-    base_rgb: RGBA_TUPLE, overlay_value: RGBA_TUPLE, power=1.0
-) -> RGBA_TUPLE:
-    """
-    Adds the RGB values of the overlay image to the base image.
-    """
-    overlay_alpha = overlay_value[3] / 255.0
-    red = int(base_rgb[0] + (overlay_value[0] * overlay_alpha * power))
-    green = int(base_rgb[1] + (overlay_value[1] * overlay_alpha * power))
-    blue = int(base_rgb[2] + (overlay_value[2] * overlay_alpha * power))
-
-    return (
-        red,
-        green,
-        blue,
-        255,  # Keep the alpha channel at full opacity
-    )
-
-
-def do_apply_overlay(
-    base_rgb: RGBA_TUPLE, overlay_value: RGBA_TUPLE, power=1.0
-) -> RGBA_TUPLE:
-    """
-    Applies an overlay effect to the RGB values.
-    """
-    overlay_alpha = overlay_value[3] / 255.0
-    red = int(base_rgb[0] * (overlay_value[0] * overlay_alpha / 255) * power)
-    green = int(base_rgb[1] * (overlay_value[1] * overlay_alpha / 255) * power)
-    blue = int(base_rgb[2] * (overlay_value[2] * overlay_alpha / 255) * power)
-
-    return (
-        red,
-        green,
-        blue,
-        255,  # Keep the alpha channel at full opacity
-    )
-
-
-def do_apply_blend(
-    base_rgb: RGBA_TUPLE, overlay_value: RGBA_TUPLE, power=1.0
-) -> RGBA_TUPLE:
-    """
-    Blends the RGB values of the overlay image with the base image.
-    """
-    overlay_alpha = overlay_value[3] / 255.0
-    red = int(
-        base_rgb[0] * (1 - power) + overlay_value[0] * power * overlay_alpha
-    )
-    green = int(
-        base_rgb[1] * (1 - power) + overlay_value[1] * power * overlay_alpha
-    )
-    blue = int(
-        base_rgb[2] * (1 - power) + overlay_value[2] * power * overlay_alpha
-    )
-
-    return (
-        red,
-        green,
-        blue,
-        255,  # Keep the alpha channel at full opacity
-    )
-
-
-def calculate_gimp_multiply_pixel(
-    base_pixel_rgba, blend_pixel_rgba, opacity=1.0
-):
-    base_red, base_green, base_blue, base_alpha = base_pixel_rgba
-    blend_red, blend_green, blend_blue, blend_alpha = blend_pixel_rgba
-
-    br_norm, bg_norm, bb_norm, ba_norm = (
-        base_red / 255.0,
-        base_green / 255.0,
-        base_blue / 255.0,
-        base_alpha / 255.0,
-    )
-    fr_norm, fg_norm, fb_norm, fa_norm = (
-        blend_red / 255.0,
-        blend_green / 255.0,
-        blend_blue / 255.0,
-        blend_alpha / 255.0,
-    )
-
-    multiplied_r_norm = br_norm * fr_norm
-    multiplied_g_norm = bg_norm * fg_norm
-    multiplied_b_norm = bb_norm * fb_norm
-
-    effective_fa_norm = fa_norm * opacity
-
-    out_a_norm = effective_fa_norm + ba_norm * (1 - effective_fa_norm)
-
-    if out_a_norm <= 0:
-        return (0, 0, 0, 0)
-
-    out_r_norm = (
-        multiplied_r_norm * effective_fa_norm
-        + br_norm * ba_norm * (1 - effective_fa_norm)
-    ) / out_a_norm
-    out_g_norm = (
-        multiplied_g_norm * effective_fa_norm
-        + bg_norm * ba_norm * (1 - effective_fa_norm)
-    ) / out_a_norm
-    out_b_norm = (
-        multiplied_b_norm * effective_fa_norm
-        + bb_norm * ba_norm * (1 - effective_fa_norm)
-    ) / out_a_norm
-
-    return (
-        percentage_to_255(out_r_norm),
-        percentage_to_255(out_g_norm),
-        percentage_to_255(out_b_norm),
-        percentage_to_255(out_a_norm),
-    )
+LAYER_MODES: dict[str, CompositeFunction] = {
+    "normal": composite_normal,
+    "merge": composite_merge,
+    "multiply": clip_to_backdrop(blend_multiply),
+    "soft_light": clip_to_backdrop(blend_soft_light),
+}

@@ -1,0 +1,92 @@
+[
+  {
+    "name": "layer",
+    "mode": "soft_light",
+    "opacity": 0.3,
+    "file": "00.png"
+  },
+  {
+    "name": "layer #1",
+    "mode": "soft_light",
+    "opacity": 0.2,
+    "file": "01.png"
+  },
+  {
+    "name": "rgb",
+    "mode": "multiply",
+    "opacity": 0.203,
+    "file": "02.png"
+  },
+  {
+    "name": "shadow",
+    "mode": "soft_light",
+    "opacity": 0.293,
+    "file": "03.png"
+  },
+  {
+    "name": "PySAIC text gauss",
+    "mode": "soft_light",
+    "opacity": 1.0,
+    "file": "04.png"
+  },
+  {
+    "name": "PySAIC text",
+    "mode": "normal",
+    "opacity": 0.206,
+    "file": "05.png"
+  },
+  {
+    "name": "flaveor right gaus",
+    "mode": "merge",
+    "opacity": 0.111,
+    "file": "06.png"
+  },
+  {
+    "name": "flaveor right",
+    "mode": "soft_light",
+    "opacity": 1.0,
+    "file": "07.png"
+  },
+  {
+    "name": "flaveor left gaus",
+    "mode": "merge",
+    "opacity": 0.111,
+    "file": "08.png"
+  },
+  {
+    "name": "flaveor left",
+    "mode": "soft_light",
+    "opacity": 1.0,
+    "file": "09.png"
+  },
+  {
+    "name": "secret text",
+    "mode": "soft_light",
+    "opacity": 1.0,
+    "file": "10.png"
+  },
+  {
+    "name": "water mark",
+    "mode": "multiply",
+    "opacity": 0.637,
+    "file": "11.png"
+  },
+  {
+    "name": "border outer",
+    "mode": "normal",
+    "opacity": 1.0,
+    "file": "12.png"
+  },
+  {
+    "name": "border inner",
+    "mode": "normal",
+    "opacity": 1.0,
+    "file": "13.png"
+  },
+  {
+    "name": "border inner shadow",
+    "mode": "normal",
+    "opacity": 0.816,
+    "file": "14.png"
+  }
+]
