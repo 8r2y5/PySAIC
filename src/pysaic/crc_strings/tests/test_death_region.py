@@ -119,8 +119,9 @@ def test_report_without_region_names_only_the_map():
     assert "Cordon" in phrase
 
 
-def test_map_without_phrases_uses_map_name():
-    assert _level_phrase(_death(location="grimwood")) == "in Grimwood"
+def test_grimwood_uses_its_phrases(monkeypatch):
+    monkeypatch.setattr(use_case, "choice", lambda sequence: sequence[0])
+    assert _level_phrase(_death(location="grimwood")) == "around Grimwood"
 
 
 def test_unknown_map_falls_back_to_its_id():
@@ -179,4 +180,4 @@ def test_nick_at_start_keeps_its_case(monkeypatch):
 
 def test_other_sentence_start_is_capitalised(monkeypatch):
     message = _message_from_format(monkeypatch, "$level $name $death.")
-    assert "In Grimwood brzys " in message
+    assert "Around Grimwood brzys " in message
