@@ -27,7 +27,7 @@ def test_returns_early_when_sync_hazards_disabled(
         incoming_queue=mock_incoming_queue,
     )
 
-    mock_incoming_queue.create_information_event.assert_not_called()
+    mock_incoming_queue.create_warning_event.assert_not_called()
     mock_loop.create_task.assert_not_called()
 
 
@@ -43,7 +43,7 @@ def test_returns_early_when_reason_is_none(
         incoming_queue=mock_incoming_queue,
     )
 
-    mock_incoming_queue.create_information_event.assert_not_called()
+    mock_incoming_queue.create_warning_event.assert_not_called()
 
 
 def test_returns_early_when_user_exists_and_not_in_game(
@@ -62,7 +62,7 @@ def test_returns_early_when_user_exists_and_not_in_game(
         incoming_queue=mock_incoming_queue,
     )
 
-    mock_incoming_queue.create_information_event.assert_not_called()
+    mock_incoming_queue.create_warning_event.assert_not_called()
 
 
 def test_returns_early_when_player_not_in_game(
@@ -79,7 +79,7 @@ def test_returns_early_when_player_not_in_game(
         incoming_queue=mock_incoming_queue,
     )
 
-    mock_incoming_queue.create_information_event.assert_not_called()
+    mock_incoming_queue.create_warning_event.assert_not_called()
 
 
 def test_returns_early_when_player_is_afk(
@@ -96,7 +96,7 @@ def test_returns_early_when_player_is_afk(
         incoming_queue=mock_incoming_queue,
     )
 
-    mock_incoming_queue.create_information_event.assert_not_called()
+    mock_incoming_queue.create_warning_event.assert_not_called()
 
 
 def test_returns_early_when_reason_is_unhandled(
@@ -111,7 +111,7 @@ def test_returns_early_when_reason_is_unhandled(
         incoming_queue=mock_incoming_queue,
     )
 
-    mock_incoming_queue.create_information_event.assert_not_called()
+    mock_incoming_queue.create_warning_event.assert_not_called()
 
 
 @patch("pysaic.use_cases.hazard.datetime")
@@ -131,7 +131,7 @@ def test_returns_early_when_cooldown_is_active(
         incoming_queue=mock_incoming_queue,
     )
 
-    mock_incoming_queue.create_information_event.assert_not_called()
+    mock_incoming_queue.create_warning_event.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -176,7 +176,7 @@ async def test_processes_hazards_successfully(
         f"{expected_name} is coming from TestUser, "
         "it will arrive in approximately 0 sec"
     )
-    mock_incoming_queue.create_information_event.assert_called_once_with(
+    mock_incoming_queue.create_warning_event.assert_called_once_with(
         expected_msg
     )
 
@@ -232,5 +232,5 @@ def test_returns_early_when_we_are_under_network_destruction(
         incoming_queue=mock_incoming_queue,
     )
 
-    mock_incoming_queue.create_information_event.assert_not_called()
+    mock_incoming_queue.create_warning_event.assert_not_called()
     mock_loop.create_task.assert_not_called()

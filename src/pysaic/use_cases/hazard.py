@@ -90,7 +90,7 @@ def handle_synced_hazards(
         f"{hazard_name} is coming from {nick}, "
         f"it will arrive in approximately {randint(6, 14)} sec"
     )
-    incoming_queue.create_information_event(warning_msg)
+    incoming_queue.create_warning_event(warning_msg)
 
     async def _task():
         sleep_time = randint(6, 14)
