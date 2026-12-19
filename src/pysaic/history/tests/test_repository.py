@@ -158,3 +158,33 @@ def test_older_than_skips_hidden_and_other_channels(repo):
     repo.insert_message("#d", "chat", "elsewhere", timestamp=1)
     rows = repo.older_than("#c", ids[-1] + 10, 10)
     assert [row.content for row in rows] == ["m0", "m1", "m2"]
+
+
+def test_private_message_keeps_the_partners_faction_of_then(repo):
+    wolf = repo.touch_identity("Wolf", "wolf", "a.host")
+    me = repo.touch_identity("Me", "me", "b.host")
+    repo.insert_message(
+        "wolf", "pm", "hi", timestamp=1, user_id=me, faction="Freedom"
+    )
+    repo.insert_message(
+        "wolf", "pm", "yo", timestamp=2, user_id=wolf, faction="Duty"
+    )
+    repo.insert_message(
+        "wolf", "pm", "new suit", timestamp=3, user_id=me, faction="Loner"
+    )
+    repo.insert_message(
+        "wolf", "pm", "nice", timestamp=4, user_id=wolf, faction="Bandit"
+    )
+    repo.insert_message("#c", "chat", "hello", timestamp=5, user_id=wolf)
+
+    rows = repo.recent("wolf", 10)
+    channel_row = repo.recent("#c", 1)[0]
+
+    # nothing earlier from Wolf: their next message tells their faction
+    assert [row.target_faction for row in rows] == [
+        "Duty",
+        "Freedom",
+        "Duty",
+        "Loner",
+    ]
+    assert channel_row.target_faction is None

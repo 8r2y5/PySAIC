@@ -65,6 +65,9 @@ class HistoryRow:
     hits: Optional[int] = None
     # most hits of any other user@host seen with the same nick
     other_hits: Optional[int] = None
+    # private messages: the faction the other side of the conversation
+    # had then (from their nearest message in the same conversation)
+    target_faction: Optional[str] = None
 
     @property
     def author(self) -> Optional[str]:

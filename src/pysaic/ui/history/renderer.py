@@ -302,8 +302,9 @@ def _user_tags(user, own_nick: str) -> list[str]:
 def row_to_line(row: HistoryRow, own_nick: str, chat_users=None) -> ChatLine:
     """
     How a stored message looks in the chat. `chat_users` (nick -> ChatUser)
-    gives the private message target its real nick and faction colour; the
-    stored channel name is lowercase.
+    gives the private message target its real nick (the stored channel name
+    is lowercase); its faction colour is the one stored with the
+    conversation at that time, or the current one when none is stored.
     """
     if row.msg_type == MessageType.system:
         line = ChatLine(
@@ -343,6 +344,8 @@ def row_to_line(row: HistoryRow, own_nick: str, chat_users=None) -> ChatLine:
             if user
             else [FactionsEnum.Anonymous.name]
         )
+        if row.target_faction:
+            line.target_tags[0] = faction_tag(row.target_faction)
     elif row.msg_type in (MessageType.chat, MessageType.travel):
         line.highlight = bool(
             own_nick

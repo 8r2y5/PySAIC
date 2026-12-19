@@ -202,6 +202,44 @@ def test_row_to_line_private_message_targets_use_chat_users():
     assert gone.target_tags == ["Anonymous"]
 
 
+def test_row_to_line_private_message_target_keeps_faction_of_then():
+    class User:
+        def __init__(self, name, faction):
+            self.name = name
+            self.faction = faction
+
+    chat_users = {"Wolf": User("Wolf", "Duty"), "Me": User("Me", "Freedom")}
+    received = row_to_line(
+        _row(msg_type=MessageType.pm, channel="wolf", target_faction="Duty"),
+        own_nick="Me",
+        chat_users=chat_users,
+    )
+    sent = row_to_line(
+        _row(
+            msg_type=MessageType.pm,
+            channel="wolf",
+            nick="Me",
+            target_faction="Freedom",
+        ),
+        own_nick="Me",
+        chat_users=chat_users,
+    )
+    gone = row_to_line(
+        _row(
+            msg_type=MessageType.pm,
+            channel="ghost",
+            nick="Me",
+            target_faction="Duty",
+        ),
+        own_nick="Me",
+        chat_users=chat_users,
+    )
+    assert received.target_tags == ["Duty", "OwnMessage"]
+    assert sent.target == "Wolf"
+    assert sent.target_tags == ["Freedom"]
+    assert gone.target_tags == ["Duty"]
+
+
 def test_row_to_line_death_uses_reporter():
     line = row_to_line(
         _row(msg_type=MessageType.death, display_name="Reporter"),

@@ -20,7 +20,35 @@ _ROW_COLUMNS = """
     (
         SELECT MAX(o.hits) FROM users o
         WHERE o.server = u.server AND o.nick = u.nick AND o.id != u.id
-    ) AS other_hits
+    ) AS other_hits,
+    CASE WHEN m.msg_type = 'pm' THEN COALESCE(
+        (
+            SELECT partner.faction
+            FROM messages partner
+            JOIN users partner_user ON partner_user.id = partner.user_id
+            WHERE partner.server = m.server
+              AND partner.channel = m.channel
+              AND partner.msg_type = 'pm'
+              AND partner.faction IS NOT NULL
+              AND casefold(partner_user.nick) != casefold(u.nick)
+              AND partner.timestamp <= m.timestamp
+            ORDER BY partner.timestamp DESC, partner.id DESC
+            LIMIT 1
+        ),
+        (
+            SELECT partner.faction
+            FROM messages partner
+            JOIN users partner_user ON partner_user.id = partner.user_id
+            WHERE partner.server = m.server
+              AND partner.channel = m.channel
+              AND partner.msg_type = 'pm'
+              AND partner.faction IS NOT NULL
+              AND casefold(partner_user.nick) != casefold(u.nick)
+              AND partner.timestamp > m.timestamp
+            ORDER BY partner.timestamp ASC, partner.id ASC
+            LIMIT 1
+        )
+    ) END AS target_faction
 """
 
 
@@ -45,6 +73,7 @@ def _to_row(record: sqlite3.Row) -> HistoryRow:
         host=record["host"],
         hits=record["hits"],
         other_hits=record["other_hits"],
+        target_faction=record["target_faction"],
     )
 
 
