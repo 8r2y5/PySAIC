@@ -22,7 +22,7 @@
 		<esc_smart_terrain_9_7><string>Trackside Camp</string></esc_smart_terrain_9_7>
 		<esc_smart_terrain_6_6><string>Abandoned Houses</string></esc_smart_terrain_6_6>
 		<esc_smart_terrain_5_7><string>Old Farmstead</string></esc_smart_terrain_5_7>
-		<esc_smart_terrain_3_7><string>Bonfire near rocks</string></esc_smart_terrain_3_7>
+		<esc_smart_terrain_3_7><string>Bonfire near Rocks</string></esc_smart_terrain_3_7>
 		<esc_smart_terrain_5_6><string>Bonfire in the Forest</string></esc_smart_terrain_5_6>
 		<esc_smart_terrain_5_4><string>Campfire near the Road</string></esc_smart_terrain_5_4>
 		<esc_smart_terrain_5_2><string>Northern Outpost</string></esc_smart_terrain_5_2>
@@ -154,7 +154,7 @@
 		<trc_sim_17><string>Camp behind Debris</string></trc_sim_17>
 		<trc_sim_7><string>Forest Vantage Point</string></trc_sim_7>
 		<trc_sim_21><string>Backwoods</string></trc_sim_21>
-		<trc_sim_4><string>Hilltop near burned house</string></trc_sim_4>
+		<trc_sim_4><string>Hilltop near Burned House</string></trc_sim_4>
 		<trc_sim_18><string>Camp between Trucks</string></trc_sim_18>
 		<trc_sim_1><string>Observation Post</string></trc_sim_1>
 		<trc_sim_2><string>Camp near Containers</string></trc_sim_2>
@@ -217,9 +217,9 @@
 		<red_smart_terrain_6_3><string>Devilish Encampment</string></red_smart_terrain_6_3>
 		<red_smart_terrain_monsters><string>Abandoned Tank</string></red_smart_terrain_monsters>
 		<red_smart_terrain_monsters_2><string>Mining Shaft</string></red_smart_terrain_monsters_2>
-		<red_smart_terrain_6_6><string>Bonfire in the forest</string></red_smart_terrain_6_6>
+		<red_smart_terrain_6_6><string>Bonfire in the Forest</string></red_smart_terrain_6_6>
 		<red_smart_terrain_bridge><string>Limansk Bridge</string></red_smart_terrain_bridge>
-		<red_smart_terrain_5_5><string>Hiding place near rocks</string></red_smart_terrain_5_5>
+		<red_smart_terrain_5_5><string>Hiding Place near Rocks</string></red_smart_terrain_5_5>
 		<red_smart_terrain_5_6><string>Forest Glade</string></red_smart_terrain_5_6>
 		<red_smart_terrain_monsters_3><string>Known Den</string></red_smart_terrain_monsters_3>
 		<red_smart_terrain_4_5><string>Old Forest Camp</string></red_smart_terrain_4_5>
@@ -229,23 +229,23 @@
 		<red_smart_terrain_3_1><string>Abandoned Checkpoint</string></red_smart_terrain_3_1>
 		<red_smart_terrain_3_2><string>Mine Barracks</string></red_smart_terrain_3_2>
 		<red_bridge_bandit_smart_skirmish><string>Limansk Tunnel</string></red_bridge_bandit_smart_skirmish>
-		<lim_smart_terrain_1><string>Camp near destroyed house</string></lim_smart_terrain_1>
+		<lim_smart_terrain_1><string>Camp near Destroyed House</string></lim_smart_terrain_1>
 		<lim_smart_terrain_3><string>Checkpoint</string></lim_smart_terrain_3>
-		<lim_smart_terrain_4><string>Anomaly barrier</string></lim_smart_terrain_4>
-		<lim_smart_terrain_5><string>Passage inside house</string></lim_smart_terrain_5>
+		<lim_smart_terrain_4><string>Anomaly Barrier</string></lim_smart_terrain_4>
+		<lim_smart_terrain_5><string>Passage inside House</string></lim_smart_terrain_5>
 		<lim_smart_terrain_6><string>Abandoned Building</string></lim_smart_terrain_6>
 		<lim_smart_terrain_7><string>Destroyed Bridge</string></lim_smart_terrain_7>
-		<lim_smart_terrain_8><string>Substation near sheds</string></lim_smart_terrain_8>
-		<lim_smart_terrain_9><string>Old construction site</string></lim_smart_terrain_9>
+		<lim_smart_terrain_8><string>Substation near Sheds</string></lim_smart_terrain_8>
+		<lim_smart_terrain_9><string>Old Construction Site</string></lim_smart_terrain_9>
 		<lim_smart_terrain_10><string>Run Down House</string></lim_smart_terrain_10>
 		<pri_smart_neutral_stalker1><string>Camp in Burned Pit</string></pri_smart_neutral_stalker1>
 		<pri_smart_monolith_stalker2><string>Encampment near Monoblocks</string></pri_smart_monolith_stalker2>
-		<pri_smart_monster_lair1><string>Guard Post near trailer</string></pri_smart_monster_lair1>
+		<pri_smart_monster_lair1><string>Guard Post near Trailer</string></pri_smart_monster_lair1>
 		<pri_smart_monolith_stalker3><string>Main Road</string></pri_smart_monolith_stalker3>
 		<pri_smart_controler_lair1><string>Deserted Building</string></pri_smart_controler_lair1>
 		<pri_smart_monolith_stalker4><string>Outpost near Statue</string></pri_smart_monolith_stalker4>
 		<pri_depot><string>Bus Station</string></pri_depot>
-		<pri_smart_controler_lair2><string>Camp near rusted buses</string></pri_smart_controler_lair2>
+		<pri_smart_controler_lair2><string>Camp near Rusted Buses</string></pri_smart_controler_lair2>
 		<pri_smart_snork_lair2><string>Collapsed Lenin Statue</string></pri_smart_snork_lair2>
 		<pri_smart_tushkano_lair1><string>Pripyat Hotel</string></pri_smart_tushkano_lair1>
 		<pri_smart_snork_lair1><string>Camp near Radioactive Ruins</string></pri_smart_snork_lair1>
@@ -268,7 +268,7 @@
 		<pri_b303><string>Old Service Center</string></pri_b303>
 		<pri_a28_evac><string>Apartment Building Parking Lot</string></pri_a28_evac>
 		<pri_b302><string>Hideout</string></pri_b302>
-		<pri_sim_6><string>Hospital back alley</string></pri_sim_6>
+		<pri_sim_6><string>Hospital Back Alley</string></pri_sim_6>
 		<pri_a17><string>Hospital</string></pri_a17>
 		<pri_b301><string>Destroyed School</string></pri_b301>
 		<pri_a28_school><string>School Gate</string></pri_a28_school>
@@ -303,7 +303,7 @@
 		<jup_b203><string>Ventilation Complex Underground</string></jup_b203>
 		<jup_b212><string>Ventilation Complex</string></jup_b212>
 		<jup_b32><string>Parking Lot</string></jup_b32>
-		<jup_sim_1><string>Camp near tracks</string></jup_sim_1>
+		<jup_sim_1><string>Camp near Tracks</string></jup_sim_1>
 		<jup_b205_smart_terrain><string>Volkhov AA Complex</string></jup_b205_smart_terrain>
 		<jup_sim_16><string>Camp near Lake</string></jup_sim_16>
 		<jup_sim_9><string>Zombie Territory</string></jup_sim_9>
@@ -334,7 +334,7 @@
 		<jup_sim_4><string>Abandoned Engine</string></jup_sim_4>
 		<jup_b204><string>Canal Outpost</string></jup_b204>
 		<jup_sim_11><string>Backwoods</string></jup_sim_11>
-		<jup_sim_12><string>Camp infront of Complex</string></jup_sim_12>
+		<jup_sim_12><string>Camp in front of Complex</string></jup_sim_12>
 		<jup_sim_18><string>Jupiter Factory Depot</string></jup_sim_18>
 		<jup_sim_17><string>Dry Canal</string></jup_sim_17>
 		<jup_a9><string>Factory Entrance</string></jup_a9>
@@ -425,7 +425,7 @@
 		<zat_b52><string>Dock Cranes</string></zat_b52>
 		<zat_sim_12><string>Roadside Picnic</string></zat_sim_12>
 		<zat_sim_22><string>Hill</string></zat_sim_22>
-		<zat_medic_home_smart><string>Abandoned home</string></zat_medic_home_smart>
+		<zat_medic_home_smart><string>Abandoned Home</string></zat_medic_home_smart>
 		<esc_smart_terrain_9_10><string>Bonfire near the Tunnel</string></esc_smart_terrain_9_10>
 		<agr_smart_terrain_7_4><string>Road to the Garbage</string></agr_smart_terrain_7_4>
 		<agr_smart_terrain_5_4><string>Fork in the Road</string></agr_smart_terrain_5_4>
