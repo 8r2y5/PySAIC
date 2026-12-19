@@ -46,11 +46,26 @@ async def put_disconnected(
     )
 
 
-async def handle_welcome_message(
-    conn, _message, config, state, outgoing_queue
-):
+async def handle_welcome_message(conn, message, config, state, outgoing_queue):
     fogger = logger.getChild("handle_welcome_message")
     state.got_server_welcome_message.set()
+
+    # after a reconnect the server may know us by an older nick than the
+    # one the app shows and sends in AMOGUS: ask for ours back, the NICK
+    # reply then brings everything in line. A "nick_" is the temporary nick
+    # handle_nickname_in_use picked, which has its own recovery.
+    registered_nick = message.parameters[0] if message.parameters else ""
+    if registered_nick and registered_nick.rstrip("_") != state.nick.rstrip(
+        "_"
+    ):
+        fogger.warning(
+            "Server knows us as %r, app uses %r, changing nick",
+            registered_nick,
+            state.nick,
+        )
+        await outgoing_queue.put(
+            OutgoingCommand.create_nick_command(state.nick)
+        )
 
     if not state.fake_disconnect:
         fogger.info(

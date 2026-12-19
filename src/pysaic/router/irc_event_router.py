@@ -190,8 +190,18 @@ class IrcEventRouter(Router):
         )
         if old_nick == self.state.nick:
             self.state.nick = new_nick
+        if is_our_nick:
+            self._remember_nick_for_reconnect(new_nick)
         self._update_ui_user_list()
         add_user_update_to_game(new_user)
+
+    @inject.autoparams()
+    def _remember_nick_for_reconnect(self, nick, irc: PySaicIrcProtocol):
+        """
+        The IRC client registers with its own copy of the nick when it
+        reconnects, so keep it on the nick the server confirmed.
+        """
+        irc.nick = nick
 
     def _handle_nick_changed_by_server(self):
         remove_user_from_game(self.event.author)

@@ -51,7 +51,7 @@
  - **Private chats:** in your earlier private messages, the player you wrote to now shows with their real spelling (not all lowercase) and their faction color, and your own nick is colored when you are the one receiving the message.
  - **Death reports:** a player's nick at the start of a death report keeps its exact spelling ("brzys died..." no longer becomes "Brzys died...").
  - **Death reports:** place names keep their capital letters, like "Camp near Destroyed House" instead of "Camp near destroyed house".
- - **Nick changes:** when a player changes their nick, the old nick no longer sometimes stays in the player list next to the new one, the player keeps their away status and IRC role (Operator, Voiced), and `/r` replies to their new nick. When you change your own nick in `Options`, you are no longer briefly listed twice.
+ - **Nick changes:** when a player changes their nick, the old nick no longer sometimes stays in the player list next to the new one, the player keeps their away status and IRC role (Operator, Voiced), and `/r` replies to their new nick. When you change your own nick in `Options`, you are no longer briefly listed twice. After a reconnect PySAIC could come back under your old nick while other players' apps and games still got your new one, so they saw a different nick than the one in the chat. It now reconnects with your current nick and asks the server for it back if needed.
  - **Connecting:** new installs no longer get a "No such nick/channel" error right after connecting. Your existing `server.yml` keeps the old line: change `MODE +x {nick}` to `MODE {nick} +x` under `commands` (or remove it) to get rid of the error.
 
 ## `0.3.0b17` - 2026-12-01
