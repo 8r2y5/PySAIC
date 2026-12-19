@@ -168,3 +168,4 @@ logging_conf.json
 *.db-shm
 *.db-wal
 *.pfx
+res/res_hashes.json

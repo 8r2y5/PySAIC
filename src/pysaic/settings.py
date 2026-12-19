@@ -80,9 +80,10 @@ def update_res_files(shipped_res: Path, app_data_res: Path) -> None:
         copied_hashes = {}
     if not isinstance(copied_hashes, dict):
         copied_hashes = {}
+    hashes_before = dict(copied_hashes)
 
     for shipped_file in shipped_res.iterdir():
-        if not shipped_file.is_file():
+        if not shipped_file.is_file() or shipped_file.name == RES_HASHES_FILE:
             continue
         installed_file = app_data_res / shipped_file.name
         if not installed_file.exists():
@@ -101,9 +102,11 @@ def update_res_files(shipped_res: Path, app_data_res: Path) -> None:
             shutil.copy2(shipped_file, installed_file)
             copied_hashes[shipped_file.name] = shipped_hash
 
-    hashes_path.write_text(
-        json.dumps(copied_hashes, indent=1, sort_keys=True), encoding="utf-8"
-    )
+    if copied_hashes != hashes_before or not hashes_path.exists():
+        hashes_path.write_text(
+            json.dumps(copied_hashes, indent=1, sort_keys=True),
+            encoding="utf-8",
+        )
 
 
 RES_PATH = (GAMEDATA_PATH / ".." / "res").resolve()
