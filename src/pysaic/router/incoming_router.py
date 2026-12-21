@@ -39,6 +39,7 @@ from pysaic.settings import (
 from pysaic.state import State
 from pysaic.ui.app import App
 from pysaic.ui.history.renderer import faction_tag
+from pysaic.use_cases.avatar import avatar_of_other_player
 from pysaic.use_cases.block_patterns import (
     blocked_nick_entry,
     first_blocking_pattern,
@@ -466,7 +467,9 @@ class IncomingRouter(Router):
 
         user = self.chat_users.get(author, ChatUser(name=author))
         # Rely on ChatUser.avatar property for validation and calculation
-        avatar = saic_sync.avatar
+        avatar = avatar_of_other_player(
+            saic_sync.avatar, user.faction.value, author
+        )
 
         if user.location != location:
             should_update = True
@@ -681,6 +684,8 @@ class IncomingRouter(Router):
             return
 
         user = self.chat_users.get(nick)
+        faction = user.faction if user else ChatUser(name=nick).faction
+        avatar = avatar_of_other_player(avatar, faction.value, nick)
         if user is None:
             logger.debug("Creating new user %r with avatar %r", nick, avatar)
             user = ChatUser(name=nick, in_game=True, avatar=avatar)

@@ -11,6 +11,7 @@ from random import choice, choices
 from typing import Dict, List, NamedTuple, Optional, Self
 
 from pysaic.config import Config
+from pysaic.constants import PYSAIC_ICON_PLAYER
 from pysaic.entities import ChatUser, ChatUsers, TravelInfo
 from pysaic.enums import (
     AvatarEnum,
@@ -144,6 +145,8 @@ class Player(ChatUser):
                 self.faction.value, self.name
             )
             if self.config.avatar == AvatarEnum.player
+            # our own texture name means nothing in other players' games
+            or self.config.current_avatar == PYSAIC_ICON_PLAYER
             else self.config.current_avatar
         )
 

@@ -95,6 +95,17 @@ def parse_icon_id(
     return icon_type, static_faction_value, avatar_number, True
 
 
+def avatar_of_other_player(avatar: Optional[str], faction, nick: str):
+    """
+    pysaic_icon_player names each player's OWN avatar texture, so if someone
+    else sends it, our game would draw our avatar for them. They get their
+    faction and nick based icon instead.
+    """
+    if avatar == PYSAIC_ICON_PLAYER:
+        return calculate_icon_based_on_faction_and_name(faction, nick)
+    return avatar
+
+
 @lru_cache()
 def is_icon_valid(avatar_id: Optional[str]) -> bool:
     if not isinstance(avatar_id, str):

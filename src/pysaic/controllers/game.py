@@ -212,6 +212,14 @@ def add_message_history(history: Iterable[HistoryEntry], clear: bool = True):
         add_to_crc_input_file("HistoryClear")
     for entry in history:
         source, me, message_content = entry.source, entry.me, entry.content
+        metadata = _get_message_metadata(
+            entry.message_type, me, message_content
+        )
+        if entry.message_type == HistoryMessageEnum.dm_to:
+            # our own DM: drawn as "me -> partner" with our avatar, so the
+            # line carries our details and the partner goes in metadata
+            metadata = _get_message_metadata(entry.message_type, source)
+            source = me
         add_to_crc_input_file(
             "/".join(
                 (
@@ -224,9 +232,7 @@ def add_message_history(history: Iterable[HistoryEntry], clear: bool = True):
                     str(source.rank),
                     str(me.name in message_content),
                     parsed_mode_to_name(source.irc_mode),
-                    _get_message_metadata(
-                        entry.message_type, me, message_content
-                    ),
+                    metadata,
                     message_content,
                 )
             )

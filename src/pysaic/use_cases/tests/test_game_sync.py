@@ -136,6 +136,23 @@ def test_other_peoples_messages_from_the_gap_are_shown_as_new(state):
     assert state.game_away_since is None
 
 
+def test_our_dm_history_line_carries_our_avatar(state):
+    partner = ChatUser("ann", avatar="ann_icon")
+    with patch("pysaic.state.datetime") as fake_datetime:
+        fake_datetime.now.return_value = T0
+        state.add_message(HistoryMessageEnum.dm_to, partner, "hello")
+
+    send_history_to_game(state)
+
+    fields = _lines(state)[1].split("/")
+    # nick and avatar are ours, the partner is in the metadata
+    our_avatar = str(state.player.create_chat_user().avatar)
+    assert fields[3:5] == ["me", our_avatar]
+    assert our_avatar != "ann_icon"
+    assert fields[-2] == "dm_to,ann"
+    assert fields[-1] == "hello"
+
+
 def test_only_the_newest_missed_pop_up_with_a_count_line(state):
     state.game_away_since = T0
     total = MISSED_MESSAGES_POPUP_LIMIT + 4

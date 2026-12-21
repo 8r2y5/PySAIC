@@ -133,7 +133,8 @@ end
 
 function historyToPrivateHandler(time, message, highlight, name, faction, icon_id, message_params, reputation, rank, user_type)
 	local icon = handle_icon(name, faction, icon_id, user_type)
-	local title = message_params .. " -> " .. name
+	-- since 1.0.0 the app sends our own details with the partner in params
+	local title = name .. " -> " .. message_params
 	local text = pysaic_config.QUERY_COLOR .. message
 	add_message_to_history(icon, title, text, reputation, rank, name, time)
 end
