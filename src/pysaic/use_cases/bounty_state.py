@@ -25,6 +25,7 @@ from typing import Iterator, Mapping, Optional
 
 from pysaic.enums import RankEnum, ReputationEnum
 from pysaic.use_cases.bounty_pricing import (
+    BASE_PRICE,
     FACTION_MULTIPLIERS,
     MAX_SIZE,
     TIER_MULTIPLIERS,
@@ -96,6 +97,7 @@ def price_for_target(
     size: int,
     mode: LocationMode,
     follow: bool = False,
+    base_price: int = BASE_PRICE,
 ) -> Optional[BountyPrice]:
     """None while the cache is stale or the contract can't be offered."""
     if info is None:
@@ -113,6 +115,7 @@ def price_for_target(
         size=size,
         mode=mode,
         follow=follow,
+        base_price=base_price,
     )
 
 
@@ -348,10 +351,3 @@ class BountyContractStore:
             for contract in self._contracts.values()
             if contract.is_open
         )
-
-    def open_from_sender(self, sender_user: str) -> list[BountyContract]:
-        return [
-            contract
-            for contract in self.open_contracts()
-            if contract.sender_user == sender_user
-        ]

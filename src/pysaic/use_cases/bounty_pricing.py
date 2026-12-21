@@ -223,10 +223,12 @@ def calculate_price(
     size: int,
     mode: LocationMode,
     follow: bool = False,
+    base_price: int = BASE_PRICE,
 ) -> Optional[BountyPrice]:
     """
     The price of one contract, or None when it can't be offered
-    (unknown value, excluded map, size out of range).
+    (unknown value, excluded map, size out of range). The target's rules
+    can set their own base price.
     """
     if not isinstance(size, int) or not 1 <= size <= MAX_SIZE:
         return None
@@ -247,14 +249,6 @@ def calculate_price(
     if missing:
         logger.debug("No bounty price, missing: %s", missing)
         return None
-    return with_base_price(multipliers, BASE_PRICE)
-
-
-def with_base_price(
-    multipliers: tuple[tuple[str, float], ...], base_price: int
-) -> BountyPrice:
-    """The base price times every multiplier, capped at PRICE_CAP. The
-    target's rules can set their own base price."""
     total = float(base_price)
     for _, value in multipliers:
         total *= value

@@ -3,6 +3,7 @@
 through captured CTCPs, with the game calls patched.
 """
 
+import time
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -10,6 +11,7 @@ import inject
 import pytest
 
 from pysaic.config import Config
+from pysaic.controllers import game as game_controller
 from pysaic.entities import (
     ChatUser,
     IncomingQueue,
@@ -22,6 +24,7 @@ from pysaic.state import State
 from pysaic.use_cases import bounty_protocol as protocol
 from pysaic.use_cases.bounty_protocol import (
     BountyBook,
+    common,
     handle_bounty_command,
     handle_dialog_line,
     handle_game_status,
@@ -120,14 +123,12 @@ def network(tmp_path):
     inject.clear_and_configure(binder)
     with (
         patch.object(
-            protocol.game_controller,
+            game_controller,
             "send_bounty_line_to_game",
             side_effect=lambda line: net.lines_to_game.append(line),
         ),
-        patch.object(
-            protocol.game_controller, "remove_money_from_player"
-        ) as pay,
-        patch.object(protocol.game_controller, "add_money_to_user") as refund,
+        patch.object(game_controller, "remove_money_from_player") as pay,
+        patch.object(game_controller, "add_money_to_user") as refund,
     ):
         net.pay = pay
         net.refund = refund
@@ -438,7 +439,7 @@ def test_ttl_refund(network, monkeypatch):
     network.target.bounty_info = parse_info(GOOD_INFO, now=1.0)
     network.target.is_game_running = True
     with patch.object(
-        protocol.game_controller,
+        game_controller,
         "send_bounty_line_to_game",
         return_value=False,
     ):
@@ -447,7 +448,7 @@ def test_ttl_refund(network, monkeypatch):
     contract = next(iter(network.target.bounty.store.open_contracts()))
     assert contract.status == ContractStatus.accepted
     later = contract.created_at + 61 * 60
-    monkeypatch.setattr(protocol.time, "time", lambda: later)
+    monkeypatch.setattr(time, "time", lambda: later)
     protocol.expire_contracts(
         state=network.target, config=network.target.test_config
     )
@@ -459,7 +460,7 @@ def test_sender_that_cannot_pay_cancels(network):
     network.pay.return_value = False
     bounty(network, "Fox duty veteran")
     with patch.object(
-        protocol.game_controller,
+        game_controller,
         "send_bounty_line_to_game",
         return_value=False,
     ):
@@ -468,7 +469,7 @@ def test_sender_that_cannot_pay_cancels(network):
 
 
 def test_self_bounty_needs_the_dev_switch(network, monkeypatch):
-    monkeypatch.setattr(protocol, "DEBUG", False)
+    monkeypatch.setattr(common, "DEBUG", False)
     handle_bounty_command(
         "Wolf duty alpha",
         state=network.sender,
@@ -479,9 +480,9 @@ def test_self_bounty_needs_the_dev_switch(network, monkeypatch):
 
 def test_debug_flag_allows_a_self_bounty(monkeypatch):
     config = SimpleNamespace(bounty_self_test=False)
-    monkeypatch.setattr(protocol, "DEBUG", True)
+    monkeypatch.setattr(common, "DEBUG", True)
     assert protocol.self_test_allowed(config)
-    monkeypatch.setattr(protocol, "IS_FROZEN", True)
+    monkeypatch.setattr(common, "IS_FROZEN", True)
     assert not protocol.self_test_allowed(config)
 
 
@@ -497,7 +498,7 @@ def test_self_bounty_runs_the_whole_flow(network):
 
 
 def test_self_bounty_never_in_the_exe(network, monkeypatch):
-    monkeypatch.setattr(protocol, "IS_FROZEN", True)
+    monkeypatch.setattr(common, "IS_FROZEN", True)
     network.sender.test_config.bounty_self_test = True
     handle_bounty_command(
         "Wolf duty alpha",
@@ -607,7 +608,7 @@ def test_ttl_calls_off_a_waiting_contract_in_the_game(network, monkeypatch):
     bounty(network, "confirm")
     contract = only_contract(network)
     later = contract.created_at + 61 * 60
-    monkeypatch.setattr(protocol.time, "time", lambda: later)
+    monkeypatch.setattr(time, "time", lambda: later)
     protocol.expire_contracts(
         state=network.target, config=network.target.test_config
     )
@@ -620,7 +621,7 @@ def test_ttl_calls_off_a_waiting_contract_in_the_game(network, monkeypatch):
 
 def test_follow_never_expires(network, monkeypatch):
     with patch.object(
-        protocol.game_controller,
+        game_controller,
         "send_bounty_line_to_game",
         return_value=False,
     ):
@@ -628,7 +629,7 @@ def test_follow_never_expires(network, monkeypatch):
         bounty(network, "confirm")
     contract = only_contract(network)
     later = contract.created_at + 24 * 60 * 60
-    monkeypatch.setattr(protocol.time, "time", lambda: later)
+    monkeypatch.setattr(time, "time", lambda: later)
     protocol.expire_contracts(
         state=network.target, config=network.target.test_config
     )
@@ -831,7 +832,7 @@ def test_offer_with_a_bad_breakdown_is_ignored(network):
 
 def test_flavour_for_both_sides(network):
     with patch.object(
-        protocol,
+        common,
         "load_by_key",
         return_value=["The $faction came for $target in $map."],
     ):
@@ -852,7 +853,7 @@ def test_flavour_for_both_sides(network):
 
 
 def test_missing_flavour_file_is_quiet(network):
-    with patch.object(protocol, "load_by_key", side_effect=OSError):
+    with patch.object(common, "load_by_key", side_effect=OSError):
         assert protocol.flavour_line("dolg", "Fox", "l01_escape") is None
 
 
@@ -944,7 +945,7 @@ def test_next_squad_waits_for_the_gap(network, monkeypatch):
         cooldown_minutes=0,
     )
     clock = [1_000_000.0]
-    monkeypatch.setattr(protocol.time, "time", lambda: clock[0])
+    monkeypatch.setattr(time, "time", lambda: clock[0])
 
     def spawn_lines():
         return [line for line in network.lines_to_game if "/Spawn/" in line]
@@ -976,7 +977,7 @@ def test_no_gap_sends_the_next_squad_right_away(network, monkeypatch):
         cooldown_minutes=0,
     )
     clock = [1_000_000.0]
-    monkeypatch.setattr(protocol.time, "time", lambda: clock[0])
+    monkeypatch.setattr(time, "time", lambda: clock[0])
     for _ in range(2):
         bounty(network, "Fox duty veteran")
         bounty(network, "confirm")
@@ -1000,7 +1001,7 @@ def test_a_queued_contract_is_not_refunded_while_others_hunt(
         cooldown_minutes=0,
     )
     clock = [1_000_000.0]
-    monkeypatch.setattr(protocol.time, "time", lambda: clock[0])
+    monkeypatch.setattr(time, "time", lambda: clock[0])
     for _ in range(3):
         bounty(network, "Fox duty veteran")
         bounty(network, "confirm")
@@ -1081,7 +1082,7 @@ def test_each_contract_keeps_its_rules_settings(network, monkeypatch):
     }
     network.target.test_config.bounty_rule_profile = "Mine"
     clock = [1_000_000.0]
-    monkeypatch.setattr(protocol.time, "time", lambda: clock[0])
+    monkeypatch.setattr(time, "time", lambda: clock[0])
     for order in ("Fox duty veteran", "Fox duty alpha", "Fox duty veteran"):
         bounty(network, order)
         bounty(network, "confirm")

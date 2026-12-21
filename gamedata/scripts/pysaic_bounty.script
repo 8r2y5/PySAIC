@@ -41,6 +41,7 @@ local MIN_GROUP_ANGLE = math.pi / 3       -- 60 degrees between wave directions
 local DESPAWN_AFTER_MS = 30 * 60 * 1000   -- play time
 local TICK_MS = 2000
 local SNAPSHOT_MAX_AGE_MS = 1000          -- hit snapshot must be this fresh to be restored
+local SNAPSHOT_REUSE_MS = 250             -- hits closer together share one snapshot
 local NEXT_MAP_DELAY_MS = 90000           -- Next map: spawn this long after arriving
 local MIN_ENTRANCE_DISTANCE = 60          -- entrance spawn points (next map, small/underground maps)
 local MODES = { current = true, next = true, map = true }
@@ -77,6 +78,8 @@ local sleeping = false
 local member_contract = {}   -- npc id -> contract id (online members, rebuilt on tick)
 local hostile_done = {}      -- npc id -> true once goodwill was forced
 local hit_snapshots = {}     -- npc id -> snapshot of actor relations
+local last_hit_log = {}   -- npc id -> time_global of the last hit written to the log
+local last_mutant_hit = {}   -- npc id -> time_global of the last hit taken from a mutant
 local last_info = nil        -- last Info line sent to PySAIC
 local entrance_cache = {}    -- level name -> level changer positions on it
 
@@ -641,12 +644,25 @@ function send_info(force)
 	send("Bounty/Info/%s", line)
 end
 
+-- forget NPCs that are no longer in any contract (despawned, cancelled, or
+-- their contract ended), so these tables don't grow all session
+local function forget_old_members()
+	for _, by_npc in ipairs({ hostile_done, hit_snapshots, last_hit_log, last_mutant_hit }) do
+		for npc_id in pairs(by_npc) do
+			if not member_contract[npc_id] then
+				by_npc[npc_id] = nil
+			end
+		end
+	end
+end
+
 local function tick()
 	member_contract = {}
 	send_info(false)
 	for contract_id, contract in pairs(contracts) do
 		update_contract(contract_id, contract)
 	end
+	forget_old_members()
 end
 
 -------------------------------------------------------------------------------
@@ -701,8 +717,6 @@ local function restore_snapshot(snapshot)
 	return true   -- one-shot time event
 end
 
-local last_hit_log = {}   -- npc id -> time_global of the last hit written to the log
-local last_mutant_hit = {}   -- npc id -> time_global of the last hit taken from a mutant
 
 -- bounty NPCs don't stop to hunt far-off mutants on the way to the target;
 -- close or attacking mutants and every NPC enemy are still fought
@@ -728,7 +742,11 @@ local function on_npc_before_hit(npc, shit, bone_id, flags)
 		last_mutant_hit[npc:id()] = now
 	end
 	if who and who:id() == AC_ID then
-		hit_snapshots[npc:id()] = take_snapshot()
+		-- hits don't change relations: a burst reuses one fresh snapshot
+		local snapshot = hit_snapshots[npc:id()]
+		if not snapshot or now - snapshot.time > SNAPSHOT_REUSE_MS then
+			hit_snapshots[npc:id()] = take_snapshot()
+		end
 	end
 end
 

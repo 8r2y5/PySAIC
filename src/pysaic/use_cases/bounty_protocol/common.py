@@ -1,0 +1,341 @@
+"""Bounty CTCPs: constants, the book of quotes and contracts, and helpers
+shared by the sender, the target and the Place Bounty dialog."""
+
+import logging
+import random
+import re
+import sys
+import xml.etree.ElementTree as ET
+from dataclasses import dataclass, field
+from enum import StrEnum
+from typing import Optional
+
+import inject
+
+from pysaic.config import Config
+from pysaic.controllers import game as game_controller
+from pysaic.crc_strings.use_case import load_by_key
+from pysaic.entities import (
+    IncomingEvent,
+    IncomingQueue,
+    IrcUser,
+    OutgoingCTCP,
+    OutgoingQueue,
+)
+from pysaic.enums import IrcEvents, LocationEnum
+from pysaic.settings import DEBUG, PROJECT_PATH
+from pysaic.state import State
+from pysaic.use_cases.bounty import FACTION_NAMES
+from pysaic.use_cases.bounty_pricing import LocationMode
+from pysaic.use_cases.bounty_rules import ContractFacts
+from pysaic.use_cases.bounty_state import (
+    CONTRACT_ID_PATTERN,
+    BountyContractStore,
+)
+
+logger = logging.getLogger(__name__)
+
+
+CTCP_NAME = "SAICBOUNTY"
+
+
+PROTOCOL_VERSION = "1"
+
+
+MAX_CTCP_LENGTH = 200
+
+
+QUOTE_SECONDS = 60
+
+
+# a sender may ask this often (per user id); faster requests are dropped
+QUOTE_MIN_GAP_SECONDS = 3
+
+
+# open offers kept at once (an offer is not a contract)
+MAX_QUOTES = 20
+
+
+# the next map isn't known yet: priced as an ordinary (wild) map
+NEXT_MAP_PRICE_ID = ""
+
+
+NO_MAP = "-"
+
+
+MAP_ID_PATTERN = re.compile(r"^[a-z0-9_]{1,40}$")
+
+
+# the game keeps at most this many contracts (pysaic_bounty MAX_CONTRACTS)
+GAME_MAX_CONTRACTS = 8
+
+
+MAX_AGE_SECONDS = 86400
+
+
+# every refusal (rules, cooldown, full, bounties off) looks the same to the
+# sender: one of these at random, so it can't tell the reasons apart
+REFUSALS = (
+    "Nobody wants to take the contract currently.",
+    "No one is willing to go there for any price.",
+    "The stalkers you asked just shook their heads.",
+    "Nobody answered the call. Try again later.",
+)
+
+
+USAGE = (
+    "Usage: /bounty <nick> opens the Place Bounty window in game, or "
+    "/bounty <nick> <faction> <novice|advanced|veteran|alpha> "
+    "[size 1-20] [current|next|map:<map>] [follow], then /bounty confirm "
+    "or /bounty cancel"
+)
+
+
+IS_FROZEN = bool(getattr(sys, "frozen", False))
+
+
+REQUEST_ID_PATTERN = CONTRACT_ID_PATTERN
+
+
+NICK_PATTERN = re.compile(r"^[^\s/\x00-\x1f]{1,32}$")
+
+
+# the dialog numbers its requests: 1-9 digits
+ASK_PATTERN = re.compile(r"^[0-9]{1,9}$")
+
+
+# OFFER breakdown: rank, reputation, faction, tier, map, standing, size,
+# follow, overkill, each with 2 decimals
+BREAKDOWN_PATTERN = re.compile(
+    r"^[0-9]{1,3}\.[0-9]{2}(,[0-9]{1,3}\.[0-9]{2}){8}$"
+)
+
+
+FLAVOUR_FILE = "bounty_flavour.xml"
+
+
+class Action(StrEnum):
+    quote = "QUOTE"
+    offer = "OFFER"
+    no = "NO"
+    confirm = "CONFIRM"
+    accepted = "ACCEPTED"
+    cancel = "CANCEL"
+    status = "STATUS"
+    refund = "REFUND"
+
+
+@dataclass(frozen=True)
+class QuoteAsk:
+    """A valid QUOTE: what the sender asks for, before it's priced."""
+
+    request_id: str
+    faction: str
+    tier: str
+    size: int
+    mode: LocationMode
+    map_id: str
+    # the map the price is worked out for (Next map has its own price)
+    price_map: str
+    follow: bool
+    facts: ContractFacts
+
+
+@dataclass
+class Quote:
+    """An OFFER this target made; single use, short lived."""
+
+    contract_id: str
+    sender_nick: str
+    sender_user: str
+    faction: str
+    tier: str
+    size: int
+    mode: LocationMode
+    map_id: str
+    follow: bool
+    price: int
+    # what the target's rules are checked against (again on CONFIRM)
+    facts: ContractFacts
+    # the cache it was priced from: a new full PUT voids it
+    info_received_at: float
+    expires_at: float
+
+
+@dataclass
+class SentRequest:
+    """My /bounty, from QUOTE until ACCEPTED, NO or timeout."""
+
+    request_id: str
+    target: str
+    faction: str
+    tier: str
+    size: int
+    sent_at: float
+    mode: LocationMode = LocationMode.current_map
+    map_id: str = NO_MAP
+    follow: bool = False
+    contract_id: Optional[str] = None
+    price: Optional[int] = None
+    offered_at: Optional[float] = None
+    confirmed: bool = False
+    breakdown: str = ""
+    # set when the in-game dialog asked: answers go back to the game
+    dialog_ask: Optional[str] = None
+
+
+@dataclass
+class PaidContract:
+    """A contract I paid for; a refund is taken only once."""
+
+    target: str
+    price: int
+    finished: bool = False
+
+
+@dataclass
+class BountyBook:
+    store_path: object = None
+    quotes: dict[str, Quote] = field(default_factory=dict)
+    last_quote_request: dict[str, float] = field(default_factory=dict)
+    sent: Optional[SentRequest] = None
+    paid: dict[str, PaidContract] = field(default_factory=dict)
+    _store: Optional[BountyContractStore] = None
+
+    @property
+    def store(self) -> BountyContractStore:
+        if self._store is None:
+            self._store = BountyContractStore(
+                self.store_path or PROJECT_PATH / "bounty_contracts.json"
+            )
+            self._store.load()
+        return self._store
+
+
+def book(state: State) -> BountyBook:
+    if getattr(state, "bounty", None) is None:
+        state.bounty = BountyBook()
+    return state.bounty
+
+
+def self_test_allowed(config: Config) -> bool:
+    """Dev only: /bounty on yourself, with PYSAIC_DEBUG=1 or the
+    bounty_self_test config key. Never in a release (frozen) build."""
+    return (bool(config.bounty_self_test) or DEBUG) and not IS_FROZEN
+
+
+def sender_id(author: IrcUser) -> str:
+    """Per-sender limits count the IRC user (one per PC), not the nick."""
+    return (author.user or author.host or author.nick or "").lower()
+
+
+def _content(action: Action, *parts: object) -> str:
+    return f"{CTCP_NAME}.{action} {PROTOCOL_VERSION}/" + "/".join(
+        str(part) for part in parts
+    )
+
+
+def _send(state: State, target: str, action: Action, *parts: object):
+    content = _content(action, *parts)
+    if target.lower() == state.nick.lower():
+        # self-test: both sides are this app
+        logger.info("Bounty CTCP to myself: %s", content)
+        from pysaic.use_cases.bounty_protocol import handle_incoming_ctcp
+
+        handle_incoming_ctcp(
+            IrcUser(state.nick, "self", "self"), content, state=state
+        )
+        return
+    logger.info("Sending bounty CTCP to %s: %s", target, content)
+    outgoing_queue = inject.instance(OutgoingQueue)
+    outgoing_queue.put_nowait(
+        OutgoingCTCP(target=target, content=content, send_as=IrcEvents.PRIVMSG)
+    )
+
+
+def _info(text: str):
+    inject.instance(IncomingQueue).put_nowait(
+        IncomingEvent.create_information_event(text)
+    )
+
+
+def _faction_name(faction: str) -> str:
+    return FACTION_NAMES.get(faction, faction)
+
+
+def _squashed(text: str) -> str:
+    return re.sub(r"[\s_\-'.]", "", text).lower()
+
+
+def known_map_id(map_id: str) -> bool:
+    return (
+        bool(MAP_ID_PATTERN.match(map_id))
+        and map_id != LocationEnum.unknown.name
+        and map_id in LocationEnum.__members__
+    )
+
+
+def resolve_map(text: str) -> Optional[str]:
+    """Level id or map name from locations.yml -> level id."""
+    if known_map_id(text.lower()):
+        return text.lower()
+    wanted = _squashed(text)
+    for location in LocationEnum:
+        if location.name != LocationEnum.unknown.name and (
+            _squashed(str(location.value)) == wanted
+        ):
+            return location.name
+    return None
+
+
+def _map_name(map_id: str) -> str:
+    location = LocationEnum.__members__.get(map_id)
+    return str(location.value) if location is not None else map_id
+
+
+def _mode_text(mode: LocationMode, map_id: str, follow: bool) -> str:
+    match mode:
+        case LocationMode.next_map:
+            where = "waiting on their next map"
+        case LocationMode.specific_map:
+            where = f"waiting for them in {_map_name(map_id)}"
+        case _:
+            where = "on their current map"
+    return f"{where}, then following them across maps" if follow else where
+
+
+def flavour_line(faction: str, target: str, map_id: str) -> Optional[str]:
+    """A random line about the hired faction; pure flavour, may be None."""
+    try:
+        lines = [
+            line
+            for line in load_by_key(FLAVOUR_FILE, faction)
+            if line and not line.isspace()
+        ]
+    except (StopIteration, OSError, ET.ParseError):
+        logger.warning("No bounty flavour for %r", faction)
+        return None
+    if not lines:
+        return None
+    where = _map_name(map_id) if known_map_id(map_id) else "the Zone"
+    return (
+        random.choice(lines)
+        .strip()
+        .replace("$target", target)
+        .replace("$map", where)
+        .replace("$faction", _faction_name(faction))
+    )
+
+
+def _to_dialog(request: Optional[SentRequest], *parts: object) -> bool:
+    """Sends Bounty/<parts> to the dialog that asked; False if none did."""
+    if request is None or request.dialog_ask is None:
+        return False
+    game_controller.send_bounty_line_to_game(
+        "Bounty/" + "/".join(str(part) for part in parts)
+    )
+    return True
+
+
+def _dialog_refused(ask: str):
+    game_controller.send_bounty_line_to_game(f"Bounty/Refused/{ask}")

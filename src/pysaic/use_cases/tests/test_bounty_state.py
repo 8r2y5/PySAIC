@@ -102,9 +102,7 @@ def test_store_round_trip(tmp_path):
     assert again.mode == LocationMode.next_map
     assert again.follow
     assert again.price == 123_456
-    assert [
-        item.contract_id for item in loaded.open_from_sender("user-1")
-    ] == ["abc123"]
+    assert [item.contract_id for item in loaded.open_contracts()] == ["abc123"]
 
 
 def test_mark_spawned(tmp_path):
