@@ -40,14 +40,18 @@ def make_config(**changes):
         nick="",
         current_avatar="1",
         bounty_enabled=True,
-        bounty_max_contracts=3,
-        bounty_all_at_once=True,
-        bounty_next_squad_minutes=1,
-        bounty_cooldown_minutes=60,
-        bounty_ttl_minutes=60,
         bounty_self_test=False,
+        # no rules (not even Rostok), default settings
+        bounty_rule_profiles={"Open": {"rules": [], "settings": {}}},
+        bounty_rule_profile="Open",
     )
     return SimpleNamespace(**{**values, **changes})
+
+
+def use_settings(config, **settings):
+    """The profile in use ("Open", no rules) with these settings."""
+    profile = config.bounty_rule_profiles[config.bounty_rule_profile]
+    profile["settings"] = {**profile["settings"], **settings}
 
 
 def make_state(nick, tmp_path, **config_changes):
@@ -192,10 +196,33 @@ def test_refused_while_target_info_is_stale(network):
     assert network.notices[-1] in protocol.REFUSALS
 
 
-def test_refused_in_rostok(network):
+def test_default_profile_refuses_rostok(network):
+    network.target.test_config.bounty_rule_profiles = {}
     network.target.player.location = LocationEnum["l05_bar"]
     bounty(network, "Fox duty veteran")
     assert network.notices[-1] in protocol.REFUSALS
+
+
+def test_rostok_once_the_rule_is_removed(network):
+    network.target.player.location = LocationEnum["l05_bar"]
+    bounty(network, "Fox duty veteran")
+    assert network.sender.bounty.sent.contract_id is not None
+
+
+def test_default_profile_keeps_squads_out_of_rostok_later(network):
+    network.target.test_config.bounty_rule_profiles = {}
+    bounty(network, "Fox duty veteran follow")
+    bounty(network, "confirm")
+    assert network.lines_to_game[-1].endswith("/1/r&is:l05_bar")
+
+
+def test_squad_size_rule(network):
+    set_rules(network.target, [("size", "more_than", ["8"])])
+    bounty(network, "Fox duty veteran 9")
+    assert network.notices[-1] in protocol.REFUSALS
+    network.target.bounty.last_quote_request.clear()
+    bounty(network, "Fox duty veteran 8")
+    assert network.sender.bounty.sent.contract_id is not None
 
 
 def test_one_sender_may_fill_every_slot(network):
@@ -311,7 +338,6 @@ def test_offer_from_someone_else_is_ignored(network):
         "SAICBOUNTY.QUOTE 1/abc/dolg/alpha/4",
         "SAICBOUNTY.QUOTE 1/abc/dolg/alpha/4/map/-/0",
         "SAICBOUNTY.QUOTE 1/abc/dolg/alpha/4/map/nowhere/0",
-        "SAICBOUNTY.QUOTE 1/abc/dolg/alpha/4/map/l05_bar/0",
         "SAICBOUNTY.QUOTE 1/abc/dolg/alpha/4/sideways/-/0",
         "SAICBOUNTY.QUOTE 1/abc/dolg/alpha/4/current/-/2",
         "SAICBOUNTY.QUOTE 1/abc/dolg/alpha/4/current/-",
@@ -342,7 +368,7 @@ def test_quote_flood_is_dropped(network):
 
 
 def test_contract_limit_counts_every_sender(network):
-    network.target.test_config.bounty_max_contracts = 1
+    use_settings(network.target.test_config, max_contracts=1)
     bounty(network, "Fox duty veteran")
     bounty(network, "confirm")
     # someone else (other nick and user id) gets the same answer
@@ -433,13 +459,22 @@ def test_sender_that_cannot_pay_cancels(network):
     assert not list(network.target.bounty.store.open_contracts())
 
 
-def test_self_bounty_needs_the_dev_switch(network):
+def test_self_bounty_needs_the_dev_switch(network, monkeypatch):
+    monkeypatch.setattr(protocol, "DEBUG", False)
     handle_bounty_command(
         "Wolf duty alpha",
         state=network.sender,
         config=network.sender.test_config,
     )
     assert "yourself" in network.notices[-1]
+
+
+def test_debug_flag_allows_a_self_bounty(monkeypatch):
+    config = SimpleNamespace(bounty_self_test=False)
+    monkeypatch.setattr(protocol, "DEBUG", True)
+    assert protocol.self_test_allowed(config)
+    monkeypatch.setattr(protocol, "IS_FROZEN", True)
+    assert not protocol.self_test_allowed(config)
 
 
 def test_self_bounty_runs_the_whole_flow(network):
@@ -651,7 +686,7 @@ def test_bounty_with_a_nick_alone_opens_the_dialog(network):
     assert line.startswith("Bounty/Dialog/Fox/")
     maps = line.split("/")[3].split(",")
     assert "l01_escape" in maps and "zaton" in maps
-    assert "l05_bar" not in maps and "unknown" not in maps
+    assert "l05_bar" in maps and "unknown" not in maps
 
 
 def test_dialog_needs_a_target_in_game(network):
@@ -693,7 +728,6 @@ def test_dialog_refusal_goes_to_the_dialog(network):
         "Ask/4/Fox/dolg/veteran/8/current/-/2",
         "Ask/4/Fox/zombied/veteran/8/current/-/0",
         "Ask/4/Fox/dolg/veteran/99/current/-/0",
-        "Ask/4/Fox/dolg/veteran/8/map/l05_bar/0",
         "Ask/4/Nobody/dolg/veteran/8/current/-/0",
         "Pay/4",
     ],
@@ -790,17 +824,24 @@ def test_missing_flavour_file_is_quiet(network):
 # ---------------------------------------------------------------------------
 
 
-def set_rules(state, *conditions_per_rule):
+def set_rules(state, *conditions_per_rule, action="refuse"):
     state.test_config.bounty_rule_profiles = {
-        "Mine": [
-            {
-                "conditions": [
-                    {"field": field, "operator": operator, "values": values}
-                    for field, operator, values in conditions
-                ]
-            }
-            for conditions in conditions_per_rule
-        ]
+        "Mine": {
+            "rules": [
+                {
+                    "action": action,
+                    "conditions": [
+                        {
+                            "field": field,
+                            "operator": operator,
+                            "values": values,
+                        }
+                        for field, operator, values in conditions
+                    ],
+                }
+                for conditions in conditions_per_rule
+            ]
+        }
     }
     state.test_config.bounty_rule_profile = "Mine"
 
@@ -841,24 +882,30 @@ def test_map_rules_go_to_the_game_and_stay_locked(network):
     bounty(network, "Fox duty veteran next follow")
     bounty(network, "confirm")
     contract = next(iter(network.target.bounty.store.open_contracts()))
-    assert contract.map_rules == "is:l02_garbage"
-    assert network.lines_to_game[-1].endswith("/0/3/1/is:l02_garbage")
+    assert contract.map_rules == "r&is:l02_garbage"
+    assert network.lines_to_game[-1].endswith("/0/3/1/r&is:l02_garbage")
     # later changes don't touch an accepted contract
     set_rules(network.target, [("map", "is", ["zaton"])])
     network.target.test_config.bounty_enabled = False
-    assert contract.map_rules == "is:l02_garbage"
+    assert contract.map_rules == "r&is:l02_garbage"
 
 
 def test_one_squad_after_another(network):
-    network.target.test_config.bounty_all_at_once = False
+    use_settings(
+        network.target.test_config,
+        all_at_once=False,
+    )
     bounty(network, "Fox duty veteran")
     bounty(network, "confirm")
     assert network.lines_to_game[-1].endswith("/0/1/0/-")
 
 
 def test_next_squad_waits_for_the_gap(network, monkeypatch):
-    network.target.test_config.bounty_all_at_once = False
-    network.target.test_config.bounty_cooldown_minutes = 0
+    use_settings(
+        network.target.test_config,
+        all_at_once=False,
+        cooldown_minutes=0,
+    )
     clock = [1_000_000.0]
     monkeypatch.setattr(protocol.time, "time", lambda: clock[0])
 
@@ -885,9 +932,12 @@ def test_next_squad_waits_for_the_gap(network, monkeypatch):
 
 
 def test_no_gap_sends_the_next_squad_right_away(network, monkeypatch):
-    network.target.test_config.bounty_all_at_once = False
-    network.target.test_config.bounty_next_squad_minutes = 0
-    network.target.test_config.bounty_cooldown_minutes = 0
+    use_settings(
+        network.target.test_config,
+        all_at_once=False,
+        next_squad_minutes=0,
+        cooldown_minutes=0,
+    )
     clock = [1_000_000.0]
     monkeypatch.setattr(protocol.time, "time", lambda: clock[0])
     for _ in range(2):
@@ -906,9 +956,12 @@ def test_no_gap_sends_the_next_squad_right_away(network, monkeypatch):
 def test_a_queued_contract_is_not_refunded_while_others_hunt(
     network, monkeypatch
 ):
-    network.target.test_config.bounty_all_at_once = False
-    network.target.test_config.bounty_next_squad_minutes = 0
-    network.target.test_config.bounty_cooldown_minutes = 0
+    use_settings(
+        network.target.test_config,
+        all_at_once=False,
+        next_squad_minutes=0,
+        cooldown_minutes=0,
+    )
     clock = [1_000_000.0]
     monkeypatch.setattr(protocol.time, "time", lambda: clock[0])
     for _ in range(3):
@@ -932,8 +985,89 @@ def test_a_queued_contract_is_not_refunded_while_others_hunt(
     assert len(network.lines_to_game) == 3
 
 
+def test_accept_above_refuse(network):
+    # only Alpha squads on Cordon: accept Alpha, then refuse Cordon
+    rule_list = [
+        {
+            "action": "accept",
+            "conditions": [
+                {"field": "squad", "operator": "is", "values": ["alpha"]}
+            ],
+        },
+        {
+            "action": "refuse",
+            "conditions": [
+                {"field": "map", "operator": "is", "values": ["l01_escape"]}
+            ],
+        },
+    ]
+    network.target.test_config.bounty_rule_profiles = {
+        "Mine": {"rules": rule_list}
+    }
+    network.target.test_config.bounty_rule_profile = "Mine"
+    bounty(network, "Fox duty veteran")
+    assert network.notices[-1] in protocol.REFUSALS
+    network.target.bounty.last_quote_request.clear()
+    bounty(network, "Fox duty alpha")
+    assert network.sender.bounty.sent.contract_id is not None
+
+
 def test_broken_rules_in_the_config_never_block(network):
-    network.target.test_config.bounty_rule_profiles = {"Mine": ["junk", 7]}
+    network.target.test_config.bounty_rule_profiles = {
+        "Mine": {"rules": ["junk", 7], "settings": "junk"}
+    }
     network.target.test_config.bounty_rule_profile = "Mine"
     bounty(network, "Fox duty veteran")
     assert network.sender.bounty.sent.contract_id is not None
+
+
+def test_each_contract_keeps_its_rules_settings(network, monkeypatch):
+    # Alpha squads one after another, everything else all at once
+    slow = {"all_at_once": False, "next_squad_minutes": 5, "ttl_minutes": 9}
+    network.target.test_config.bounty_rule_profiles = {
+        "Mine": {
+            "rules": [
+                {
+                    "action": "accept",
+                    "conditions": [
+                        {
+                            "field": "squad",
+                            "operator": "is",
+                            "values": ["alpha"],
+                        }
+                    ],
+                    "settings": slow,
+                }
+            ],
+            "settings": {"cooldown_minutes": 0},
+        }
+    }
+    network.target.test_config.bounty_rule_profile = "Mine"
+    clock = [1_000_000.0]
+    monkeypatch.setattr(protocol.time, "time", lambda: clock[0])
+    for order in ("Fox duty veteran", "Fox duty alpha", "Fox duty veteran"):
+        bounty(network, order)
+        bounty(network, "confirm")
+        clock[0] += 5
+    spawns = [line for line in network.lines_to_game if "/Spawn/" in line]
+    # the veterans went at once; the alpha waits until nothing hunts
+    assert [line.split("/")[4] for line in spawns] == ["veteran", "veteran"]
+    alpha = next(
+        contract
+        for contract in network.target.bounty.store.open_contracts()
+        if contract.tier == "alpha"
+    )
+    assert (alpha.all_at_once, alpha.next_squad_minutes) == (False, 5)
+    assert alpha.ttl_minutes == 9
+    for line in spawns:
+        handle_game_status(
+            f"Wiped/{line.split('/')[2]}",
+            state=network.target,
+            config=network.target.test_config,
+        )
+    clock[0] += 5 * 60 + 1
+    protocol.dispatch_queued(
+        state=network.target, config=network.target.test_config
+    )
+    assert network.lines_to_game[-1].split("/")[4] == "alpha"
+    assert "/1/0/-" in network.lines_to_game[-1]

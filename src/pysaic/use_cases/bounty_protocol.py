@@ -58,19 +58,15 @@ from pysaic.entities import (
     OutgoingQueue,
 )
 from pysaic.enums import IrcEvents, LocationEnum
-from pysaic.settings import PROJECT_PATH
+from pysaic.settings import DEBUG, PROJECT_PATH
 from pysaic.state import State
 from pysaic.use_cases.bounty import FACTION_ALIASES, FACTION_NAMES, TIERS
-from pysaic.use_cases.bounty_pricing import (
-    EXCLUDED_MAPS,
-    MAX_SIZE,
-    PRICE_CAP,
-    LocationMode,
-)
+from pysaic.use_cases.bounty_pricing import MAX_SIZE, PRICE_CAP, LocationMode
 from pysaic.use_cases.bounty_rules import (
     ContractFacts,
-    active_rules,
-    first_blocking,
+    ProfileSettings,
+    active_profile,
+    decide,
     map_rules_for_game,
 )
 from pysaic.use_cases.bounty_state import (
@@ -214,8 +210,9 @@ def book(state: State) -> BountyBook:
 
 
 def self_test_allowed(config: Config) -> bool:
-    """Dev only: /bounty on yourself. Never in a release (frozen) build."""
-    return bool(config.bounty_self_test) and not IS_FROZEN
+    """Dev only: /bounty on yourself, with PYSAIC_DEBUG=1 or the
+    bounty_self_test config key. Never in a release (frozen) build."""
+    return (bool(config.bounty_self_test) or DEBUG) and not IS_FROZEN
 
 
 def sender_id(author: IrcUser) -> str:
@@ -378,11 +375,12 @@ def _resolve_target(target: str, state: State, config: Config):
 
 
 def dialog_maps() -> str:
-    """Maps the dialog offers for Specific map: every known map but Rostok."""
+    """Maps the dialog offers for Specific map: every known map (the
+    target's rules decide, Rostok included)."""
     return ",".join(
         location.name
         for location in LocationEnum
-        if known_map_id(location.name) and location.name not in EXCLUDED_MAPS
+        if known_map_id(location.name)
     )
 
 
@@ -641,9 +639,9 @@ def _bounties_on(config: Config, author: IrcUser, state: State) -> bool:
     return bool(config.bounty_enabled)
 
 
-def max_contracts(config: Config) -> int:
+def max_contracts(settings: ProfileSettings) -> int:
     """Open contracts I take at once; the game holds at most 8."""
-    return min(max(1, int(config.bounty_max_contracts)), GAME_MAX_CONTRACTS)
+    return min(settings.max_contracts, GAME_MAX_CONTRACTS)
 
 
 def last_squad_ended(store: BountyContractStore) -> float:
@@ -658,39 +656,41 @@ def last_squad_ended(store: BountyContractStore) -> float:
     )
 
 
-def cooldown_until(store: BountyContractStore, config: Config) -> float:
-    """Cooldown starts when a contract ends (squad wiped out or gone)."""
+def cooldown_until(
+    store: BountyContractStore, settings: ProfileSettings
+) -> float:
+    """Cooldown starts when a contract ends (squad wiped out or gone); the
+    rule that would accept the new squad says how long it is."""
     ended = last_squad_ended(store)
     if not ended:
         return 0.0
-    return ended + max(0, int(config.bounty_cooldown_minutes)) * 60
+    return ended + settings.cooldown_minutes * 60
 
 
 def next_squad_due(
-    store: BountyContractStore, config: Config, now: float
+    store: BountyContractStore, contract: BountyContract, now: float
 ) -> bool:
-    """One after another: nothing out there, and the gap after the last
-    squad has passed (0 minutes = right away)."""
+    """One after another: nothing out there, and the contract's gap after
+    the last squad has passed (0 minutes = right away)."""
     if any(
-        contract.status == ContractStatus.active
-        for contract in store.open_contracts()
+        other.status == ContractStatus.active
+        for other in store.open_contracts()
     ):
         return False
-    gap = max(0, int(config.bounty_next_squad_minutes)) * 60
-    return now >= last_squad_ended(store) + gap
+    return now >= last_squad_ended(store) + contract.next_squad_minutes * 60
 
 
 def _can_take(
     store: BountyContractStore,
-    config: Config,
+    settings: ProfileSettings,
     now: float,
     self_test: bool = False,
 ) -> bool:
     # the only limit is how many contracts I hold, whoever sent them:
     # nicks, saves and users can be changed, so nothing counts per sender
-    if not self_test and now < cooldown_until(store, config):
+    if not self_test and now < cooldown_until(store, settings):
         return False
-    return len(list(store.open_contracts())) < max_contracts(config)
+    return len(list(store.open_contracts())) < max_contracts(settings)
 
 
 def _price_quote(fields_: list[str], state: State):
@@ -739,7 +739,6 @@ def _price_quote(fields_: list[str], state: State):
         faction=faction,
         size=int(size_text),
         follow=follow,
-        where=mode,
         my_rank=player.rank,
         my_reputation=player.reputation,
     )
@@ -777,14 +776,14 @@ def _target_quote(
         priced is None
         or not _bounties_on(config, author, state)
         or not state.is_game_running
-        or not _can_take(
-            bounty_book.store, config, now, _is_myself(author, state)
-        )
     ):
         _send(state, author.nick, Action.no, request_id)
         return
     _, faction, tier, size, mode, map_id, follow, price, facts = priced
-    if first_blocking(active_rules(config), facts) is not None:
+    settings = decide(active_profile(config), facts)
+    if settings is None or not _can_take(
+        bounty_book.store, settings, now, _is_myself(author, state)
+    ):
         _send(state, author.nick, Action.no, request_id)
         return
     # a new request replaces the asker's old offer; old offers expire
@@ -841,14 +840,14 @@ def _target_confirm(
         or info is None
         or info.received_at != quote.info_received_at
         or not _bounties_on(config, author, state)
-        or not _can_take(
-            bounty_book.store, config, now, _is_myself(author, state)
-        )
     ):
         _send(state, author.nick, Action.no, contract_id)
         return
-    rules = active_rules(config)
-    if first_blocking(rules, quote.facts) is not None:
+    profile = active_profile(config)
+    settings = decide(profile, quote.facts)
+    if settings is None or not _can_take(
+        bounty_book.store, settings, now, _is_myself(author, state)
+    ):
         _send(state, author.nick, Action.no, contract_id)
         return
     contract = BountyContract(
@@ -863,7 +862,11 @@ def _target_confirm(
         follow=quote.follow,
         price=quote.price,
         # locked now: later rule or profile changes don't touch it
-        map_rules=map_rules_for_game(rules, quote.facts),
+        map_rules=map_rules_for_game(profile, quote.facts),
+        max_contracts=max_contracts(settings),
+        all_at_once=settings.all_at_once,
+        next_squad_minutes=settings.next_squad_minutes,
+        ttl_minutes=settings.ttl_minutes,
     )
     if not bounty_book.store.add(contract):
         _send(state, author.nick, Action.no, contract_id)
@@ -895,11 +898,8 @@ def dispatch_queued(state: State, config: Config) -> None:
     """Sends accepted contracts to the game (retried while it's away)."""
     store = book(state).store
     now = time.time()
-    # how many squads hunt at once: all, or one after another
-    one_by_one = not config.bounty_all_at_once
-    if one_by_one and not next_squad_due(store, config, now):
-        return
-    limit = 1 if one_by_one else max_contracts(config)
+    # each contract keeps how its rule wanted it: with the others at once,
+    # or one after another (nothing else out, then a gap)
     waiting = sorted(
         (
             contract
@@ -909,6 +909,10 @@ def dispatch_queued(state: State, config: Config) -> None:
         key=lambda contract: contract.created_at,
     )
     for contract in waiting:
+        one_by_one = not contract.all_at_once
+        if one_by_one and not next_squad_due(store, contract, now):
+            continue
+        limit = 1 if one_by_one else contract.max_contracts
         age = int(min(max(now - contract.created_at, 0), MAX_AGE_SECONDS))
         line = (
             f"Bounty/Spawn/{contract.contract_id}/{contract.faction}/"
@@ -919,8 +923,6 @@ def dispatch_queued(state: State, config: Config) -> None:
         if game_controller.send_bounty_line_to_game(line) is False:
             return
         store.set_status(contract.contract_id, ContractStatus.active)
-        if one_by_one:
-            return
 
 
 def _cancel_with_refund(state: State, contract: BountyContract):
@@ -1005,13 +1007,14 @@ def expire_contracts(state: State, config: Config) -> None:
     time starts again whenever a squad ends, so a contract waiting its
     turn in the queue isn't refunded while the squads before it hunt."""
     now = time.time()
-    ttl = max(1, int(config.bounty_ttl_minutes)) * 60
     store = book(state).store
     ended = last_squad_ended(store)
     for contract in list(store.open_contracts()):
         if contract.follow:
             continue  # Follow never expires
-        if now - max(contract.created_at, ended) <= ttl:
+        if now - max(contract.created_at, ended) <= (
+            contract.ttl_minutes * 60
+        ):
             continue
         if contract.status == ContractStatus.accepted:
             _cancel_with_refund(state, contract)

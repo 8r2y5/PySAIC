@@ -34,7 +34,7 @@ Beyond basic chat, PySAIC adds deep gameplay integration—including **cross-mod
 - **Bounty squads**
   - Pay rubles to send a hostile squad after another player: `/bounty [nick]`, or right-click a player in the in-game chat window and pick **Place bounty**. In the window that opens, choose where the squad waits (current map, next map or a map you pick), whether it follows the player across maps, the faction, the squad and its size (1 to 20).
   - The price comes from the hunted player's game and shows how it was worked out. You pay only when their game accepts, and get your money back if the squad can't come.
-  - Bounties on you are off until you tick **Let other players send bounty squads after me** in `Options` -> `Gameplay` -> **Bounty squads**, where you also set how many squads may hunt you at once, whether they come all at once or one after another, and rules for which squads you refuse (kept in profiles you can switch). Rostok is always safe.
+  - Bounties on you are off until you tick **Let other players send bounty squads after me** in `Options` -> `Gameplay` -> **Bounty squads**, Then press **Bounty rules**: the Default profile keeps squads out of Rostok and can't be changed, so make your own copy and add Refuse or Accept rules for maps, squads, factions, squad size and more. Each Accept rule sets how many squads may hunt you at once, whether they come one after another, and the pauses.
 - **Money Transfer**
   - Send money to other players in-game with `/pay`.
 - **Private Messaging**

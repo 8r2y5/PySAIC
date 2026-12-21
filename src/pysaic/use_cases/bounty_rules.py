@@ -1,16 +1,26 @@
 """
-Bounty rules: what the hunted player refuses, built from drop-downs.
+Bounty rules: which squads the hunted player accepts, built from drop-downs.
 
-A rule blocks a contract when all its conditions are true. Rules live in
-named profiles (config.bounty_rule_profiles); the active one is
-config.bounty_rule_profile. Everything read from the config is validated
-here: a broken entry is dropped, never trusted.
+A profile is an ordered list of rules and a last "Everything else" rule.
+Each rule is "Refuse when" or "Accept when" plus lines joined by "and" or
+"or" ("and" binds tighter: a and b or c = (a and b) or c). Rules are read
+from the top: the first one that holds decides; if none does, Everything
+else decides. Accepting carries the settings for that squad: how many
+squads at once, all at once or one after another, the pause after a squad
+is gone and when an unspawned squad is refunded.
 
-When a contract is accepted, the rules that could still block it on another
-map (Next map, Follow, carry-over) are saved with it as map conditions and
-sent to the game. Changing rules or profiles later never touches it.
+"Default" is built in and read-only: one rule, Refuse when Map is Rostok,
+and Everything else accepted with the default settings. Players make their own profiles (stored in
+config.bounty_rule_profiles; the chosen one is config.bounty_rule_profile).
+Everything read from the config is validated here: a broken entry is
+dropped, never trusted.
+
+When a contract is accepted, the rules that could still decide it on another
+map (Next map, Follow) are sent to the game with it, in order. Changing
+rules or profiles later never touches it.
 """
 
+import dataclasses
 import logging
 from dataclasses import dataclass
 from enum import StrEnum
@@ -18,7 +28,7 @@ from typing import Iterable, Optional
 
 from pysaic.enums import LocationEnum, RankEnum, ReputationEnum
 from pysaic.use_cases.bounty import FACTION_NAMES, TIERS
-from pysaic.use_cases.bounty_pricing import MAX_SIZE, LocationMode
+from pysaic.use_cases.bounty_pricing import MAX_SIZE
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +46,6 @@ class RuleField(StrEnum):
     faction = "faction"
     size = "size"
     follow = "follow"
-    where = "where"
     my_rank = "my_rank"
     my_reputation = "my_reputation"
 
@@ -47,6 +56,12 @@ class Operator(StrEnum):
     at_least = "at_least"
     below = "below"
     more_than = "more_than"
+    less_than = "less_than"
+
+
+class Action(StrEnum):
+    refuse = "refuse"
+    accept = "accept"
 
 
 RANKS = tuple(rank.name for rank in RankEnum if rank != RankEnum.unknown)
@@ -55,8 +70,9 @@ REPUTATIONS = tuple(
     for reputation in ReputationEnum
     if reputation != ReputationEnum.unknown
 )
-SIZES = tuple(str(size) for size in range(0, MAX_SIZE))
-MODES = tuple(mode.value for mode in LocationMode)
+SIZES = tuple(str(size) for size in range(1, MAX_SIZE + 1))
+LISTS = (Operator.is_, Operator.is_not)
+ORDERS = (Operator.at_least, Operator.below)
 
 
 def map_ids() -> tuple[str, ...]:
@@ -67,28 +83,15 @@ def map_ids() -> tuple[str, ...]:
     )
 
 
-# field -> (operators, allowed values (callable for maps), many values?)
+# field -> (operators, allowed values (callable: maps load late))
 FIELDS = {
-    RuleField.map: ((Operator.is_, Operator.is_not), map_ids, True),
-    RuleField.squad: ((Operator.is_, Operator.at_least), lambda: TIERS, True),
-    RuleField.faction: (
-        (Operator.is_, Operator.is_not),
-        lambda: tuple(FACTION_NAMES),
-        True,
-    ),
-    RuleField.size: ((Operator.more_than,), lambda: SIZES, False),
-    RuleField.follow: ((Operator.is_,), lambda: ("on", "off"), False),
-    RuleField.where: ((Operator.is_, Operator.is_not), lambda: MODES, True),
-    RuleField.my_rank: (
-        (Operator.below, Operator.at_least),
-        lambda: RANKS,
-        False,
-    ),
-    RuleField.my_reputation: (
-        (Operator.below, Operator.at_least),
-        lambda: REPUTATIONS,
-        False,
-    ),
+    RuleField.map: (LISTS, map_ids),
+    RuleField.squad: (LISTS + ORDERS, lambda: TIERS),
+    RuleField.faction: (LISTS, lambda: tuple(FACTION_NAMES)),
+    RuleField.size: ((Operator.more_than, Operator.less_than), lambda: SIZES),
+    RuleField.follow: ((Operator.is_,), lambda: ("on", "off")),
+    RuleField.my_rank: (ORDERS, lambda: RANKS),
+    RuleField.my_reputation: (ORDERS, lambda: REPUTATIONS),
 }
 ORDERED = {
     RuleField.squad: TIERS,
@@ -97,11 +100,61 @@ ORDERED = {
 }
 
 
+def takes_many(field: RuleField, operator: Operator) -> bool:
+    """Lists ("is Cordon, Garbage") for is / is not; one value otherwise.
+    Follow is on or off."""
+    return field != RuleField.follow and operator in LISTS
+
+
+# setting -> (lowest, highest); all_at_once is the only flag
+SETTING_LIMITS = {
+    "max_contracts": (1, 8),
+    "next_squad_minutes": (0, 60),
+    "cooldown_minutes": (0, 1440),
+    "ttl_minutes": (1, 1440),
+}
+
+
+@dataclass(frozen=True)
+class ProfileSettings:
+    max_contracts: int = 3
+    all_at_once: bool = True
+    next_squad_minutes: int = 1
+    cooldown_minutes: int = 60
+    ttl_minutes: int = 60
+
+    @classmethod
+    def from_dict(cls, data) -> "ProfileSettings":
+        """Missing or broken values take the default; numbers are kept
+        within SETTING_LIMITS."""
+        defaults = cls()
+        if not isinstance(data, dict):
+            return defaults
+        values = {}
+        for name, (low, high) in SETTING_LIMITS.items():
+            value = data.get(name)
+            if isinstance(value, bool) or not isinstance(value, int):
+                value = getattr(defaults, name)
+            values[name] = min(max(value, low), high)
+        all_at_once = data.get("all_at_once")
+        values["all_at_once"] = (
+            all_at_once
+            if isinstance(all_at_once, bool)
+            else defaults.all_at_once
+        )
+        return cls(**values)
+
+    def to_dict(self) -> dict:
+        return dataclasses.asdict(self)
+
+
 @dataclass(frozen=True)
 class Condition:
     field: RuleField
     operator: Operator
     values: tuple[str, ...]
+    # joined to the line above by "or" (else "and"; the first line: neither)
+    or_before: bool = False
 
     @classmethod
     def from_dict(cls, data) -> Optional["Condition"]:
@@ -113,11 +166,15 @@ class Condition:
         except ValueError:
             return None
         values = data.get("values")
-        operators, allowed, many = FIELDS[field]
+        join = data.get("join", "and")
+        if join not in ("and", "or"):
+            return None
+        operators, allowed = FIELDS[field]
+        most = MAX_VALUES if takes_many(field, operator) else 1
         if (
             operator not in operators
             or not isinstance(values, list)
-            or not 1 <= len(values) <= (MAX_VALUES if many else 1)
+            or not 1 <= len(values) <= most
         ):
             return None
         known = set(allowed())
@@ -125,14 +182,17 @@ class Condition:
             isinstance(value, str) and value in known for value in values
         ):
             return None
-        return cls(field, operator, tuple(dict.fromkeys(values)))
+        return cls(field, operator, tuple(dict.fromkeys(values)), join == "or")
 
     def to_dict(self) -> dict:
-        return {
+        data = {
             "field": str(self.field),
             "operator": str(self.operator),
             "values": list(self.values),
         }
+        if self.or_before:
+            data["join"] = "or"
+        return data
 
     def holds(self, facts: "ContractFacts") -> bool:
         value = facts.value(self.field)
@@ -143,6 +203,8 @@ class Condition:
                 return value not in self.values
             case Operator.more_than:
                 return int(value) > int(self.values[0])
+            case Operator.less_than:
+                return int(value) < int(self.values[0])
             case Operator.at_least | Operator.below:
                 order = ORDERED[self.field]
                 if value not in order:
@@ -156,13 +218,47 @@ class Condition:
         return False
 
 
+Group = tuple[Condition, ...]
+
+
+def _group_holds(group: Group, facts: "ContractFacts") -> bool:
+    """Every line holds. Lines about maps never hold while the map isn't
+    known (Next map): the game checks them there."""
+    if facts.map_id is None and any(
+        item.field == RuleField.map for item in group
+    ):
+        return False
+    return all(condition.holds(facts) for condition in group)
+
+
 @dataclass(frozen=True)
 class Rule:
     conditions: tuple[Condition, ...]
+    action: Action = Action.refuse
+    # what an accepted squad brings along; None for Refuse
+    settings: Optional[ProfileSettings] = None
+
+    def __post_init__(self):
+        if self.action == Action.accept and self.settings is None:
+            object.__setattr__(self, "settings", ProfileSettings())
+        elif self.action == Action.refuse:
+            object.__setattr__(self, "settings", None)
+        if self.conditions and self.conditions[0].or_before:
+            first = dataclasses.replace(self.conditions[0], or_before=False)
+            object.__setattr__(
+                self, "conditions", (first,) + self.conditions[1:]
+            )
 
     @classmethod
-    def from_dict(cls, data) -> Optional["Rule"]:
+    def from_dict(
+        cls, data, fallback: Optional[ProfileSettings] = None
+    ) -> Optional["Rule"]:
+        """fallback: settings for an Accept rule saved without its own."""
         if not isinstance(data, dict):
+            return None
+        try:
+            action = Action(data.get("action", Action.refuse))
+        except ValueError:
             return None
         raw = data.get("conditions")
         if not isinstance(raw, list) or not 1 <= len(raw) <= MAX_CONDITIONS:
@@ -170,33 +266,37 @@ class Rule:
         conditions = [Condition.from_dict(item) for item in raw]
         if any(condition is None for condition in conditions):
             return None
-        return cls(tuple(conditions))
+        settings = None
+        if action == Action.accept:
+            raw_settings = data.get("settings")
+            settings = (
+                ProfileSettings.from_dict(raw_settings)
+                if isinstance(raw_settings, dict)
+                else fallback or ProfileSettings()
+            )
+        return cls(tuple(conditions), action, settings)
 
     def to_dict(self) -> dict:
-        return {"conditions": [item.to_dict() for item in self.conditions]}
+        data = {
+            "action": str(self.action),
+            "conditions": [item.to_dict() for item in self.conditions],
+        }
+        if self.settings is not None:
+            data["settings"] = self.settings.to_dict()
+        return data
 
     @property
-    def map_conditions(self) -> tuple[Condition, ...]:
-        return tuple(
-            item for item in self.conditions if item.field == RuleField.map
-        )
-
-    def blocks(self, facts: "ContractFacts") -> bool:
-        """True when every condition holds. An unknown map (Next map before
-        the target got there) never blocks: the game checks it later."""
+    def groups(self) -> list[Group]:
+        """The lines split at each "or"."""
+        groups: list[list[Condition]] = []
         for condition in self.conditions:
-            if condition.field == RuleField.map and facts.map_id is None:
-                return False
-            if not condition.holds(facts):
-                return False
-        return True
+            if condition.or_before or not groups:
+                groups.append([])
+            groups[-1].append(condition)
+        return [tuple(group) for group in groups]
 
-    def blocks_apart_from_map(self, facts: "ContractFacts") -> bool:
-        return all(
-            condition.holds(facts)
-            for condition in self.conditions
-            if condition.field != RuleField.map
-        )
+    def matches(self, facts: "ContractFacts") -> bool:
+        return any(_group_holds(group, facts) for group in self.groups)
 
 
 @dataclass(frozen=True)
@@ -206,7 +306,6 @@ class ContractFacts:
     faction: str
     size: int
     follow: bool
-    where: LocationMode
     my_rank: RankEnum
     my_reputation: ReputationEnum
 
@@ -220,23 +319,52 @@ class ContractFacts:
                 return self.my_rank.name
             case RuleField.my_reputation:
                 return self.my_reputation.name
-            case RuleField.where:
-                return str(self.where)
         return str(getattr(self, field.value))
 
 
-def parse_profile(data) -> list[Rule]:
+def parse_rules(
+    data, fallback: Optional[ProfileSettings] = None
+) -> list[Rule]:
     """Config list -> rules; broken rules are dropped and logged."""
     if not isinstance(data, list):
         return []
     rules = []
     for item in data[:MAX_RULES]:
-        rule = Rule.from_dict(item)
+        rule = Rule.from_dict(item, fallback)
         if rule is None:
             logger.warning("Dropping a broken bounty rule: %r", item)
             continue
         rules.append(rule)
     return rules
+
+
+@dataclass
+class Profile:
+    rules: list[Rule] = dataclasses.field(default_factory=list)
+    # Everything else: what happens when no rule holds, and its settings
+    otherwise: Action = Action.accept
+    settings: ProfileSettings = dataclasses.field(
+        default_factory=ProfileSettings
+    )
+
+    def to_dict(self) -> dict:
+        return {
+            "rules": [rule.to_dict() for rule in self.rules],
+            "otherwise": str(self.otherwise),
+            "settings": self.settings.to_dict(),
+        }
+
+    def copy(self) -> "Profile":
+        return Profile(list(self.rules), self.otherwise, self.settings)
+
+
+DEFAULT_PROFILE = "Default"
+ROSTOK_RULE = Rule((Condition(RuleField.map, Operator.is_, ("l05_bar",)),))
+
+
+def default_profile() -> Profile:
+    """Built in, never stored or edited."""
+    return Profile([ROSTOK_RULE])
 
 
 def valid_profile_name(name) -> bool:
@@ -245,55 +373,128 @@ def valid_profile_name(name) -> bool:
         and 0 < len(name.strip()) <= MAX_PROFILE_NAME
         and name == name.strip()
         and name.isprintable()
+        and name.casefold() != DEFAULT_PROFILE.casefold()
     )
 
 
-def load_profiles(config) -> dict[str, list[Rule]]:
+def load_profiles(config) -> dict[str, Profile]:
+    """Default first, then the player's own profiles."""
+    profiles = {DEFAULT_PROFILE: default_profile()}
     raw = getattr(config, "bounty_rule_profiles", None)
     if not isinstance(raw, dict):
-        return {}
-    profiles = {}
-    for name, rules in list(raw.items())[:MAX_PROFILES]:
-        if valid_profile_name(name):
-            profiles[name] = parse_profile(rules)
+        return profiles
+    for name, data in list(raw.items())[:MAX_PROFILES]:
+        if not valid_profile_name(name) or not isinstance(data, dict):
+            continue
+        profiles[name] = _parse_profile(data)
     return profiles
 
 
-def active_rules(config) -> list[Rule]:
+def _parse_profile(data: dict) -> Profile:
+    settings = ProfileSettings.from_dict(data.get("settings"))
+    rules = parse_rules(data.get("rules"), settings)
+    try:
+        otherwise = Action(data.get("otherwise", Action.accept))
+    except ValueError:
+        otherwise = Action.accept
+    # profiles saved before round 4 had "Biggest squad I accept"
+    raw_settings = data.get("settings")
+    biggest = (
+        raw_settings.get("max_size")
+        if isinstance(raw_settings, dict)
+        else None
+    )
+    if type(biggest) is int and 1 <= biggest < MAX_SIZE:
+        rules.insert(
+            0,
+            Rule(
+                (
+                    Condition(
+                        RuleField.size, Operator.more_than, (str(biggest),)
+                    ),
+                )
+            ),
+        )
+    return Profile(rules[:MAX_RULES], otherwise, settings)
+
+
+def active_name(config, profiles: dict[str, Profile]) -> str:
     name = getattr(config, "bounty_rule_profile", "")
-    return load_profiles(config).get(name, []) if name else []
+    return name if name in profiles else DEFAULT_PROFILE
 
 
-def save_profiles(config, profiles: dict[str, list[Rule]], active: str):
+def active_profile(config) -> Profile:
+    profiles = load_profiles(config)
+    return profiles[active_name(config, profiles)]
+
+
+def save_profiles(config, profiles: dict[str, Profile], active: str):
+    """Stores the player's own profiles (never Default)."""
     config.bounty_rule_profiles = {
-        name: [rule.to_dict() for rule in rules]
-        for name, rules in list(profiles.items())[:MAX_PROFILES]
+        name: profile.to_dict()
+        for name, profile in list(profiles.items())
         if valid_profile_name(name)
     }
     config.bounty_rule_profile = active if active in profiles else ""
 
 
-def first_blocking(
+def deciding_rule(
     rules: Iterable[Rule], facts: ContractFacts
 ) -> Optional[Rule]:
-    return next((rule for rule in rules if rule.blocks(facts)), None)
+    """The first rule that matches, or None (Everything else decides)."""
+    return next((rule for rule in rules if rule.matches(facts)), None)
 
 
-def map_rules_for_game(rules: Iterable[Rule], facts: ContractFacts) -> str:
+def decide(
+    profile: Profile, facts: ContractFacts
+) -> Optional[ProfileSettings]:
+    """The settings the squad comes with, or None when it is refused."""
+    rule = deciding_rule(profile.rules, facts)
+    if rule is not None:
+        return rule.settings  # None for Refuse
+    return profile.settings if profile.otherwise == Action.accept else None
+
+
+def refuses(profile: Profile, facts: ContractFacts) -> bool:
+    return decide(profile, facts) is None
+
+
+def map_rules_for_game(profile: Profile, facts: ContractFacts) -> str:
     """
-    The map conditions the game must still check for this contract, as
-    "<rule>;<rule>" with each rule "is:id,id&not:id". Only rules whose
-    other conditions already hold for this contract are kept; "-" if none.
+    The rules the game must still read, in order, to decide a map later:
+    "<rule>;<rule>", each rule "r" (refuse) or "a" (accept) followed by
+    its map conditions "&is:id,id" / "&not:id". A rule with "or" is sent
+    as one rule per "or" part. Parts whose other lines don't hold for this
+    contract can never match and are left out; Everything else ends the
+    list. "-" when nothing would ever refuse.
     """
     encoded = []
-    for rule in rules:
-        if not rule.map_conditions or not rule.blocks_apart_from_map(facts):
-            continue
-        encoded.append(
-            "&".join(
-                ("is:" if item.operator == Operator.is_ else "not:")
-                + ",".join(item.values)
-                for item in rule.map_conditions
+    catch_all = False
+    for rule in profile.rules:
+        letter = "r" if rule.action == Action.refuse else "a"
+        for group in rule.groups:
+            if not all(
+                item.holds(facts)
+                for item in group
+                if item.field != RuleField.map
+            ):
+                continue
+            map_lines = [item for item in group if item.field == RuleField.map]
+            encoded.append(
+                letter
+                + "".join(
+                    ("&is:" if item.operator == Operator.is_ else "&not:")
+                    + ",".join(item.values)
+                    for item in map_lines
+                )
             )
-        )
-    return ";".join(encoded) or NO_MAP_RULES
+            if not map_lines:
+                catch_all = True  # holds on every map: nothing after it
+                break
+        if catch_all:
+            break
+    if not catch_all and profile.otherwise == Action.refuse:
+        encoded.append("r")
+    if not any(text.startswith("r") for text in encoded):
+        return NO_MAP_RULES
+    return ";".join(encoded)

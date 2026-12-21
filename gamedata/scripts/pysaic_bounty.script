@@ -6,8 +6,8 @@
 --|     next (90 s after the next map change), map (waits for <map>)
 --|     follow: after the spawn the squad follows the target to every map
 --|     map rules: the target's rules when it accepted, "-" or "<rule>;<rule>",
---|       each rule "is:<map>,<map>&not:<map>"; a map where a rule holds is
---|       treated like Rostok for this contract
+--|       each rule "r" (refuse) or "a" (accept) + "&is:<map>,<map>&not:<map>";
+--|       the first rule that holds on a map decides (the default rule closes Rostok)
 --|   Bounty/Cancel/<contract>
 --|   Bounty/Dialog|Offer|Refused|Accepted/...  (Place Bounty dialog, pysaic_bounty_dialog)
 --| To PySAIC:
@@ -60,7 +60,6 @@ local FACTIONS = {
 local TIERS = { "novice", "advanced", "veteran", "alpha" }
 -- every hireable faction, in the order the Info line lists them
 local INFO_FACTIONS = { "army", "bandit", "csky", "dolg", "ecolog", "freedom", "greh", "isg", "killer", "monolith", "renegade", "stalker" }
-local EXCLUDED_MAPS = { l05_bar = true }   -- Rostok: never spawn there
 local FRIENDS = 1000    -- game_relations thresholds
 local ENEMIES = -1000
 local TIER_INDEX = { novice = 1, advanced = 2, veteran = 3, alpha = 4 }
@@ -86,21 +85,25 @@ local entrance_cache = {}    -- level name -> level changer positions on it
 local MAX_MAP_RULES_LENGTH = 2000
 local parsed_map_rules = {}   -- map rules text -> list of rules (cache)
 
--- "is:a,b&not:c;is:d" -> { { {is=true, maps={a=true,b=true}}, {is=false, maps={c=true}} }, ... }
+-- "r&is:a,b&not:c;a&is:d;r" -> { {refuse=true, conditions={ {is=true, maps={a=true,b=true}}, ... }}, ... }
+-- r = refuse, a = accept; a rule without conditions matches every map
 local function parse_map_rules(text)
 	if parsed_map_rules[text] then return parsed_map_rules[text] end
 	local rules = {}
 	if text ~= "-" then
 		for rule_text in text:gmatch("[^;]+") do
-			local rule = {}
-			for condition_text in rule_text:gmatch("[^&]+") do
+			local action = rule_text:match("^([ra])")
+			if not action then return nil end
+			local rule = { refuse = action == "r", conditions = {} }
+			local rest = rule_text:sub(2)
+			if rest ~= "" and rest:sub(1, 1) ~= "&" then return nil end
+			for condition_text in rest:gmatch("[^&]+") do
 				local operator, list = condition_text:match("^(%a+):([%w_,]+)$")
 				if operator ~= "is" and operator ~= "not" then return nil end
 				local maps = {}
 				for map_id in list:gmatch("[^,]+") do maps[map_id] = true end
-				rule[#rule + 1] = { is = operator == "is", maps = maps }
+				rule.conditions[#rule.conditions + 1] = { is = operator == "is", maps = maps }
 			end
-			if #rule == 0 then return nil end
 			rules[#rules + 1] = rule
 		end
 		if #rules == 0 then return nil end
@@ -109,18 +112,19 @@ local function parse_map_rules(text)
 	return rules
 end
 
--- true when the target's rules (or Rostok) keep this contract's squads off the map
+-- true when the target's rules keep this contract's squads off the map:
+-- rules are read in order and the first one that matches decides
+-- (Rostok is only safe through a rule: the default profile has one)
 local function is_blocked_map(contract, map_id)
-	if EXCLUDED_MAPS[map_id] then return true end
 	for _, rule in ipairs(parse_map_rules(contract.map_rules or "-") or {}) do
 		local holds = true
-		for _, condition in ipairs(rule) do
+		for _, condition in ipairs(rule.conditions) do
 			if (condition.maps[map_id] == true) ~= condition.is then
 				holds = false
 				break
 			end
 		end
-		if holds then return true end
+		if holds then return rule.refuse end
 	end
 	return false
 end
@@ -515,11 +519,11 @@ local function on_map_change(contract_id, contract, here)
 	end
 	if contract.mode == "current" then
 		-- not spawned yet: it spawns on whatever map the target is on when
-		-- its turn comes (Rostok and blocked maps wait), no refund
+		-- its turn comes (maps the rules close wait), no refund
 		printf("[PySAIC Bounty] %s: target moved to %s before the spawn", contract_id, here)
 		contract.map = here
 	elseif contract.mode == "next" then
-		-- every map change re-arms it; Rostok and blocked maps don't count
+		-- every map change re-arms it; maps the rules close don't count
 		if not is_blocked_map(contract, here) then
 			local position = db.actor:position()
 			contract.arrive_ms = play_ms

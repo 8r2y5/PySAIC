@@ -106,7 +106,6 @@ class LocationMode(StrEnum):
 # the squad keeps hunting across map changes until wiped out
 FOLLOW_MULTIPLIER = 2.5
 
-EXCLUDED_MAPS = frozenset({"l05_bar"})
 UNDERGROUND_MAPS = frozenset(
     {
         "jupiter_underground",
@@ -132,6 +131,7 @@ POPULATED_MAPS = frozenset(
         "l09_deadcity",
         "jupiter",
         "pripyat",  # Monolith's base
+        "l05_bar",  # Rostok: refused by the default rule, players may drop it
     }
 )
 POPULATED_MAP_MULTIPLIER = 1.25
@@ -171,10 +171,7 @@ class BountyPrice:
     capped: bool
 
 
-def map_multiplier(map_id: str) -> Optional[float]:
-    """None when squads never spawn there."""
-    if map_id in EXCLUDED_MAPS:
-        return None
+def map_multiplier(map_id: str) -> float:
     if map_id in UNDERGROUND_MAPS:
         return UNDERGROUND_MULTIPLIER
     if map_id in POPULATED_MAPS:

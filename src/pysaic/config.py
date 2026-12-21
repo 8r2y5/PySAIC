@@ -487,19 +487,12 @@ class Config:
     )
     # bounty squads other players can send after me (opt-in)
     bounty_enabled: bool = BoolField(default=False)
-    # how many bounty contracts I take at once, from anyone (all hunt)
-    bounty_max_contracts: int = ConfigField(default=3)
-    # True: every squad hunts at once; False: one after another
-    bounty_all_at_once: bool = BoolField(default=True)
-    # one after another: minutes between a squad ending and the next one
-    bounty_next_squad_minutes: int = ConfigField(default=1)
-    bounty_cooldown_minutes: int = ConfigField(default=60)
-    bounty_ttl_minutes: int = ConfigField(default=60)
     # dev only, not in Options: /bounty on yourself (ignored in the exe)
     bounty_self_test: bool = BoolField(default=False)
-    # named rule sets (use_cases/bounty_rules.py), validated when read
+    # my own bounty profiles: settings (how many squads, pauses...) and
+    # rules, validated when read (use_cases/bounty_rules.py)
     bounty_rule_profiles: dict = ConfigField(default_factory=dict)
-    # the profile in use, "" = no rules
+    # the profile in use, "" = the built-in Default
     bounty_rule_profile: str = ConfigField(default="")
 
     @classmethod

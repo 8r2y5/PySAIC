@@ -93,7 +93,6 @@ def test_cap():
 @pytest.mark.parametrize(
     "changes",
     [
-        {"map_id": "l05_bar"},  # Rostok: never
         {"rank": RankEnum.unknown},
         {"reputation": ReputationEnum.unknown},
         {"faction": "zombied"},
@@ -131,7 +130,7 @@ def test_tables_cover_every_faction_and_reputation():
         ("l12_stancia_2", 0.75),
         ("zaton", 0.90),
         ("labx8", 0.70),
-        ("l05_bar", None),
+        ("l05_bar", 1.25),  # Rostok, if the target allows it
     ],
 )
 def test_map_multiplier(map_id, expected):

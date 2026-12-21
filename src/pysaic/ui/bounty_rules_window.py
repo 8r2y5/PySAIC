@@ -1,19 +1,32 @@
 """
-The bounty rules window (Options > Gameplay > Bounty rules). Rules say
-which contracts I refuse; they live in named profiles and the chosen
-profile is the one in use. A rule is built from drop-downs: "Refuse when
-<field> <operator> <values>" and more conditions that must all be true.
+The bounty rules window (Options > Gameplay > Bounty rules).
+
+A profile is an ordered list of rules: "Refuse when" or "Accept when" plus
+lines joined by "and" / "or", and a last "Everything else" box. Accepting
+brings its own settings (how many squads, one after another, pauses,
+refund), shown in the box. The built-in Default profile is read-only; New
+copies the profile on screen.
+
+The window never grows with its content: the rules are stacked in one
+narrow column that scrolls, between a fixed profile bar at the top and
+a fixed status line with Close at the bottom. It opens smaller than the
+main window and can't be shrunk past the point where its buttons fit.
 Everything is checked by use_cases/bounty_rules before it is saved.
 """
 
+from dataclasses import dataclass, field
 from tkinter import (
+    DISABLED,
     END,
+    NORMAL,
     Button,
+    Canvas,
     Entry,
     Frame,
     Label,
     Listbox,
     OptionMenu,
+    Spinbox,
     StringVar,
     Toplevel,
 )
@@ -22,31 +35,39 @@ from typing import Callable
 
 from pysaic.enums import LocationEnum, ReputationEnum
 from pysaic.use_cases.bounty import FACTION_NAMES
-from pysaic.use_cases.bounty_pricing import EXCLUDED_MAPS, LocationMode
 from pysaic.use_cases.bounty_rules import (
+    DEFAULT_PROFILE,
     FIELDS,
     MAX_CONDITIONS,
     MAX_PROFILE_NAME,
     MAX_PROFILES,
     MAX_RULES,
+    SETTING_LIMITS,
+    Action,
     Condition,
     Operator,
+    Profile,
+    ProfileSettings,
     Rule,
     RuleField,
+    active_name,
     load_profiles,
     save_profiles,
+    takes_many,
     valid_profile_name,
 )
 
-NO_PROFILE = "(no rules)"
-FIRST_PROFILE = "My rules"
+WINDOW_SIZE = "600x500"
+MIN_WIDTH, MIN_HEIGHT = 430, 330
+WRAP = 380  # labels in the scrolling column
+LIST_ROWS = 5
+
 FIELD_NAMES = {
     RuleField.map: "Map",
     RuleField.squad: "Squad",
     RuleField.faction: "Faction",
     RuleField.size: "Squad size",
     RuleField.follow: "Follow",
-    RuleField.where: "Where",
     RuleField.my_rank: "My rank",
     RuleField.my_reputation: "My reputation",
 }
@@ -56,16 +77,29 @@ OPERATOR_NAMES = {
     Operator.at_least: "is at least",
     Operator.below: "is below",
     Operator.more_than: "is more than",
+    Operator.less_than: "is less than",
 }
-WHERE_NAMES = {
-    LocationMode.current_map: "Current map",
-    LocationMode.next_map: "Next map",
-    LocationMode.specific_map: "Chosen map",
+ACTION_NAMES = {Action.refuse: "Refuse", Action.accept: "Accept"}
+ALL_AT_ONCE = "All at once"
+ONE_AFTER_ANOTHER = "One after another"
+# setting -> label, in the order shown
+SETTING_NAMES = {
+    "max_contracts": "Squads after me at once",
+    "all_at_once": "How they come",
+    "next_squad_minutes": "One after another: next squad after (minutes)",
+    "cooldown_minutes": "Pause after a squad is gone (minutes)",
+    "ttl_minutes": "Refund a squad that can't find me after (minutes)",
 }
+JOIN_NAMES = ("and", "or")
 RULES_HINT = (
-    "A squad is refused when every part of one rule is true. The player "
-    "who asked only hears that nobody took the contract.\n"
-    "Contracts already accepted are never changed by these rules."
+    "Rules are read from the top: the first one that is true decides. If "
+    'none is, "Everything else" decides. "and" is read before "or": '
+    "A and B or C means (A and B) or C. Several picks in one list mean any "
+    "of them. The player who asked only hears that nobody took the "
+    "contract. Squads already accepted never change."
+)
+DEFAULT_HINT = (
+    "Default can't be changed. Press New to make your own copy of it."
 )
 
 
@@ -77,8 +111,6 @@ def value_name(field: RuleField, value: str) -> str:
             return str(location.value) if location is not None else value
         case RuleField.faction:
             return FACTION_NAMES.get(value, value)
-        case RuleField.where:
-            return WHERE_NAMES.get(LocationMode(value), value)
         case RuleField.my_reputation:
             return str(ReputationEnum[value].value)
         case RuleField.squad | RuleField.my_rank:
@@ -89,132 +121,78 @@ def value_name(field: RuleField, value: str) -> str:
 def choices(field: RuleField) -> list[str]:
     """Stored values in the order the drop-down shows them."""
     values = list(FIELDS[field][1]())
-    if field == RuleField.map:
-        values = [value for value in values if value not in EXCLUDED_MAPS]
-        values.sort(key=lambda value: value_name(field, value))
-    if field == RuleField.faction:
+    if field in (RuleField.map, RuleField.faction):
         values.sort(key=lambda value: value_name(field, value))
     return values
 
 
 def describe(rule: Rule) -> str:
-    parts = []
-    for condition in rule.conditions:
-        names = ", ".join(
-            value_name(condition.field, value) for value in condition.values
+    """One line, for status messages and tests."""
+    text = f"{ACTION_NAMES[rule.action]} when"
+    for position, item in enumerate(rule.conditions):
+        if position:
+            text += " or" if item.or_before else " and"
+        text += (
+            f" {FIELD_NAMES[item.field]} {OPERATOR_NAMES[item.operator]} "
+            + ", ".join(value_name(item.field, value) for value in item.values)
         )
-        parts.append(
-            f"{FIELD_NAMES[condition.field]} "
-            f"{OPERATOR_NAMES[condition.operator]} {names}"
-        )
-    return "Refuse when " + " and ".join(parts)
+    return text
 
 
-class ConditionRow:
-    """Field, operator and value drop-downs; maps, factions, squads and
-    where take many values from a list."""
+@dataclass
+class DraftCondition:
+    """A condition being edited: its list may still be empty."""
 
-    def __init__(self, window: "BountyRulesWindow", field=RuleField.squad):
-        self.window = window
-        self.frame = Frame(window.conditions_frame)
-        self.frame.pack(fill="x", pady=2)
-        self.field_var = StringVar(value=FIELD_NAMES[field])
-        self.operator_var = StringVar()
-        self.value_var = StringVar()
-        self.field_menu = OptionMenu(
-            self.frame,
-            self.field_var,
-            *FIELD_NAMES.values(),
-            command=lambda _name: self._field_changed(),
-        )
-        self.field_menu.configure(width=13)
-        self.field_menu.pack(side="left", anchor="n")
-        self.operator_menu = None
-        self.value_widget = None
-        self.values: list[str] = []
-        self.remove_button = Button(
-            self.frame, text="-", width=2, command=self.remove
-        )
-        self.remove_button.pack(side="right", anchor="n")
-        self._field_changed()
+    field: RuleField
+    operator: Operator
+    values: list[str]
+    or_before: bool = False
 
-    @property
-    def field(self) -> RuleField:
-        return next(
-            field
-            for field, name in FIELD_NAMES.items()
-            if name == self.field_var.get()
-        )
-
-    def _field_changed(self):
-        field = self.field
-        operators, _allowed, many = FIELDS[field]
-        for widget in (self.operator_menu, self.value_widget):
-            if widget is not None:
-                widget.destroy()
-        self.operator_var.set(OPERATOR_NAMES[operators[0]])
-        self.operator_menu = OptionMenu(
-            self.frame,
-            self.operator_var,
-            *(OPERATOR_NAMES[operator] for operator in operators),
-        )
-        self.operator_menu.configure(width=10)
-        self.operator_menu.pack(side="left", anchor="n", padx=4)
-        self.values = choices(field)
-        names = [value_name(field, value) for value in self.values]
-        if many:
-            holder = Frame(self.frame)
-            self.value_list = Listbox(
-                holder,
-                selectmode="multiple",
-                exportselection=False,
-                height=min(6, len(names)),
-                width=26,
-            )
-            self.value_list.insert(END, *names)
-            if len(names) > 6:
-                scrollbar = Scrollbar(
-                    holder, orient="vertical", command=self.value_list.yview
-                )
-                self.value_list.configure(yscrollcommand=scrollbar.set)
-                scrollbar.pack(side="right", fill="y")
-            self.value_list.pack(side="left", fill="both", expand=True)
-            self.value_widget = holder
-        else:
-            self.value_list = None
-            self.value_var.set(names[0])
-            self.value_widget = OptionMenu(self.frame, self.value_var, *names)
-            self.value_widget.configure(width=14)
-        self.value_widget.pack(side="left", anchor="n", fill="x")
-        self.window.apply_styles()
+    @classmethod
+    def new(cls, field: RuleField) -> "DraftCondition":
+        operator = FIELDS[field][0][0]
+        values = [] if takes_many(field, operator) else [choices(field)[0]]
+        return cls(field, operator, values)
 
     def condition(self) -> Condition | None:
-        field = self.field
-        operator = next(
-            operator
-            for operator, name in OPERATOR_NAMES.items()
-            if name == self.operator_var.get()
-        )
-        if self.value_list is not None:
-            values = [
-                self.values[index] for index in self.value_list.curselection()
-            ]
-        else:
-            names = [value_name(field, value) for value in self.values]
-            values = [self.values[names.index(self.value_var.get())]]
         return Condition.from_dict(
             {
-                "field": str(field),
-                "operator": str(operator),
-                "values": values,
+                "field": str(self.field),
+                "operator": str(self.operator),
+                "values": list(self.values),
+                "join": "or" if self.or_before else "and",
             }
         )
 
-    def remove(self):
-        self.window.remove_condition(self)
 
-    def destroy(self):
-        self.frame.destroy()
+@dataclass
+class DraftRule:
+    action: Action = Action.refuse
+    conditions: list[DraftCondition] = field(default_factory=list)
+    # kept while the rule says Refuse, so switching back keeps them
+    settings: ProfileSettings = field(default_factory=ProfileSettings)
+
+    @classmethod
+    def from_rule(cls, rule: Rule) -> "DraftRule":
+        return cls(
+            rule.action,
+            [
+                DraftCondition(
+                    item.field,
+                    item.operator,
+                    list(item.values),
+                    item.or_before,
+                )
+                for item in rule.conditions
+            ],
+            rule.settings or ProfileSettings(),
+        )
+
+    def rule(self) -> Rule | None:
+        conditions = [item.condition() for item in self.conditions]
+        if not conditions or any(item is None for item in conditions):
+            return None
+        return Rule(tuple(conditions), self.action, self.settings)
 
 
 class BountyRulesWindow:
@@ -226,216 +204,484 @@ class BountyRulesWindow:
     ):
         self.pysaic_config = pysaic_config
         self.save_config = save_config
-        self.profiles = load_profiles(pysaic_config)
-        active = pysaic_config.bounty_rule_profile
-        self.active = active if active in self.profiles else ""
-        self.profile_var = StringVar(value=self.active or NO_PROFILE)
-        self.condition_rows: list[ConditionRow] = []
+        self.profiles: dict[str, Profile] = load_profiles(pysaic_config)
+        self.active = active_name(pysaic_config, self.profiles)
+        self.drafts: list[DraftRule] = []
+        self.editing = ""  # "new", "rename", "delete" or "" when hidden
 
         self.window = Toplevel(parent)
         self.window.title("Bounty rules")
         self.window.transient(parent)
+        self.window.geometry(WINDOW_SIZE)
+        self.window.minsize(MIN_WIDTH, MIN_HEIGHT)
         self.window.bind("<Escape>", lambda _event: self.close())
         self._build()
-        self.add_condition()
         self.refresh()
 
-    # layout
+    @property
+    def profile(self) -> Profile:
+        return self.profiles[self.active]
+
+    @property
+    def read_only(self) -> bool:
+        return self.active == DEFAULT_PROFILE
+
+    # fixed frame: profile bar, scrolling column, status and Close
 
     def _build(self):
-        frame = Frame(self.window, padx=10, pady=8)
-        frame.pack(fill="both", expand=True)
-        self.frame = frame
-        self.labels = []
-        self.hints = []
-        self.frames = [frame]
-        self.buttons = []
-
-        top = self._row()
-        self._label(top, "Profile in use").pack(side="left")
-        self.profile_menu = OptionMenu(top, self.profile_var, NO_PROFILE)
-        self.profile_menu.configure(width=MAX_PROFILE_NAME // 2)
-        self.profile_menu.pack(side="left", padx=6)
-        for text, command in (
-            ("New", self.new_profile),
-            ("Rename", self.rename_profile),
-            ("Delete", self.delete_profile),
+        self.profile_var = StringVar(value=self.active)
+        self.top = Frame(self.window, padx=8, pady=6)
+        self.top.pack(side="top", fill="x")
+        self.top_label = Label(self.top, text="Profile")
+        self.top_label.pack(side="left")
+        self.profile_menu = OptionMenu(self.top, self.profile_var, "")
+        self.profile_menu.configure(width=14)
+        self.profile_menu.pack(side="left", padx=4)
+        self.new_button = Button(
+            self.top, text="New", command=self.new_profile
+        )
+        self.rename_button = Button(
+            self.top, text="Rename", command=self.rename_profile
+        )
+        self.delete_button = Button(
+            self.top, text="Delete", command=self.delete_profile
+        )
+        for button in (
+            self.new_button,
+            self.rename_button,
+            self.delete_button,
         ):
-            self._button(top, text, command).pack(side="left", padx=2)
-        # New / Rename / Delete ask here, in the window's own colours
-        self.profile_editor = Frame(frame)
-        self.frames.append(self.profile_editor)
-        self.editor_label = self._label(self.profile_editor, "")
-        self.editor_label.pack(side="left")
+            button.pack(side="left", padx=2)
+        self._build_profile_editor()
+
+        self.bottom = Frame(self.window, padx=8, pady=6)
+        self.bottom.pack(side="bottom", fill="x")
+        self.close_button = Button(
+            self.bottom, text="Close", command=self.close
+        )
+        self.close_button.pack(side="right")
+        self.status = Label(
+            self.bottom, text="", anchor="w", justify="left", wraplength=440
+        )
+        self.status.pack(side="left", fill="x", expand=True)
+
+        middle = Frame(self.window)
+        middle.pack(side="top", fill="both", expand=True)
+        self.middle = middle
+        self.canvas = Canvas(middle, highlightthickness=0)
+        self.scrollbar = Scrollbar(
+            middle, orient="vertical", command=self.canvas.yview
+        )
+        self.canvas.configure(yscrollcommand=self.scrollbar.set)
+        self.scrollbar.pack(side="right", fill="y")
+        self.canvas.pack(side="left", fill="both", expand=True)
+        self.body = Frame(self.canvas, padx=8, pady=4)
+        self.body_item = self.canvas.create_window(
+            (0, 0), window=self.body, anchor="nw"
+        )
+        self.body.bind("<Configure>", lambda _event: self._fit_scroll())
+        self.canvas.bind("<Configure>", self._canvas_resized)
+        self.window.bind("<MouseWheel>", self._wheel)
+        self.window.bind("<Button-4>", lambda _event: self._scroll(-1))
+        self.window.bind("<Button-5>", lambda _event: self._scroll(1))
+
+    def _build_profile_editor(self):
+        """New / Rename / Delete ask here, in the window's own colours."""
+        self.profile_editor = Frame(self.window, padx=8)
+        self.editor_label = Label(self.profile_editor, text="")
+        self.editor_label.pack(side="top", anchor="w")
         self.name_var = StringVar()
         self.name_entry = Entry(
-            self.profile_editor, textvariable=self.name_var, width=34
+            self.profile_editor, textvariable=self.name_var, width=30
         )
         self.name_entry.bind("<Return>", lambda _event: self.confirm_edit())
         self.name_entry.bind("<Escape>", lambda _event: self.cancel_edit())
-        self.confirm_button = self._button(
-            self.profile_editor, "OK", self.confirm_edit
+        self.cancel_button = Button(
+            self.profile_editor, text="Cancel", command=self.cancel_edit
         )
-        self.cancel_button = self._button(
-            self.profile_editor, "Cancel", self.cancel_edit
+        self.confirm_button = Button(
+            self.profile_editor, text="OK", command=self.confirm_edit
         )
         self.cancel_button.pack(side="right", padx=2)
         self.confirm_button.pack(side="right", padx=2)
-        self.top_row = top
-        self.editing = ""  # "new", "rename", "delete" or "" when hidden
 
-        self._label(frame, "Rules").pack(anchor="w", pady=(8, 0))
-        holder = Frame(frame)
-        holder.pack(fill="both", expand=True)
-        self.frames.append(holder)
-        self.rules_list = Listbox(
-            holder, height=8, width=70, activestyle="none"
-        )
-        scrollbar = Scrollbar(
-            holder, orient="vertical", command=self.rules_list.yview
-        )
-        self.rules_list.configure(yscrollcommand=scrollbar.set)
-        scrollbar.pack(side="right", fill="y")
-        self.rules_list.pack(side="left", fill="both", expand=True)
-        under = self._row()
-        self.remove_rule_button = self._button(
-            under, "Remove rule", self.remove_rule
-        )
-        self.remove_rule_button.pack(side="right")
-        self._hint(frame, RULES_HINT).pack(anchor="w", fill="x")
+    def _canvas_resized(self, event):
+        self.canvas.itemconfigure(self.body_item, width=event.width)
+        self._fit_scroll()
 
-        self._label(frame, "New rule: refuse when").pack(
-            anchor="w", pady=(10, 0)
+    def _content_fits(self) -> bool:
+        return self.body.winfo_reqheight() <= self.canvas.winfo_height()
+
+    def _fit_scroll(self):
+        """Scroll only as far as the content goes: when it all fits there
+        is nothing to scroll, and never empty space above or below it."""
+        height = max(self.body.winfo_reqheight(), self.canvas.winfo_height())
+        self.canvas.configure(
+            scrollregion=(0, 0, self.canvas.winfo_width(), height)
         )
-        self.conditions_frame = Frame(frame)
-        self.conditions_frame.pack(fill="x")
-        self.frames.append(self.conditions_frame)
-        builder = self._row()
-        self.add_condition_button = self._button(
-            builder, "+ and", self.add_condition
-        )
-        self.add_condition_button.pack(side="left")
-        self._button(builder, "Add rule", self.add_rule).pack(side="right")
-        self.status = self._hint(frame, "")
-        self.status.pack(anchor="w", fill="x")
+        if self._content_fits():
+            self.canvas.yview_moveto(0.0)
 
-        bottom = self._row()
-        self._button(bottom, "Close", self.close).pack(side="right")
+    def _wheel(self, event):
+        # a list under the mouse scrolls itself
+        if isinstance(event.widget, Listbox):
+            return
+        self._scroll(-1 if event.delta > 0 else 1)
 
-    def _row(self) -> Frame:
-        row = Frame(self.frame)
-        row.pack(fill="x", pady=2)
-        self.frames.append(row)
-        return row
+    def _scroll(self, units: int):
+        if not self._content_fits():
+            self.canvas.yview_scroll(units, "units")
 
-    def _label(self, parent, text: str) -> Label:
-        label = Label(parent, text=text, anchor="w")
-        self.labels.append(label)
-        return label
+    # the scrolling column, rebuilt from the profile
+
+    def refresh(self, keep_place: bool = False):
+        """Rebuild the column; keep_place keeps the scroll position and the
+        rules being edited (else they are read from the profile)."""
+        position = self.canvas.yview()[0] if keep_place else 0.0
+        menu = self.profile_menu["menu"]
+        menu.delete(0, END)
+        for name in self.profiles:
+            menu.add_command(
+                label=name, command=lambda name=name: self.choose(name)
+            )
+        self.profile_var.set(self.active)
+        state = DISABLED if self.read_only else NORMAL
+        self.rename_button.configure(state=state)
+        self.delete_button.configure(state=state)
+        # one per settings block: (rule or None for Everything else,
+        # its spinboxes, its "How they come" variable); emptied first so
+        # the old boxes losing focus don't write anywhere
+        self.setting_blocks: list[
+            tuple[DraftRule | None, dict[str, Spinbox], StringVar]
+        ] = []
+        for child in self.body.winfo_children():
+            child.destroy()
+        self.rule_widgets: list[dict] = []
+        if not keep_place:
+            self.drafts = [
+                DraftRule.from_rule(rule) for rule in self.profile.rules
+            ]
+        if self.read_only:
+            self._hint(self.body, DEFAULT_HINT).pack(anchor="w", fill="x")
+        self._build_rules()
+        self._build_otherwise()
+        self.apply_styles()
+        self.window.update_idletasks()
+        self._fit_scroll()
+        if not self._content_fits():
+            self.canvas.yview_moveto(position)
+
+    def _heading(self, text: str):
+        Label(self.body, text=text, anchor="w").pack(anchor="w", pady=(8, 2))
 
     def _hint(self, parent, text: str) -> Label:
         hint = Label(
-            parent, text=text, anchor="w", justify="left", wraplength=520
+            parent, text=text, anchor="w", justify="left", wraplength=WRAP
         )
-        self.hints.append(hint)
+        hint.is_hint = True
         return hint
 
-    def _button(self, parent, text: str, command) -> Button:
-        button = Button(parent, text=text, command=command)
-        self.buttons.append(button)
-        return button
+    def _build_settings(self, box, draft: DraftRule | None):
+        """The settings an accepted squad comes with, inside its box."""
+        settings = self.profile.settings if draft is None else draft.settings
+        state = DISABLED if self.read_only else NORMAL
+        holder = Frame(box, padx=12)
+        holder.pack(anchor="w", fill="x", pady=(4, 0))
+        spinboxes: dict[str, Spinbox] = {}
+        how_var = StringVar(
+            value=ALL_AT_ONCE if settings.all_at_once else ONE_AFTER_ANOTHER
+        )
+        for name, text in SETTING_NAMES.items():
+            Label(
+                holder,
+                text=text,
+                anchor="w",
+                justify="left",
+                wraplength=WRAP - 30,
+            ).pack(anchor="w")
+            if name == "all_at_once":
+                widget = OptionMenu(
+                    holder,
+                    how_var,
+                    ALL_AT_ONCE,
+                    ONE_AFTER_ANOTHER,
+                    command=lambda _name: self.settings_changed(),
+                )
+                widget.configure(width=16, state=state)
+            else:
+                low, high = SETTING_LIMITS[name]
+                widget = Spinbox(
+                    holder,
+                    from_=low,
+                    to=high,
+                    width=8,
+                    command=self.settings_changed,
+                )
+                widget.delete(0, END)
+                widget.insert(0, str(getattr(settings, name)))
+                widget.bind("<FocusOut>", lambda _e: self.settings_changed())
+                widget.bind("<Return>", lambda _e: self.settings_changed())
+                spinboxes[name] = widget
+                widget.configure(state=state)
+            widget.pack(anchor="w", padx=(16, 0), pady=(0, 4))
+        if settings.all_at_once:
+            spinboxes["next_squad_minutes"].configure(state=DISABLED)
+        self.setting_blocks.append((draft, spinboxes, how_var))
+
+    def _build_rules(self):
+        self._heading("Rules")
+        self._hint(self.body, RULES_HINT).pack(anchor="w", fill="x")
+        for index, draft in enumerate(self.drafts):
+            self._build_rule(index, draft)
+        if not self.read_only:
+            # new rules go above Everything else
+            Button(self.body, text="+ Add rule", command=self.add_rule).pack(
+                anchor="w", pady=6
+            )
+
+    def _build_rule(self, index: int, draft: DraftRule):
+        state = DISABLED if self.read_only else NORMAL
+        box = Frame(self.body, highlightthickness=1, padx=6, pady=4)
+        box.is_box = True
+        box.pack(fill="x", pady=4)
+        widgets = {"box": box}
+        Label(box, text=f"Rule {index + 1}", anchor="w").pack(anchor="w")
+        action_var = StringVar(value=ACTION_NAMES[draft.action])
+        action = OptionMenu(
+            box,
+            action_var,
+            *ACTION_NAMES.values(),
+            command=lambda name, draft=draft: self._set_action(draft, name),
+        )
+        action.configure(width=8, state=state)
+        action.pack(anchor="w")
+        Label(box, text="when", anchor="w").pack(anchor="w")
+        for position, condition in enumerate(draft.conditions):
+            if position:
+                self._build_join(box, condition)
+            self._build_condition(box, draft, condition)
+        if draft.action == Action.accept:
+            self._build_settings(box, draft)
+        if not self.read_only:
+            buttons = Frame(box)
+            buttons.pack(anchor="w", pady=(4, 0))
+            for text, command in (
+                ("+ line", lambda: self.add_condition(draft)),
+                ("▲", lambda: self.move_rule(index, -1)),
+                ("▼", lambda: self.move_rule(index, 1)),
+                ("Remove rule", lambda: self.remove_rule(index)),
+            ):
+                Button(buttons, text=text, command=command).pack(
+                    side="left", padx=(0, 4)
+                )
+        self.rule_widgets.append(widgets)
+
+    def _build_join(self, box, condition: DraftCondition):
+        """ "and" / "or" between two lines."""
+        join_var = StringVar(value="or" if condition.or_before else "and")
+        join = OptionMenu(
+            box,
+            join_var,
+            *JOIN_NAMES,
+            command=lambda name: self._set_join(condition, name),
+        )
+        join.configure(width=4, state=DISABLED if self.read_only else NORMAL)
+        join.pack(anchor="w", padx=12, pady=2)
+
+    def _build_otherwise(self):
+        """The last box: what happens when no rule is true."""
+        state = DISABLED if self.read_only else NORMAL
+        box = Frame(self.body, highlightthickness=1, padx=6, pady=4)
+        box.is_box = True
+        box.pack(fill="x", pady=4)
+        Label(box, text="Everything else", anchor="w").pack(anchor="w")
+        action_var = StringVar(value=ACTION_NAMES[self.profile.otherwise])
+        action = OptionMenu(
+            box,
+            action_var,
+            *ACTION_NAMES.values(),
+            command=self._set_otherwise,
+        )
+        action.configure(width=8, state=state)
+        action.pack(anchor="w")
+        if self.profile.otherwise == Action.accept:
+            self._build_settings(box, None)
+
+    def _build_condition(
+        self, box, draft: DraftRule, condition: DraftCondition
+    ):
+        state = DISABLED if self.read_only else NORMAL
+        holder = Frame(box, padx=12)
+        holder.pack(anchor="w", fill="x")
+        line = Frame(holder)
+        line.pack(anchor="w")
+        field_var = StringVar(value=FIELD_NAMES[condition.field])
+        field_menu = OptionMenu(
+            line,
+            field_var,
+            *FIELD_NAMES.values(),
+            command=lambda name: self._set_field(condition, name),
+        )
+        field_menu.configure(width=14, state=state)
+        field_menu.pack(side="left")
+        if not self.read_only and len(draft.conditions) > 1:
+            Button(
+                line,
+                text="-",
+                width=2,
+                command=lambda: self.remove_condition(draft, condition),
+            ).pack(side="left", padx=4)
+        operator_var = StringVar(value=OPERATOR_NAMES[condition.operator])
+        operator_menu = OptionMenu(
+            holder,
+            operator_var,
+            *(OPERATOR_NAMES[item] for item in FIELDS[condition.field][0]),
+            command=lambda name: self._set_operator(condition, name),
+        )
+        operator_menu.configure(width=14, state=state)
+        operator_menu.pack(anchor="w")
+        values = choices(condition.field)
+        names = [value_name(condition.field, value) for value in values]
+        if takes_many(condition.field, condition.operator):
+            lists = Frame(holder)
+            lists.pack(anchor="w")
+            value_list = Listbox(
+                lists,
+                selectmode="multiple",
+                exportselection=False,
+                height=min(LIST_ROWS, len(names)),
+                width=26,
+            )
+            value_list.insert(END, *names)
+            for value in condition.values:
+                if value in values:
+                    value_list.selection_set(values.index(value))
+            if len(names) > LIST_ROWS:
+                scrollbar = Scrollbar(
+                    lists, orient="vertical", command=value_list.yview
+                )
+                value_list.configure(yscrollcommand=scrollbar.set)
+                scrollbar.pack(side="right", fill="y")
+            value_list.pack(side="left")
+            value_list.configure(state=state)
+            value_list.bind(
+                "<<ListboxSelect>>",
+                lambda _event: self._set_values(
+                    condition,
+                    [values[item] for item in value_list.curselection()],
+                ),
+            )
+        else:
+            value_var = StringVar(
+                value=value_name(condition.field, condition.values[0])
+            )
+            value_menu = OptionMenu(
+                holder,
+                value_var,
+                *names,
+                command=lambda name: self._set_values(
+                    condition, [values[names.index(name)]]
+                ),
+            )
+            value_menu.configure(width=14, state=state)
+            value_menu.pack(anchor="w")
 
     def apply_styles(self):
-        if not hasattr(self, "status"):
-            return  # still building
         config = self.pysaic_config
         colors = config.colors
         font = (config.font.name, max(config.font.size - 1, 8))
         small = (config.font.name, max(config.font.size - 2, 8))
         app_bg = colors.background.app
+        content_bg = colors.background.content
         text = colors.content.text
         active = dict(
             activebackground=colors.background.active_background,
             activeforeground=colors.background.active_foreground,
         )
-        for widget in [self.window] + self.frames:
+        for widget in (self.window, self.canvas):
             widget.configure(background=app_bg)
-        for label in self.labels:
-            label.configure(background=app_bg, foreground=text, font=font)
-        self.name_entry.configure(
-            background=colors.background.content,
-            foreground=text,
-            insertbackground=text,
-            font=font,
-        )
-        for hint in self.hints:
-            hint.configure(background=app_bg, font=small)
-            if hint is not self.status:
-                hint.configure(foreground=colors.content.time)
-        for button in self.buttons:
-            button.configure(
-                background=app_bg, foreground=text, font=font, **active
-            )
-        menus = [self.profile_menu]
-        lists = [self.rules_list]
-        for row in self.condition_rows:
-            row.frame.configure(background=app_bg)
-            row.remove_button.configure(
-                background=app_bg, foreground=text, font=font, **active
-            )
-            menus += [row.field_menu, row.operator_menu]
-            if row.value_list is not None:
-                row.value_widget.configure(background=app_bg)
-                lists.append(row.value_list)
-            else:
-                menus.append(row.value_widget)
-        for menu in menus:
-            if menu is None:
-                continue
-            menu.configure(
-                background=colors.background.content,
-                foreground=text,
-                highlightthickness=0,
-                font=font,
-                **active,
-            )
-            menu["menu"].configure(
-                background=colors.background.content,
-                foreground=text,
-                font=font,
-                **active,
-            )
-        for listbox in lists:
-            listbox.configure(
-                background=colors.background.content,
-                foreground=text,
-                selectbackground=colors.background.active_background,
-                selectforeground=colors.background.active_foreground,
-                font=font,
-            )
+        self.status.configure(background=app_bg, font=small)
+        stack = [
+            self.top,
+            self.bottom,
+            self.middle,
+            self.profile_editor,
+            self.body,
+        ]
+        while stack:
+            widget = stack.pop()
+            stack.extend(widget.winfo_children())
+            match widget:
+                case OptionMenu():
+                    widget.configure(
+                        background=content_bg,
+                        foreground=text,
+                        disabledforeground=colors.content.time,
+                        highlightthickness=0,
+                        font=font,
+                        **active,
+                    )
+                    widget["menu"].configure(
+                        background=content_bg,
+                        foreground=text,
+                        font=font,
+                        **active,
+                    )
+                case Button():
+                    widget.configure(
+                        background=app_bg,
+                        foreground=text,
+                        disabledforeground=colors.content.time,
+                        font=font,
+                        **active,
+                    )
+                case Label() if widget is not self.status:
+                    hint = getattr(widget, "is_hint", False)
+                    widget.configure(
+                        background=app_bg,
+                        foreground=colors.content.time if hint else text,
+                        font=small if hint else font,
+                    )
+                case Listbox():
+                    widget.configure(
+                        background=content_bg,
+                        foreground=text,
+                        selectbackground=colors.background.active_background,
+                        selectforeground=colors.background.active_foreground,
+                        disabledforeground=colors.content.time,
+                        font=font,
+                    )
+                case Spinbox():
+                    widget.configure(
+                        background=content_bg,
+                        foreground=text,
+                        insertbackground=text,
+                        buttonbackground=app_bg,
+                        disabledbackground=app_bg,
+                        disabledforeground=colors.content.time,
+                        font=font,
+                    )
+                case Entry():
+                    widget.configure(
+                        background=content_bg,
+                        foreground=text,
+                        insertbackground=text,
+                        font=font,
+                    )
+                case Frame():
+                    widget.configure(background=app_bg)
+                    if getattr(widget, "is_box", False):
+                        widget.configure(
+                            highlightbackground=colors.content.time,
+                            highlightcolor=colors.content.time,
+                        )
 
-    # state
-
-    def refresh(self):
-        menu = self.profile_menu["menu"]
-        menu.delete(0, END)
-        for name in [NO_PROFILE] + list(self.profiles):
-            menu.add_command(
-                label=name, command=lambda name=name: self.choose(name)
-            )
-        self.profile_var.set(self.active or NO_PROFILE)
-        self.rules_list.delete(0, END)
-        rules = self.profiles.get(self.active, [])
-        self.rules_list.insert(END, *(describe(rule) for rule in rules))
-        if not self.active:
-            self.rules_list.insert(END, "No profile in use: nothing refused.")
-        self.apply_styles()
+    # saving
 
     def _save(self, message: str = ""):
         save_profiles(self.pysaic_config, self.profiles, self.active)
         self.save_config()
         self.show_status(message)
-        self.refresh()
 
     def show_status(self, message: str, warning: bool = False):
         colors = self.pysaic_config.colors
@@ -446,9 +692,158 @@ class BountyRulesWindow:
             ),
         )
 
+    def _rules_changed(self, rebuild: bool = True):
+        """Keep the finished rules; a rule with an empty list waits."""
+        rules = [draft.rule() for draft in self.drafts]
+        self.profile.rules = [rule for rule in rules if rule is not None]
+        waiting = [
+            str(number)
+            for number, rule in enumerate(rules, start=1)
+            if rule is None
+        ]
+        self._save()
+        if waiting:
+            self.show_status(
+                f"Rule {', '.join(waiting)} is not used until every list "
+                "has at least one pick.",
+                warning=True,
+            )
+        else:
+            self.show_status("Saved.")
+        if rebuild:
+            self.refresh(keep_place=True)
+
+    def settings_changed(self):
+        if self.read_only:
+            return
+        changed = False
+        for draft, spinboxes, how_var in self.setting_blocks:
+            old = self.profile.settings if draft is None else draft.settings
+            values = old.to_dict()
+            for name, spinbox in spinboxes.items():
+                try:
+                    values[name] = int(spinbox.get())
+                except ValueError:
+                    pass  # shown again from the saved value
+            values["all_at_once"] = how_var.get() == ALL_AT_ONCE
+            settings = ProfileSettings.from_dict(values)
+            changed = changed or settings != old
+            if draft is None:
+                self.profile.settings = settings
+            else:
+                draft.settings = settings
+            # show the stored (clamped) values; no rebuild, the focus stays
+            for name, spinbox in spinboxes.items():
+                spinbox.configure(state=NORMAL)
+                spinbox.delete(0, END)
+                spinbox.insert(0, str(getattr(settings, name)))
+            if settings.all_at_once:
+                spinboxes["next_squad_minutes"].configure(state=DISABLED)
+        if changed:
+            self._rules_changed(rebuild=False)
+
+    # rule editing
+
+    def _set_action(self, draft: DraftRule, name: str):
+        draft.action = self._action(name)
+        self._rules_changed()  # Accept shows its settings
+
+    def _set_otherwise(self, name: str):
+        self.profile.otherwise = self._action(name)
+        self._rules_changed()
+
+    @staticmethod
+    def _action(name: str) -> Action:
+        return next(
+            action for action, text in ACTION_NAMES.items() if text == name
+        )
+
+    def _set_join(self, condition: DraftCondition, name: str):
+        condition.or_before = name == "or"
+        self._rules_changed(rebuild=False)
+
+    def _set_field(self, condition: DraftCondition, name: str):
+        new_field = next(
+            item for item, text in FIELD_NAMES.items() if text == name
+        )
+        if new_field != condition.field:
+            fresh = DraftCondition.new(new_field)
+            condition.field = fresh.field
+            condition.operator = fresh.operator
+            condition.values = fresh.values
+        self._rules_changed()
+
+    def _set_operator(self, condition: DraftCondition, name: str):
+        operator = next(
+            item for item, text in OPERATOR_NAMES.items() if text == name
+        )
+        many = takes_many(condition.field, operator)
+        if many != takes_many(condition.field, condition.operator):
+            # a list starts empty, a single drop-down at the first value
+            condition.values = [] if many else [choices(condition.field)[0]]
+        condition.operator = operator
+        self._rules_changed()
+
+    def _set_values(self, condition: DraftCondition, values: list[str]):
+        condition.values = values
+        self._rules_changed(rebuild=False)
+
+    def add_rule(self):
+        if len(self.drafts) >= MAX_RULES:
+            self.show_status(f"Up to {MAX_RULES} rules.", warning=True)
+            return
+        self.drafts.append(
+            DraftRule(
+                conditions=[DraftCondition.new(RuleField.map)],
+                settings=self.profile.settings,
+            )
+        )
+        self._rules_changed()
+        # show the new rule (it sits above Everything else)
+        self.window.update_idletasks()
+        box = self.rule_widgets[-1]["box"]
+        height = max(self.body.winfo_reqheight(), 1)
+        if not self._content_fits():
+            self.canvas.yview_moveto(box.winfo_y() / height)
+
+    def remove_rule(self, index: int):
+        del self.drafts[index]
+        self._rules_changed()
+
+    def move_rule(self, index: int, step: int):
+        target = index + step
+        if 0 <= target < len(self.drafts):
+            self.drafts[index], self.drafts[target] = (
+                self.drafts[target],
+                self.drafts[index],
+            )
+            self._rules_changed()
+
+    def add_condition(self, draft: DraftRule):
+        if len(draft.conditions) >= MAX_CONDITIONS:
+            self.show_status(
+                f"Up to {MAX_CONDITIONS} lines in a rule.", warning=True
+            )
+            return
+        used = {item.field for item in draft.conditions}
+        new_field = next(
+            (item for item in FIELD_NAMES if item not in used), RuleField.map
+        )
+        draft.conditions.append(DraftCondition.new(new_field))
+        self._rules_changed()
+
+    def remove_condition(self, draft: DraftRule, condition: DraftCondition):
+        if len(draft.conditions) > 1:
+            draft.conditions.remove(condition)
+            self._rules_changed()
+
+    # profiles
+
     def choose(self, name: str):
-        self.active = name if name in self.profiles else ""
-        self._save(f"Using {self.active}." if self.active else "No rules.")
+        if name in self.profiles:
+            self.active = name
+            self._save(f"Using {name}.")
+            self.refresh()
 
     def _open_editor(self, mode: str, question: str, initial: str = ""):
         self.editing = mode
@@ -457,11 +852,12 @@ class BountyRulesWindow:
         if mode == "delete":
             self.name_entry.pack_forget()
         else:
-            self.name_entry.pack(side="left", padx=6, fill="x", expand=True)
+            self.name_entry.pack(side="left", fill="x", expand=True)
         self.confirm_button.configure(
             text="Delete" if mode == "delete" else "OK"
         )
-        self.profile_editor.pack(fill="x", pady=2, after=self.top_row)
+        self.profile_editor.pack(side="top", fill="x", after=self.top)
+        self.apply_styles()
         if mode == "delete":
             self.cancel_button.focus_set()
         else:
@@ -476,7 +872,10 @@ class BountyRulesWindow:
         mode = self.editing
         if mode == "delete":
             self.cancel_edit()
-            self._delete_active()
+            del self.profiles[self.active]
+            self.active = DEFAULT_PROFILE
+            self._save("Profile deleted. Using Default.")
+            self.refresh()
             return
         name = self.name_var.get().strip()
         initial = self.active if mode == "rename" else ""
@@ -488,85 +887,36 @@ class BountyRulesWindow:
             return
         self.cancel_edit()
         if mode == "new":
-            self.profiles[name] = []
+            self.profiles[name] = self.profile.copy()
             self.active = name
-            self._save(f"{name} created and in use.")
+            self._save(f"{name} made from a copy. You can change it now.")
         elif mode == "rename" and name != self.active:
-            # keep the order of the drop-down
             self.profiles = {
-                (name if old == self.active else old): rules
-                for old, rules in self.profiles.items()
+                (name if old == self.active else old): profile
+                for old, profile in self.profiles.items()
             }
             self.active = name
             self._save(f"Renamed to {name}.")
+        self.refresh()
 
     def new_profile(self):
-        if len(self.profiles) >= MAX_PROFILES:
+        if len(self.profiles) - 1 >= MAX_PROFILES:  # Default not counted
             self.show_status(f"Up to {MAX_PROFILES} profiles.", warning=True)
             return
         self._open_editor(
-            "new", f"New profile name (up to {MAX_PROFILE_NAME} characters)"
+            "new",
+            f"Name for a copy of {self.active} "
+            f"(up to {MAX_PROFILE_NAME} characters)",
         )
 
     def rename_profile(self):
-        if self.active:
+        if not self.read_only:
             self._open_editor("rename", "New name", self.active)
 
     def delete_profile(self):
-        if self.active:
-            self._open_editor("delete", f"Delete {self.active} and its rules?")
-
-    def _delete_active(self):
-        del self.profiles[self.active]
-        self.active = ""
-        self._save("Profile deleted. No rules in use.")
-
-    def add_condition(self):
-        if len(self.condition_rows) >= MAX_CONDITIONS:
-            return
-        used = {row.field for row in self.condition_rows}
-        field = next(
-            (field for field in FIELD_NAMES if field not in used),
-            RuleField.squad,
-        )
-        self.condition_rows.append(ConditionRow(self, field))
-        self.apply_styles()
-
-    def remove_condition(self, row: ConditionRow):
-        if len(self.condition_rows) <= 1:
-            return  # a rule needs at least one part
-        self.condition_rows.remove(row)
-        row.destroy()
-
-    def add_rule(self):
-        conditions = [row.condition() for row in self.condition_rows]
-        if any(condition is None for condition in conditions):
-            self.show_status(
-                "Pick at least one value in every list.", warning=True
-            )
-            return
-        if not self.active:
-            # the first rule makes a profile to keep it in
-            name = FIRST_PROFILE
-            while name in self.profiles:
-                name += "+"
-            self.profiles[name] = []
-            self.active = name
-        rules = self.profiles[self.active]
-        if len(rules) >= MAX_RULES:
-            self.show_status(f"Up to {MAX_RULES} rules.", warning=True)
-            return
-        rule = Rule(tuple(conditions))
-        rules.append(rule)
-        self._save(f"Added: {describe(rule)}.")
-
-    def remove_rule(self):
-        selection = self.rules_list.curselection()
-        rules = self.profiles.get(self.active, [])
-        if not selection or selection[0] >= len(rules):
-            return
-        del rules[selection[0]]
-        self._save("Rule removed.")
+        if not self.read_only:
+            self._open_editor("delete", f"Delete {self.active}?")
 
     def close(self):
+        self.settings_changed()  # a value typed but not confirmed yet
         self.window.destroy()

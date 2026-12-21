@@ -1,4 +1,4 @@
-"""The bounty rules window: profiles, building rules, saving."""
+"""The bounty rules window: read-only Default, profiles, settings, rules."""
 
 from tkinter import TclError, Tk
 from types import SimpleNamespace
@@ -7,12 +7,20 @@ from unittest.mock import Mock
 import pytest
 
 from pysaic.ui.bounty_rules_window import (
-    FIRST_PROFILE,
-    NO_PROFILE,
     BountyRulesWindow,
+    DraftCondition,
+    choices,
     describe,
 )
-from pysaic.use_cases.bounty_rules import RuleField, active_rules
+from pysaic.use_cases.bounty_rules import (
+    DEFAULT_PROFILE,
+    ROSTOK_RULE,
+    Action,
+    RuleField,
+    active_name,
+    active_profile,
+    load_profiles,
+)
 
 
 class _Color(str):
@@ -30,10 +38,11 @@ def _config(profiles=None, active=""):
 
 
 ALPHA_IN_CORDON = {
+    "action": "refuse",
     "conditions": [
         {"field": "squad", "operator": "is", "values": ["alpha"]},
         {"field": "map", "operator": "is", "values": ["l01_escape"]},
-    ]
+    ],
 }
 
 
@@ -48,125 +57,191 @@ def root():
     window.destroy()
 
 
-def _pick(row, *names):
-    """Select values in a row's list by the names shown."""
-    shown = row.value_list.get(0, "end")
-    for name in names:
-        row.value_list.selection_set(shown.index(name))
+def _mine(root, rules=(ALPHA_IN_CORDON,), save=None):
+    config = _config({"Mine": {"rules": list(rules)}}, "Mine")
+    window = BountyRulesWindow(root, config, save_config=save or Mock())
+    return config, window
 
 
-def test_shows_the_rules_in_use(root):
-    config = _config({"PvE": [ALPHA_IN_CORDON]}, "PvE")
-    window = BountyRulesWindow(root, config)
-    assert window.profile_var.get() == "PvE"
-    assert window.rules_list.get(0, "end") == (
-        "Refuse when Squad is Alpha and Map is Cordon",
-    )
-
-
-def test_broken_profiles_are_dropped(root):
-    config = _config({"": [], "Bad": ["junk"]}, "Bad")
-    window = BountyRulesWindow(root, config)
-    assert list(window.profiles) == ["Bad"]
-    assert window.rules_list.size() == 0
-
-
-def test_first_rule_makes_a_profile(root):
+def test_default_is_read_only(root):
     config = _config()
-    save = Mock()
-    window = BountyRulesWindow(root, config, save_config=save)
-    assert window.profile_var.get() == NO_PROFILE
-    row = window.condition_rows[0]
-    row.field_var.set("Squad")
-    row._field_changed()
-    _pick(row, "Alpha")
-    window.add_condition()
-    second = window.condition_rows[1]
-    second.field_var.set("My rank")
-    second._field_changed()
-    second.operator_var.set("is below")
-    second.value_var.set("Experienced")
-    window.add_rule()
-
-    save.assert_called_once()
-    assert config.bounty_rule_profile == FIRST_PROFILE
-    rules = active_rules(config)
-    assert len(rules) == 1
-    assert describe(rules[0]) == (
-        "Refuse when Squad is Alpha and My rank is below Experienced"
+    window = BountyRulesWindow(root, config)
+    assert window.profile_var.get() == DEFAULT_PROFILE
+    assert window.read_only
+    assert window.rename_button.cget("state") == "disabled"
+    assert window.delete_button.cget("state") == "disabled"
+    assert len(window.setting_blocks) == 1, "Everything else accepts"
+    _, spinboxes, _ = window.setting_blocks[0]
+    assert all(
+        spinbox.cget("state") == "disabled" for spinbox in spinboxes.values()
     )
+    window.settings_changed()
+    assert config.bounty_rule_profiles == {}
 
 
-def test_empty_list_is_not_saved(root):
+def test_new_copies_the_profile_on_screen(root):
     config = _config()
-    save = Mock()
-    window = BountyRulesWindow(root, config, save_config=save)
-    window.add_rule()  # nothing picked in the Squad list
-    save.assert_not_called()
-    assert "Pick at least one" in window.status.cget("text")
-
-
-def test_rostok_is_not_offered(root):
-    window = BountyRulesWindow(root, _config())
-    row = window.condition_rows[0]
-    row.field_var.set("Map")
-    row._field_changed()
-    assert row.field == RuleField.map
-    shown = row.value_list.get(0, "end")
-    assert "Cordon" in shown
-    assert "Rostok" not in shown
-
-
-def _type_name(window, name):
-    window.name_var.set(name)
-    window.confirm_edit()
-
-
-def test_profiles_new_rename_delete(root):
-    config = _config({"PvE": [ALPHA_IN_CORDON]}, "PvE")
     window = BountyRulesWindow(root, config)
     window.new_profile()
     assert window.profile_editor.winfo_manager() == "pack"
-    _type_name(window, "War")
-    assert window.profile_editor.winfo_manager() == ""
-    assert config.bounty_rule_profile == "War"
-    assert active_rules(config) == []
+    window.name_var.set("Mine")
+    window.confirm_edit()
+    assert config.bounty_rule_profile == "Mine"
+    assert active_profile(config).rules == [ROSTOK_RULE]
+    assert not window.read_only
+
+
+def test_default_name_is_taken(root):
+    config, window = _mine(root)
+    window.new_profile()
+    window.name_var.set("Default")
+    window.confirm_edit()
+    assert "can't be used" in window.status.cget("text")
+    assert list(window.profiles) == [DEFAULT_PROFILE, "Mine"]
+
+
+def test_rename_and_delete(root):
+    config, window = _mine(root)
     window.rename_profile()
-    assert window.name_var.get() == "War"
-    _type_name(window, "PvE")  # taken
-    assert "already exists" in window.status.cget("text")
-    assert window.editing == "rename", "stays open to fix the name"
-    _type_name(window, "Open war")
-    assert list(config.bounty_rule_profiles) == ["PvE", "Open war"]
-    window.choose("PvE")
-    assert len(active_rules(config)) == 1
+    window.name_var.set("War")
+    window.confirm_edit()
+    assert list(config.bounty_rule_profiles) == ["War"]
     window.delete_profile()
     window.cancel_edit()
-    assert config.bounty_rule_profile == "PvE"
+    assert config.bounty_rule_profile == "War"
     window.delete_profile()
     window.confirm_edit()
-    assert config.bounty_rule_profile == ""
-    assert list(config.bounty_rule_profiles) == ["Open war"]
-
-
-def test_bad_name_is_refused(root):
-    config = _config()
-    window = BountyRulesWindow(root, config)
-    window.new_profile()
-    _type_name(window, "x" * 40)
     assert config.bounty_rule_profiles == {}
-    assert "can't be used" in window.status.cget("text")
+    assert active_name(config, load_profiles(config)) == DEFAULT_PROFILE
+    assert window.read_only
+
+
+def test_everything_else_settings_are_saved(root):
+    config, window = _mine(root)
+    draft, spinboxes, how_var = window.setting_blocks[-1]
+    assert draft is None
+    spinboxes["max_contracts"].delete(0, "end")
+    spinboxes["max_contracts"].insert(0, "99")  # kept within 1-8
+    how_var.set("One after another")
+    window.settings_changed()
+    settings = active_profile(config).settings
+    assert settings.max_contracts == 8
+    assert not settings.all_at_once
+    assert spinboxes["max_contracts"].get() == "8"
+    assert spinboxes["next_squad_minutes"].cget("state") == "normal"
+
+
+def test_accept_rule_has_its_own_settings(root):
+    config, window = _mine(root)
+    draft = window.drafts[0]
+    window._set_action(draft, "Accept")
+    assert len(window.setting_blocks) == 2
+    rule_draft, spinboxes, _ = window.setting_blocks[0]
+    assert rule_draft is window.drafts[0]
+    spinboxes["ttl_minutes"].delete(0, "end")
+    spinboxes["ttl_minutes"].insert(0, "15")
+    window.settings_changed()
+    profile = active_profile(config)
+    assert profile.rules[0].settings.ttl_minutes == 15
+    assert profile.settings.ttl_minutes == 60
+    window._set_action(window.drafts[0], "Refuse")
+    assert len(window.setting_blocks) == 1
+
+
+def test_everything_else_can_refuse(root):
+    config, window = _mine(root)
+    window._set_otherwise("Refuse")
+    assert active_profile(config).otherwise == Action.refuse
+    assert window.setting_blocks == []
+
+
+def test_or_between_lines(root):
+    config, window = _mine(root)
+    draft = window.drafts[0]  # Squad is Alpha and Map is Cordon
+    window._set_join(draft.conditions[1], "or")
+    rule = active_profile(config).rules[0]
+    assert describe(rule) == "Refuse when Squad is Alpha or Map is Cordon"
+    assert len(rule.groups) == 2
+
+
+def test_no_scrolling_when_everything_fits(root, monkeypatch):
+    # sizes are faked: a hidden test window has no real height
+    config, window = _mine(root, rules=())
+    monkeypatch.setattr(window.canvas, "winfo_height", lambda: 900)
+    monkeypatch.setattr(window.body, "winfo_reqheight", lambda: 300)
+    window._fit_scroll()
+    assert window.canvas.cget("scrollregion").split()[-1] == "900"
+    window._scroll(5)
+    assert window.canvas.yview()[0] == 0.0
+    # too long: it scrolls, but only as far as the content goes
+    monkeypatch.setattr(window.body, "winfo_reqheight", lambda: 2000)
+    window._fit_scroll()
+    assert window.canvas.cget("scrollregion").split()[-1] == "2000"
+
+
+def test_add_rule_waits_for_a_pick(root):
+    config, window = _mine(root)
+    window.add_rule()
+    assert len(window.drafts) == 2
+    assert len(active_profile(config).rules) == 1, "empty map list"
+    assert "Rule 2" in window.status.cget("text")
+    window._set_values(window.drafts[1].conditions[0], ["l08_yantar"])
+    assert len(active_profile(config).rules) == 2
+
+
+def test_accept_rule_and_order(root):
+    config, window = _mine(root)
+    window.add_rule()
+    second = window.drafts[1]
+    window._set_field(second.conditions[0], "Squad")
+    window._set_operator(second.conditions[0], "is not")
+    window._set_values(second.conditions[0], ["alpha"])
+    window._set_action(second, "Accept")
+    window.move_rule(1, -1)
+    rules = active_profile(config).rules
+    assert rules[0].action == Action.accept
+    assert describe(rules[0]) == "Accept when Squad is not Alpha"
+    window.move_rule(0, -1)  # already at the top
+    assert active_profile(config).rules == rules
+
+
+def test_conditions_in_a_rule(root):
+    config, window = _mine(root)
+    draft = window.drafts[0]
+    window.add_condition(draft)
+    assert draft.conditions[2].field == RuleField.faction
+    window.remove_condition(draft, draft.conditions[2])
+    window.remove_condition(draft, draft.conditions[1])
+    window.remove_condition(draft, draft.conditions[0])  # the last stays
+    assert len(active_profile(config).rules[0].conditions) == 1
+
+
+def test_operator_switch_between_list_and_single(root):
+    config, window = _mine(root)
+    condition = window.drafts[0].conditions[0]  # Squad is Alpha (list)
+    window._set_operator(condition, "is at least")
+    assert condition.values == ["novice"]
+    window._set_operator(condition, "is below")
+    assert condition.values == ["novice"], "single value kept"
+    window._set_operator(condition, "is")
+    assert condition.values == []
 
 
 def test_remove_rule(root):
-    config = _config({"PvE": [ALPHA_IN_CORDON]}, "PvE")
-    window = BountyRulesWindow(root, config)
-    window.rules_list.selection_set(0)
-    window.remove_rule()
-    assert config.bounty_rule_profiles == {"PvE": []}
+    config, window = _mine(root, rules=(ALPHA_IN_CORDON, ALPHA_IN_CORDON))
+    window.remove_rule(1)
+    assert len(active_profile(config).rules) == 1
 
 
-def test_a_rule_needs_one_condition(root):
-    window = BountyRulesWindow(root, _config())
-    window.remove_condition(window.condition_rows[0])
-    assert len(window.condition_rows) == 1
+def test_full_lists():
+    assert choices(RuleField.my_rank)[0] == "novice"
+    assert len(choices(RuleField.size)) == 20
+    assert DraftCondition.new(RuleField.map).values == []
+    assert DraftCondition.new(RuleField.follow).values == ["on"]
+
+
+def test_window_does_not_grow_with_rules(root):
+    config, window = _mine(root, rules=[ALPHA_IN_CORDON] * 12)
+    window.window.update_idletasks()
+    assert window.window.winfo_reqheight() < 700
+    assert window.window.minsize() == (430, 330)

@@ -33,6 +33,7 @@ from pysaic.use_cases.bounty_pricing import (
     Standing,
     calculate_price,
 )
+from pysaic.use_cases.bounty_rules import SETTING_LIMITS
 
 logger = logging.getLogger(__name__)
 
@@ -125,6 +126,13 @@ class ContractStatus(StrEnum):
 OPEN_STATUSES = frozenset({ContractStatus.accepted, ContractStatus.active})
 
 
+# limits for the settings a contract carries
+CONTRACT_LIMITS = {
+    name: SETTING_LIMITS[name]
+    for name in ("max_contracts", "next_squad_minutes", "ttl_minutes")
+}
+
+
 @dataclass
 class BountyContract:
     contract_id: str
@@ -151,6 +159,11 @@ class BountyContract:
     # the target's map rules when it was accepted (bounty_rules), for the
     # game: "-" or "is:<map>,<map>&not:<map>;..."
     map_rules: str = "-"
+    # from the rule that accepted it (bounty_rules.ProfileSettings)
+    max_contracts: int = 3
+    all_at_once: bool = True
+    next_squad_minutes: int = 1
+    ttl_minutes: int = 60
 
     @property
     def is_open(self) -> bool:
@@ -206,6 +219,12 @@ class BountyContract:
             and isinstance(self.follow, bool)
             and isinstance(self.map_rules, str)
             and bool(MAP_RULES_PATTERN.match(self.map_rules))
+            and isinstance(self.all_at_once, bool)
+            and all(
+                type(getattr(self, name)) is int
+                and low <= getattr(self, name) <= high
+                for name, (low, high) in CONTRACT_LIMITS.items()
+            )
         )
 
 
