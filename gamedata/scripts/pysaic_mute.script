@@ -61,7 +61,7 @@ local function notice(text)
 	if not (db.actor and text) then
 		return
 	end
-	db.actor:give_game_news("PySAIC", text, pysaic_icons.info, 0, pysaic_config.option.newsDuration)
+	db.actor:give_game_news("PySAIC", text, pysaic_icons.info, 0, pysaic_config.option.newsDuration, pysaic_constants.NEWS_TYPE_POPUP_ONLY)
 end
 
 local function set_count(count)

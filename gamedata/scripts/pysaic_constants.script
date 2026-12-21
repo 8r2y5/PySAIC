@@ -19,6 +19,10 @@ IRCUserModeEnum = {
     Bot = "Bot",
 }
 
+-- The PDA message log only lists news types 0 (news) and 1 (talk); any other
+-- type still pops up on screen but never shows in the log
+NEWS_TYPE_POPUP_ONLY = 2
+
 InGameDisplayStyleEnum = {
     Name = "Name",
     Faction = "Faction",
