@@ -2,6 +2,10 @@
 <window>
 	<!-- Right-click menu for a player in the user list (pysaic_user_menu.script) -->
 	<form x="0" y="0" width="200" height="95">
+		<!-- solid backing, used only in the PDA: its screen washes out the see-through frame -->
+		<background x="0" y="0" width="200" height="95" stretch="1">
+			<texture>ui_crc_list_background</texture>
+		</background>
 		<frame x="0" y="0" width="200" height="95" stretch="1">
 			<texture r="0" g="0" b="0" a="230">ui_icons_PDA_tooltips</texture>
 		</frame>

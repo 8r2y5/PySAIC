@@ -127,6 +127,7 @@ function CRCPda:init_user_menu()
 	-- at init crashes the game (see crc_list), and open_user_menu detaches it to draw it on top
 	self.user_menu = menu_xml:InitStatic("form", nil)
 	self:AttachChild(self.user_menu)
+	menu_xml:InitStatic("form:background", self.user_menu)
 	menu_xml:InitFrame("form:frame", self.user_menu)
 	self.user_menu_title = menu_xml:InitStatic("form:title", self.user_menu)
 	self.user_menu_nick = nil
@@ -143,13 +144,21 @@ function CRCPda:init_user_menu()
 	self.user_menu:Show(false)
 end
 
---- opens the menu for the player under the cursor, kept inside the PDA screen
+--- opens the menu for the player under the cursor, kept inside the user list's bottom and right
+--- edge: past it the PDA's screen ends and the menu gets cut off
 function CRCPda:open_user_menu(nick)
 	self.user_menu_nick = nick
 	self.user_menu_title:TextControl():SetText(nick)
 	local cursor = GetCursorPosition()
-	local menu_x = math.min(cursor.x, 1024 - self.user_menu:GetWidth())
-	local menu_y = math.min(cursor.y, 768 - self.user_menu:GetHeight())
+	local list_pos = self.user_list:GetWndPos()
+	local list_right = list_pos.x + self.user_list:GetWidth()
+	local list_bottom = list_pos.y + self.user_list:GetHeight()
+	local menu_width = self.user_menu:GetWidth()
+	local menu_x = cursor.x
+	if menu_x + menu_width > list_right then
+		menu_x = cursor.x - menu_width
+	end
+	local menu_y = math.min(cursor.y, list_bottom - self.user_menu:GetHeight())
 	self.user_menu:SetWndPos(vector2():set(math.max(menu_x, 0), math.max(menu_y, 0)))
 	-- attach again so the menu is drawn over the user list
 	self:DetachChild(self.user_menu)
