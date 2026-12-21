@@ -132,6 +132,12 @@ def trigger_hazard_in_game(hazard_type: str):
 
 
 @ensure_game_is_running
+def send_bounty_line_to_game(line: str):
+    logger.debug("Bounty line to game: %s", line)
+    return add_to_crc_input_file(line)
+
+
+@ensure_game_is_running
 def ask_about_inventory():
     logger.debug("Asking about inventory")
     add_to_crc_input_file("InventoryList/")

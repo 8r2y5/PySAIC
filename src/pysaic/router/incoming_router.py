@@ -39,6 +39,10 @@ from pysaic.settings import (
 from pysaic.state import State
 from pysaic.ui.app import App
 from pysaic.ui.history.renderer import faction_tag
+from pysaic.use_cases.block_patterns import (
+    blocked_nick_entry,
+    first_blocking_pattern,
+)
 from pysaic.use_cases.command import CommandUseCase
 from pysaic.use_cases.hazard import handle_synced_hazards
 from pysaic.use_cases.money_transfer import IncomingMoneyTransferUseCase
@@ -164,20 +168,29 @@ class IncomingRouter(Router):
             # every PRIVMSG/CTCP counts for the sender's nick!user@host
             self.state.history.touch(event.author)
 
-        if event.author.nick in self.config.blocked_users:
-            self._handle_blocked_user(event)
+        # never our own game chat: a pattern like "*" would block our
+        # messages and the /block command that could remove it
+        if not event.from_game and (
+            entry := blocked_nick_entry(
+                self.config.blocked_users, event.author.nick
+            )
+        ):
+            self._handle_blocked_user(event, entry)
             self._record_blocked_message(event)
             return
 
-        for word in self.config.blocked_words:
-            if word in event.content:
-                logger.debug(
-                    'Blocked message from "%s" due to word "%s"',
-                    event.author,
-                    word,
-                )
-                self._record_blocked_message(event)
-                return
+        if not event.from_game and (
+            word := first_blocking_pattern(
+                self.config.blocked_words, event.content
+            )
+        ):
+            logger.debug(
+                'Blocked message from "%s" due to word "%s"',
+                event.author,
+                word,
+            )
+            self._record_blocked_message(event)
+            return
 
         if event.author.host in chain(*self.config.blocked_users.values()):
             logger.info(
@@ -320,6 +333,12 @@ class IncomingRouter(Router):
                 self._parse_saicavatar(event.author.nick, message)
             case SAICCTCPEnum.SAICSTATE:
                 self._parse_saicstate(event.author.nick, message)
+            case _ if ctcp.startswith("SAICBOUNTY."):
+                from pysaic.use_cases.bounty_protocol import (
+                    handle_incoming_ctcp,
+                )
+
+                handle_incoming_ctcp(event.author, message)
             case _:
                 if ctcp.startswith(f"{SAICCTCPEnum.SAICTrade.value}."):
                     logger.info(
@@ -585,13 +604,13 @@ class IncomingRouter(Router):
         add_user_update_to_game(user)
         self._update_ui_user_list()
 
-    def _handle_blocked_user(self, event):
-        logger.info('Blocked user "%s" message', event.author)
-        if (
-            event.author.host
-            not in self.config.blocked_users[event.author.nick]
+    def _handle_blocked_user(self, event, entry: str):
+        """entry: the /block nick or nick pattern that matched."""
+        logger.info('Blocked user "%s" message (%s)', event.author, entry)
+        if event.author.host and (
+            event.author.host not in self.config.blocked_users[entry]
         ):
-            self.config.blocked_users[event.author.nick].add(event.author.host)
+            self.config.blocked_users[entry].add(event.author.host)
             self.config.save_config()
 
     def _handle_private_message(self, event):

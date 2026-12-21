@@ -46,9 +46,17 @@ function save_state(m_data)
 	end
 end
 
+--- right-click menu over the user list (mouse keys reach the PDA only through on_key_press)
+local function on_key_press(key)
+	if SINGLETON and SINGLETON:is_open() then
+		SINGLETON:handle_user_menu_key(key)
+	end
+end
+
 function on_game_start()
 	RegisterScriptCallback("load_state", load_state)
 	RegisterScriptCallback("save_state", save_state)
+	RegisterScriptCallback("on_key_press", on_key_press)
 end
 
 --- @alias Message { icon: string, text: string, title: string, from_zone: boolean, author: string }
@@ -84,6 +92,7 @@ function CRCPda:init_controls()
 
     self.message_list = xml:InitScrollView("messages", self)
 	self.user_list = xml:InitScrollView("users", self)
+	self.user_rows = {}
 
 	self.edit_box = crc_textbox.CRCTextbox(xml, 'edit_box', self)
 	self.edit_box.on_key_press = function(key) return self:handle_edit_key_press(key) end
@@ -105,10 +114,97 @@ function CRCPda:init_controls()
 	self.use_cyrillic:SetCheck(data_from_save.use_cyrillic)
 	self:Register(self.use_cyrillic, 'use_cyrillic')
     self:AddCallback('use_cyrillic', ui_events.BUTTON_CLICKED, function () self.edit_box:use_cyrillic(self.use_cyrillic:GetCheck()) end, self)
+
+	self:init_user_menu()
+end
+
+--- Right-click menu for a player in the user list, drawn inside the PDA (same layout as the
+--- chat box one). A normal dialog can't be used here: the PDA screen has its own cursor.
+function CRCPda:init_user_menu()
+	local menu_xml = CScriptXmlInit()
+	menu_xml:ParseFile("pysaic_user_menu.xml")
+	self.user_menu = menu_xml:InitStatic("form", self)
+	menu_xml:InitFrame("form:frame", self.user_menu)
+	self.user_menu_title = menu_xml:InitStatic("form:title", self.user_menu)
+	self.user_menu_nick = nil
+
+	local buttons = {
+		pda_user_menu_message = { node = "form:button_message", action = self.user_menu_message },
+		pda_user_menu_trade = { node = "form:button_trade", action = self.user_menu_trade },
+		pda_user_menu_bounty = { node = "form:button_bounty", action = self.user_menu_bounty },
+	}
+	for name, button in pairs(buttons) do
+		self:Register(menu_xml:Init3tButton(button.node, self.user_menu), name)
+		self:AddCallback(name, ui_events.BUTTON_CLICKED, function() self:run_user_menu_action(button.action) end, self)
+	end
+	self.user_menu:Show(false)
+end
+
+--- opens the menu for the player under the cursor, kept inside the PDA screen
+function CRCPda:open_user_menu(nick)
+	self.user_menu_nick = nick
+	self.user_menu_title:TextControl():SetText(nick)
+	local cursor = GetCursorPosition()
+	local menu_x = math.min(cursor.x, 1024 - self.user_menu:GetWidth())
+	local menu_y = math.min(cursor.y, 768 - self.user_menu:GetHeight())
+	self.user_menu:SetWndPos(vector2():set(math.max(menu_x, 0), math.max(menu_y, 0)))
+	-- attach again so the menu is drawn over the user list
+	self:DetachChild(self.user_menu)
+	self:AttachChild(self.user_menu)
+	self.user_menu:Show(true)
+end
+
+function CRCPda:close_user_menu()
+	self.user_menu_nick = nil
+	self.user_menu:Show(false)
+end
+
+--- right-click on a player opens the menu, a click outside it or Esc closes it
+function CRCPda:handle_user_menu_key(key)
+	local menu_open = self.user_menu:IsShown()
+	if key == DIK_keys.MOUSE_2 then
+		local nick = pysaic_user_list_utils.nick_under_cursor(self.user_list, self.user_rows)
+		if nick then
+			self:open_user_menu(nick)
+		elseif menu_open then
+			self:close_user_menu()
+		end
+	elseif menu_open and (key == DIK_keys.DIK_ESCAPE or (key == DIK_keys.MOUSE_1 and not self.user_menu:IsCursorOverWindow())) then
+		self:close_user_menu()
+	end
+end
+
+function CRCPda:run_user_menu_action(action)
+	local nick = self.user_menu_nick
+	self:close_user_menu()
+	if nick then
+		action(self, nick)
+	end
+end
+
+--- whisper mode for <nick>, ready to type in the PDA
+function CRCPda:user_menu_message(nick)
+	if pysaic_input_mode.start_whisper(nick) then
+		self:update_input_mode()
+	end
+	self.edit_box:focus()
+end
+
+--- the trade window and the Place Bounty window are normal screen windows,
+--- so the PDA is put away before PySAIC opens them
+function CRCPda:user_menu_trade(nick)
+	hide_hud_pda()
+	pysaic_chatbox.send_message("/trade " .. nick)
+end
+
+function CRCPda:user_menu_bounty(nick)
+	hide_hud_pda()
+	pysaic_chatbox.send_message("/bounty " .. nick)
 end
 
 function CRCPda:OnHide()
     self.edit_box:unfocus()
+    self:close_user_menu()
     -- Sync state back to data_from_save so it can be saved
     data_from_save.start_channel = self.channel
     data_from_save.sort_by_date = self.sort_by_date:GetCheck()
@@ -271,7 +367,7 @@ end
 
 --- redraw the user list
 function CRCPda:update_users()
-	pysaic_user_list_utils.render_user_list(xml, self.user_list, PDA_REGION_MAX_CHARS)
+	self.user_rows = pysaic_user_list_utils.render_user_list(xml, self.user_list, PDA_REGION_MAX_CHARS)
 end
 
 --- check if list is scrolled to end
@@ -286,10 +382,9 @@ function set_message_badges(message_node_name, data, message)
 	if data.rank and data.rank ~= "unknown" then
 		xml:InitStatic(message_node_name .. ":rank", message):InitTexture("pysaic_rank_" .. data.rank)
 	end
-	if data.reputation == "Terrible" or data.reputation == "Dreary" or data.reputation == "Awful" or data.reputation == "Bad" then
-		xml:InitStatic(message_node_name .. ":reputation", message):InitTexture("pysaic_reputation_bad")
-	elseif data.reputation == "Good" or data.reputation == "Great" or data.reputation == "Brilliant" or data.reputation == "Excellent" then
-		xml:InitStatic(message_node_name .. ":reputation", message):InitTexture("pysaic_reputation_good")
+	local reputation_texture = pysaic_user_list_utils.get_reputation_texture(data.reputation)
+	if reputation_texture then
+		xml:InitStatic(message_node_name .. ":reputation", message):InitTexture(reputation_texture)
 	end
 end
 

@@ -26,6 +26,22 @@ def test_touch_identity_counts_hits_per_exact_address(repo):
     assert rows[0]["last_seen"] == 20
 
 
+def test_known_identities_newest_first_with_address_only(repo):
+    repo.touch_identity("Wolf", "wolf", "a.host", now=10)
+    repo.touch_identity("Wolf_", "wolf", "a.host", now=30)
+    repo.touch_identity("Wolf", "wolf", "a.host", now=20)
+    repo.identity_for_message("Ghost", None, None)
+    HistoryRepository(repo.connection, "irc.other.net").touch_identity(
+        "Fox", "fox", "b.host"
+    )
+
+    assert repo.known_identities(10) == [
+        ("Wolf_", "wolf", "a.host", 1),
+        ("Wolf", "wolf", "a.host", 2),
+    ]
+    assert repo.known_identities(1) == [("Wolf_", "wolf", "a.host", 1)]
+
+
 def test_identities_are_per_server(repo):
     repo.touch_identity("Wolf", "wolf", "a.host")
     other_server = HistoryRepository(repo.connection, "irc.other.net")

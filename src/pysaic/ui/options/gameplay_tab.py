@@ -17,8 +17,12 @@ from pysaic.history.types import (
     clamp_initial_messages,
 )
 from pysaic.ui.options.base_tab import OptionsTab, read_int
+from pysaic.use_cases.bounty_protocol import GAME_MAX_CONTRACTS
 
 logger = logging.getLogger(__name__)
+
+ALL_AT_ONCE = "All at once"
+ONE_AFTER_ANOTHER = "One after another"
 
 DISCONNECT_VALUES = [
     record.value
@@ -40,6 +44,10 @@ class GameplayTab(OptionsTab):
         self._create_hazards()
         self.section("Trading")
         self._create_trading()
+        self.section("Bounty squads")
+        self._create_bounty_squads()
+        self.section("Blocking")
+        self._create_blocking()
         self.section("Death reports")
         self._create_death_reports()
         self.section("Travel messages")
@@ -143,6 +151,140 @@ class GameplayTab(OptionsTab):
             logger.debug("block_trades: %r", self.block_trades_var.get())
             self.config.block_trades = self.block_trades_var.get()
 
+    def _create_bounty_squads(self):
+        self.bounty_enabled_var = BooleanVar(value=self.config.bounty_enabled)
+        self.add_check(
+            "Let other players send bounty squads after me",
+            self.bounty_enabled_var,
+            command=self._toggle_bounty_settings,
+        )
+        self.bounty_max_contracts_spinbox = self.add_spinbox(
+            "Squads after me at once",
+            from_=1,
+            to=GAME_MAX_CONTRACTS,
+            increment=1,
+            value=self.config.bounty_max_contracts,
+        )
+        self.bounty_arrival_var = StringVar(
+            value=(
+                ALL_AT_ONCE
+                if self.config.bounty_all_at_once
+                else ONE_AFTER_ANOTHER
+            )
+        )
+        self.bounty_arrival_menu = self.add_option_menu(
+            "How they come",
+            self.bounty_arrival_var,
+            [ALL_AT_ONCE, ONE_AFTER_ANOTHER],
+        )
+        self.bounty_arrival_var.trace_add(
+            "write", lambda *_args: self._toggle_bounty_settings()
+        )
+        self.bounty_next_squad_spinbox = self.add_spinbox(
+            "One after another: next squad after (minutes)",
+            from_=0,
+            to=60,
+            increment=1,
+            value=self.config.bounty_next_squad_minutes,
+        )
+        self.bounty_cooldown_spinbox = self.add_spinbox(
+            "Pause after a squad is gone (minutes)",
+            from_=0,
+            to=1440,
+            increment=5,
+            value=self.config.bounty_cooldown_minutes,
+        )
+        self.bounty_ttl_spinbox = self.add_spinbox(
+            "Refund a squad that can't find me after (minutes)",
+            from_=1,
+            to=1440,
+            increment=5,
+            value=self.config.bounty_ttl_minutes,
+        )
+        self.bounty_rules_button = self.button(
+            self,
+            "Bounty rules",
+            lambda: self.options.main_window.open_bounty_rules(),
+        )
+        self.add_row(
+            "Squads I refuse (profiles of rules)", self.bounty_rules_button
+        )
+        self._toggle_bounty_settings()
+
+        @self.options.add_save_callback
+        def save_bounty_squads():
+            self.config.bounty_enabled = self.bounty_enabled_var.get()
+            self.config.bounty_max_contracts = min(
+                max(
+                    read_int(
+                        self.bounty_max_contracts_spinbox,
+                        self.config.bounty_max_contracts,
+                        logger,
+                        "bounty squads at once",
+                    ),
+                    1,
+                ),
+                GAME_MAX_CONTRACTS,
+            )
+            self.config.bounty_all_at_once = (
+                self.bounty_arrival_var.get() != ONE_AFTER_ANOTHER
+            )
+            self.config.bounty_next_squad_minutes = min(
+                max(
+                    read_int(
+                        self.bounty_next_squad_spinbox,
+                        self.config.bounty_next_squad_minutes,
+                        logger,
+                        "next bounty squad",
+                    ),
+                    0,
+                ),
+                60,
+            )
+            self.config.bounty_cooldown_minutes = max(
+                read_int(
+                    self.bounty_cooldown_spinbox,
+                    self.config.bounty_cooldown_minutes,
+                    logger,
+                    "bounty cooldown",
+                ),
+                0,
+            )
+            self.config.bounty_ttl_minutes = max(
+                read_int(
+                    self.bounty_ttl_spinbox,
+                    self.config.bounty_ttl_minutes,
+                    logger,
+                    "bounty time limit",
+                ),
+                1,
+            )
+            logger.debug(
+                "bounty_enabled: %r, max: %r, all at once: %r, next: %r, "
+                "cooldown: %r, ttl: %r",
+                self.config.bounty_enabled,
+                self.config.bounty_max_contracts,
+                self.config.bounty_all_at_once,
+                self.config.bounty_next_squad_minutes,
+                self.config.bounty_cooldown_minutes,
+                self.config.bounty_ttl_minutes,
+            )
+
+    def _toggle_bounty_settings(self):
+        enabled = self.bounty_enabled_var.get()
+        state = NORMAL if enabled else DISABLED
+        for widget in (
+            self.bounty_max_contracts_spinbox,
+            self.bounty_arrival_menu,
+            self.bounty_cooldown_spinbox,
+            self.bounty_ttl_spinbox,
+        ):
+            widget.config(state=state)
+        one_by_one = self.bounty_arrival_var.get() == ONE_AFTER_ANOTHER
+        self.bounty_next_squad_spinbox.config(
+            state=NORMAL if enabled and one_by_one else DISABLED
+        )
+
     def _create_death_reports(self):
         self.report_death_var = BooleanVar(value=self.config.death_reports)
         self.death_report_type_var = StringVar(
@@ -208,6 +350,14 @@ class GameplayTab(OptionsTab):
             # show the value actually used (typed values below the minimum)
             self.travel_message_chance_spinbox.delete(0, "end")
             self.travel_message_chance_spinbox.insert(0, str(chance))
+
+    def _create_blocking(self):
+        self.block_list_button = self.button(
+            self,
+            "Block list",
+            lambda: self.options.main_window.open_block_list(),
+        )
+        self.add_row("Blocked players and words", self.block_list_button)
 
     def _create_chat_history(self):
         labels = list(RETENTION_CHOICES)

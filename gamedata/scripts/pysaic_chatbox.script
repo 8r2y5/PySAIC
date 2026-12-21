@@ -93,7 +93,7 @@ function ChatBox:UpdateUsers()
     self.user_rows = pysaic_user_list_utils.render_user_list(self.xml, self.scroll)
 end
 
--- Right-click on a player in the user list: Send direct message / Start trade
+-- Right-click on a player in the user list: Send direct message / Start trade / Place bounty
 function ChatBox:OpenUserMenu()
     local nick = pysaic_user_list_utils.nick_under_cursor(self.scroll, self.user_rows)
     if not nick then
@@ -102,7 +102,8 @@ function ChatBox:OpenUserMenu()
     if not self.user_menu then
         self.user_menu = pysaic_user_menu.UserMenu(
             function(menu_nick) self:StartDirectMessage(menu_nick) end,
-            function(menu_nick) self:StartTrade(menu_nick) end
+            function(menu_nick) self:StartTrade(menu_nick) end,
+            function(menu_nick) self:PlaceBounty(menu_nick) end
         )
     end
     self.user_menu:Open(nick)
@@ -157,6 +158,11 @@ function ChatBox:StartTrade(nick)
     send_message("/trade " .. nick)
 end
 
+-- PySAIC answers with the Place Bounty dialog
+function ChatBox:PlaceBounty(nick)
+    send_message("/bounty " .. nick)
+end
+
 function ChatBox:UpdateChannels()
     if #pysaic_state.table_channel == 0 then
         pysaic_io.send_handshake("UpdateChannels")
@@ -196,10 +202,9 @@ function ChatBox:setPySAICCardMessage(data, message)
 	if data.rank and data.rank ~= "unknown" then
 		self.xml:InitStatic("message:rank", message):InitTexture("pysaic_rank_" .. data.rank)
 	end
-	if data.reputation == "Terrible" or data.reputation == "Dreary" or data.reputation == "Awful" or data.reputation == "Bad" then
-		self.xml:InitStatic("message:reputation", message):InitTexture("pysaic_reputation_bad")
-	elseif data.reputation == "Good" or data.reputation == "Great" or data.reputation == "Brilliant" or data.reputation == "Excellent" then
-		self.xml:InitStatic("message:reputation", message):InitTexture("pysaic_reputation_good")
+	local reputation_texture = pysaic_user_list_utils.get_reputation_texture(data.reputation)
+	if reputation_texture then
+		self.xml:InitStatic("message:reputation", message):InitTexture(reputation_texture)
 	end
 end
 

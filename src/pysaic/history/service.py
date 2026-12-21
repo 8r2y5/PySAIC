@@ -197,6 +197,12 @@ class ChatHistory:
     ) -> Optional[IdentityInfo]:
         return self.repository.identity_info(nick, username, host)
 
+    @_never_breaks_chat(default=list)
+    def known_identities(
+        self, limit: int = 5000
+    ) -> list[tuple[str, str, str, int]]:
+        return self.repository.known_identities(limit)
+
     def identity_of(self, irc_user) -> Optional[tuple[str, str, str]]:
         """(nick, user, host) of an IrcUser when the address is complete."""
         nick, username, host = self._address(irc_user)

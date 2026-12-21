@@ -296,7 +296,31 @@ def test_block_add_list_and_del(run, mock_config, mock_incoming_queue):
     ]
 
 
-@pytest.mark.parametrize("params", [None, "add", "ban Bandit"])
+def test_block_nick_pattern(run, mock_config, mock_incoming_queue):
+    run("block", "add Wolf*")
+    run("block", "add *nick")
+    run("block", "del Wolf*")
+
+    assert mock_config.blocked_users == {}
+    assert _shown(mock_incoming_queue) == [
+        ("info", "Blocked messages from 'Wolf*'"),
+        ("info", "'*nick' would block you too, pick another one."),
+        ("info", "'Wolf*' is unblocked."),
+    ]
+
+
+def test_block_changes_are_saved_and_shown(run, mock_config, mock_ui):
+    run("block", "add Wolf")
+    run("blockword", "add spam")
+    run("block", "del Wolf")
+    run("blockword", "del spam")
+    run("block", "del Wolf")  # not blocked: nothing changes
+
+    assert mock_config.save_config.call_count == 4
+    assert mock_ui.refresh_block_list.call_count == 4
+
+
+@pytest.mark.parametrize("params", ["add", "ban Bandit"])
 def test_block_with_bad_params_shows_help(run, params):
     with patch.object(CommandUseCase, "handle_help") as help_:
         run("block", params)
@@ -325,12 +349,22 @@ def test_blockword_add_list_and_del(run, mock_config, mock_incoming_queue):
     ]
 
 
-@pytest.mark.parametrize("params", [None, "add", "ban spam"])
+@pytest.mark.parametrize("params", ["add", "ban spam"])
 def test_blockword_with_bad_params_shows_help(run, params):
     with patch.object(CommandUseCase, "handle_help") as help_:
         run("blockword", params)
 
     help_.assert_called_once_with("blockword")
+
+
+@pytest.mark.parametrize("command", ["block", "blockword"])
+@pytest.mark.parametrize("params", [None, ""])
+def test_block_alone_opens_block_list(run, mock_ui, command, params):
+    with patch.object(CommandUseCase, "handle_help") as help_:
+        run(command, params)
+
+    mock_ui.open_block_list.assert_called_once_with()
+    help_.assert_not_called()
 
 
 # --- IRC queries (MODE, WHOIS, WHO, WHOWAS, KICK) ---------------------------

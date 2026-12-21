@@ -321,6 +321,21 @@ def test_going_afk_marks_game_away_and_coming_back_syncs(state):
     assert "Message" in _types(_lines(state))
 
 
+def test_afk_round_trip_refreshes_bounty_info(state):
+    state.bounty_info = Mock()
+    router = _app_router(state)
+
+    router._change_afk_value(True)
+    # AFK closes the game socket, so standing changes would be missed
+    assert state.bounty_info is None
+
+    state.game_transport = _transport()
+    router._change_afk_value(False)
+
+    # the game answers with rank, reputation, map and the bounty info
+    assert "Setting/ActorStatus/Query" in _lines(state)
+
+
 def test_coming_back_from_afk_sends_us_as_not_afk_to_the_game(state):
     state.chat_users["me"] = ChatUser("me")
     state.is_in_channel.set()

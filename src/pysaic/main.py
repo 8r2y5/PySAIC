@@ -362,6 +362,11 @@ def main():
             update_checker(incoming_queue), name="UpdateCheckerTask"
         )
     )
+    from pysaic.use_cases.bounty_protocol import bounty_sweep_task
+
+    keep_task_reference(
+        loop.create_task(bounty_sweep_task(), name="BountySweepTask")
+    )
     incoming_queue.put_nowait(
         IncomingEvent.create_information_event(f"Starting {APP_IDENTITY}.")
     )

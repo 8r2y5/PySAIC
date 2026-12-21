@@ -59,9 +59,9 @@
 			<text font="letterica16" color="ui_5" vert_align="t"/>
 		</title>
 
-		<rank x="22" y="-10" width="5" height="12" stretch="1"/>
+		<rank x="22" y="-10" width="6" height="10" stretch="1"/>
 
-		<reputation x="24" y="-12" width="4" height="8" stretch="1"/>
+		<reputation x="48" y="-11" width="6" height="10" stretch="1"/>
 
 		<message_text x="66" y="-14" width="958" height="29" complex_mode="1">
 			<text font="letterica16" color="ui_1" vert_align="b"/>
@@ -119,9 +119,9 @@
 			<text font="letterica16" align="r" vert_align="c"/>
 		</name>
 
-		<rank x="83" y="12" width="9" height="30" stretch="1"/>
+		<rank x="83" y="12" width="12" height="20" stretch="1"/>
 
-		<reputation x="87" y="9" width="9" height="16" stretch="1"/>
+		<reputation x="133" y="10" width="12" height="20" stretch="1"/>
 
 		<status x="-40" y="10" width="114" height="56">
 			<text font="letterica16" align="r" vert_align="c"/>

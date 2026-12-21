@@ -13,6 +13,7 @@ from pysaic.controllers.game import (
     add_setting_to_game,
     add_signal_state,
     add_users_list_to_game,
+    ask_for_actor_status,
     replay_message_as_new,
     set_ingame_display_setting,
     set_ingame_display_setting_order_setting,
@@ -51,6 +52,9 @@ def sync_game(state: State, config: Config) -> bool:
     send_settings_to_game(state, config)
     send_history_to_game(state)
     add_users_list_to_game(state.chat_users.values())
+    # rank, reputation, map and bounty info may have changed while the game
+    # was away (AFK closes its socket, so their updates were lost)
+    ask_for_actor_status()
     state.synced_transport = state.game_transport
     return True
 

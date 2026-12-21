@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+	Bounty squad flavour: one line is picked at random for the hired faction.
+	The sender sees it when the contract is accepted, the target when the
+	squad arrives. Pure flavour, it changes nothing.
+	Tags:
+		$target   the hunted player
+		$map      the map the squad hunts on ("the Zone" when not known)
+		$faction  the hired faction's name
+-->
+<root>
+	<eng>
+		<stalker>
+			<string>A favour was called in. Some loners in $map are now looking for $target.</string>
+			<string>Somebody at the campfire took the money. $target's name was passed around with the vodka.</string>
+		</stalker>
+		<bandit>
+			<string>Word on the street: there's a price on $target's head. The boys are already loading up.</string>
+			<string>The bandits counted the rubles twice. Then they went looking for $target.</string>
+		</bandit>
+		<csky>
+			<string>A favour was called in. Clear Sky scouts in $map are now looking for $target.</string>
+			<string>Clear Sky logged $target as a threat to the research. A patrol was sent.</string>
+		</csky>
+		<dolg>
+			<string>An order was issued: $target is to be detained. Lethal force authorised.</string>
+			<string>Duty HQ added $target to the list. A squad left Rostok within the hour.</string>
+		</dolg>
+		<freedom>
+			<string>A favour was called in. Some Freedom guys put down the joint and went looking for $target.</string>
+			<string>Freedom doesn't do contracts. This one paid well enough to make an exception for $target.</string>
+		</freedom>
+		<killer>
+			<string>Contract signed. The mercs never ask why, only where: $map.</string>
+			<string>Half up front, half on proof. The mercenaries are on $target's trail.</string>
+		</killer>
+		<army>
+			<string>An order was issued: $target is to be detained. Lethal force authorised.</string>
+			<string>A military patrol got new orders and a photo of $target.</string>
+		</army>
+		<ecolog>
+			<string>A favour was called in. The scientists' guards are now looking for $target.</string>
+			<string>The ecologists filed $target under "hazardous specimens". Their security team took it literally.</string>
+		</ecolog>
+		<monolith>
+			<string>The coordinates of $target went out on the Monolith frequency. Whether the C-Consciousness listens is not up to you.</string>
+			<string>Static on the Monolith channel. Somewhere in $map, the faithful have turned towards $target.</string>
+		</monolith>
+		<renegade>
+			<string>Word on the street: there's a price on $target's head. The renegades are already loading up.</string>
+			<string>The renegades took the money without a word of thanks. They are going after $target.</string>
+		</renegade>
+		<greh>
+			<string>A message about $target was left at a Sin dead drop. They answer to the Zone, not to rubles, but they took them anyway.</string>
+			<string>Sin says the Zone wants $target. It may as well have been their idea.</string>
+		</greh>
+		<isg>
+			<string>They took the money and never said a word.</string>
+			<string>Nobody saw who picked up the money. Nobody will see who comes for $target either.</string>
+		</isg>
+	</eng>
+</root>

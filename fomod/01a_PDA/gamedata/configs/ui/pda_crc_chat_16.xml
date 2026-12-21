@@ -41,8 +41,8 @@
 			<text align="l" font="letterica16" color="ui_4"/>
 		</text_static>
 		<image x="0" y="12" width="39" height="29" stretch="1"/>
-		<rank x="2" y="16" width="5" height="12" stretch="1"/>
-		<reputation x="4" y="14" width="4" height="8" stretch="1"/>
+		<rank x="2" y="16" width="6" height="10" stretch="1"/>
+		<reputation x="26" y="15" width="6" height="10" stretch="1"/>
 	</message>
 
 	<message_medium x="0" y="0" width="565" height="65">
@@ -56,8 +56,8 @@
 			<text align="l" font="letterica16" color="ui_4"/>
 		</text_static>
 		<image x="0" y="12" width="39" height="29" stretch="1"/>
-		<rank x="2" y="16" width="5" height="12" stretch="1"/>
-		<reputation x="4" y="14" width="4" height="8" stretch="1"/>
+		<rank x="2" y="16" width="6" height="10" stretch="1"/>
+		<reputation x="26" y="15" width="6" height="10" stretch="1"/>
 	</message_medium>
 
 	<message_big x="0" y="0" width="565" height="90">
@@ -71,8 +71,8 @@
 			<text align="l" font="letterica16" color="ui_4"/>
 		</text_static>
 		<image x="0" y="12" width="39" height="29" stretch="1"/>
-		<rank x="2" y="16" width="5" height="12" stretch="1"/>
-		<reputation x="4" y="14" width="4" height="8" stretch="1"/>
+		<rank x="2" y="16" width="6" height="10" stretch="1"/>
+		<reputation x="26" y="15" width="6" height="10" stretch="1"/>
 	</message_big>
 
     <users_caption x="640" y="157" width="137" height="16">
@@ -128,9 +128,9 @@
 			<text font="letterica16" align="r" vert_align="c"/>
 		</name>
 
-		<rank x="26" y="4" width="9" height="30" stretch="1"/>
+		<rank x="27" y="4" width="12" height="20" stretch="1"/>
 
-		<reputation x="32" y="1" width="9" height="16" stretch="1"/>
+		<reputation x="88" y="2" width="12" height="20" stretch="1"/>
 
 		<status x="4" y="45" width="114" height="56">
 			<text font="letterica16" align="r" vert_align="c"/>

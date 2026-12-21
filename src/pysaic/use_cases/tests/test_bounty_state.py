@@ -1,0 +1,203 @@
+import json
+
+import pytest
+
+from pysaic.enums import RankEnum, ReputationEnum
+from pysaic.use_cases import bounty_state
+from pysaic.use_cases.bounty_pricing import LocationMode, Standing
+from pysaic.use_cases.bounty_state import (
+    BountyContract,
+    BountyContractStore,
+    ContractStatus,
+    parse_info,
+    price_for_target,
+)
+
+GOOD_INFO = (
+    "stalker/army:e,bandit:e,csky:n,dolg:n,ecolog:f,freedom:n,greh:n,"
+    "isg:n,killer:n,monolith:e,renegade:e,stalker:o"
+)
+
+
+def test_parse_info():
+    info = parse_info(GOOD_INFO, now=5.0)
+    assert info.base_faction == "stalker"
+    assert info.standings["army"] == Standing.hostile
+    assert info.standings["ecolog"] == Standing.friendly
+    assert info.standings["stalker"] == Standing.own
+    assert info.received_at == 5.0
+    with pytest.raises(TypeError):
+        info.standings["army"] = Standing.own
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "",
+        "stalker",
+        "zombied/" + GOOD_INFO.partition("/")[2],
+        GOOD_INFO.replace("army:e,", ""),  # missing faction
+        GOOD_INFO + ",army:e",  # twice
+        GOOD_INFO.replace("army:e", "army:x"),
+        GOOD_INFO.replace("army:e", "zombied:e"),
+        GOOD_INFO + "," * 500,  # too long
+    ],
+)
+def test_parse_info_refuses(line):
+    assert parse_info(line) is None
+
+
+def target_price(info, **changes):
+    values = dict(
+        rank=RankEnum.novice,
+        reputation=ReputationEnum.st_reputation_very_bad,
+        map_id="l01_escape",
+        faction="army",
+        tier="novice",
+        size=4,
+        mode=LocationMode.current_map,
+    )
+    return price_for_target(info, **{**values, **changes})
+
+
+def test_price_uses_cached_standing():
+    info = parse_info(GOOD_INFO)
+    # army: lawful, Very Bad 0.85, strength 1.75, hostile 1.0, Cordon 1.25
+    assert target_price(info).total == round(50_000 * 0.85 * 1.75 * 1.25)
+    friendly = target_price(info, faction="ecolog")
+    assert ("standing", 2.0) in friendly.breakdown
+
+
+def test_no_price_while_stale():
+    assert target_price(None) is None
+
+
+def contract(**changes):
+    values = dict(
+        contract_id="abc123",
+        sender_nick="Wolf",
+        sender_user="user-1",
+        faction="dolg",
+        tier="veteran",
+        size=8,
+        mode=LocationMode.next_map,
+        follow=True,
+        map_id="l01_escape",
+        price=123_456,
+    )
+    return BountyContract(**{**values, **changes})
+
+
+def test_store_round_trip(tmp_path):
+    path = tmp_path / "bounty_contracts.json"
+    store = BountyContractStore(path)
+    assert store.add(contract())
+    assert not store.add(contract())  # same id never twice
+    assert store.set_status("abc123", ContractStatus.active)
+
+    loaded = BountyContractStore(path)
+    loaded.load()
+    again = loaded.get("abc123")
+    assert again.status == ContractStatus.active
+    assert again.mode == LocationMode.next_map
+    assert again.follow
+    assert again.price == 123_456
+    assert [
+        item.contract_id for item in loaded.open_from_sender("user-1")
+    ] == ["abc123"]
+
+
+def test_mark_spawned(tmp_path):
+    store = BountyContractStore(tmp_path / "contracts.json")
+    store.add(contract())
+    store.mark_spawned("abc123")
+    assert store.get("abc123").spawned
+    store.set_status("abc123", ContractStatus.finished)
+    store.mark_spawned("missing")  # no error
+
+
+def test_closed_contract_stays_closed(tmp_path):
+    store = BountyContractStore(tmp_path / "contracts.json")
+    store.add(contract())
+    assert store.set_status("abc123", ContractStatus.finished)
+    assert not store.set_status("abc123", ContractStatus.active)
+    assert not store.set_status("missing", ContractStatus.active)
+    assert list(store.open_contracts()) == []
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"contract_id": "../x"},
+        {"contract_id": "x" * 33},
+        {"sender_nick": ""},
+        {"faction": "zombied"},
+        {"tier": "boss"},
+        {"size": 0},
+        {"size": 21},
+        {"price": 0},
+        {"price": 1.5},
+    ],
+)
+def test_invalid_contract_refused(tmp_path, changes):
+    store = BountyContractStore(tmp_path / "contracts.json")
+    assert not store.add(contract(**changes))
+
+
+def test_load_drops_edited_entries(tmp_path):
+    path = tmp_path / "contracts.json"
+    good = contract().to_json()
+    path.write_text(
+        json.dumps(
+            [
+                good,
+                {**good, "contract_id": "b", "price": -5},
+                {**good, "contract_id": "c", "status": "hacked"},
+                {**good, "contract_id": "d", "extra": 1},
+                {**good, "contract_id": "e", "spawned": "yes"},
+                {key: value for key, value in good.items() if key != "price"},
+                # written before a field with a default existed: still fine
+                {
+                    key: value
+                    for key, value in {**good, "contract_id": "f"}.items()
+                    if key != "spawned"
+                },
+                "junk",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    store = BountyContractStore(path)
+    store.load()
+    assert [item.contract_id for item in store.open_contracts()] == [
+        "abc123",
+        "f",
+    ]
+
+
+@pytest.mark.parametrize("text", ["not json", "{}", "null"])
+def test_load_bad_file(tmp_path, text):
+    path = tmp_path / "contracts.json"
+    path.write_text(text, encoding="utf-8")
+    store = BountyContractStore(path)
+    store.load()
+    assert list(store.open_contracts()) == []
+
+
+def test_load_missing_file(tmp_path):
+    store = BountyContractStore(tmp_path / "nothing.json")
+    store.load()
+    assert store.get("abc123") is None
+
+
+def test_prune_keeps_open_contracts(tmp_path, monkeypatch):
+    monkeypatch.setattr(bounty_state, "MAX_STORED_CONTRACTS", 3)
+    store = BountyContractStore(tmp_path / "contracts.json")
+    store.add(contract(contract_id="open1"))
+    store.add(contract(contract_id="open2"))
+    for index in range(3):
+        store.add(contract(contract_id=f"done{index}"))
+        store.set_status(f"done{index}", ContractStatus.finished)
+    kept = {item["contract_id"] for item in json.loads(store.path.read_text())}
+    assert {"open1", "open2"} <= kept
+    assert len(kept) == 3

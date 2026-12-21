@@ -683,6 +683,10 @@ function trigger_psi_storm()
 	end
 end
 
+function parseBounty(body)
+	pysaic_bounty.handle_command(body)
+end
+
 function parseHazard(body)
 	printf("[PySAIC] parseHazard: %s", body)
 	if body == "Surge" then
@@ -711,6 +715,7 @@ local inputActions = {
 	Item = parseItem,
 	Trade = parseTrade,
 	Hazard = parseHazard,
+	Bounty = parseBounty,
 	Trigger = parseHazard
 }
 
@@ -723,6 +728,8 @@ function sendActorStatus()
 	update_region_if_not_sync(true)
 	update_reputation_if_not_sync(true)
 	update_rank_if_not_sync(true)
+	-- after rank/reputation/location: the app's bounty info is complete now
+	pysaic_bounty.send_info(true)
 	fake_conn_lost_update_client(true)
 	pysaic_io.send("DEBUG/%s", DEV_DEBUG)
 end

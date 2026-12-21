@@ -169,3 +169,4 @@ logging_conf.json
 *.db-wal
 *.pfx
 res/res_hashes.json
+/bounty_contracts.json

@@ -29,6 +29,8 @@ from pysaic.enums import AppEventEnum
 from pysaic.history.types import HistoryRow, MessageType
 from pysaic.settings import APP_IDENTITY, DEBUG
 from pysaic.state import State
+from pysaic.ui.block_list_window import BlockListWindow
+from pysaic.ui.bounty_rules_window import BountyRulesWindow
 from pysaic.ui.constants import WM_DELETE_WINDOW
 from pysaic.ui.history.export_window import (
     SCOPE_SEARCH,
@@ -304,6 +306,42 @@ class App(Tk):
             export_format=export_format,
         )
 
+    def open_block_list(self):
+        """Open the block list (or refresh and bring the open one forward)."""
+        if self._block_list_open():
+            self.block_list_window.refresh()
+            self.block_list_window.window.lift()
+            self.block_list_window.window.focus_set()
+            return
+        self.block_list_window = BlockListWindow(
+            self,
+            self.pysaic_config,
+            known_identities=lambda: (
+                self.pysaic_state.history.known_identities()
+            ),
+            suggest_nicks=lambda prefix, limit: (
+                self.pysaic_state.history.author_suggestions(prefix, limit)
+            ),
+            run_command=lambda command: self._queue_input(f"/{command}", ""),
+        )
+
+    def open_bounty_rules(self):
+        """Open the bounty rules (or bring the open window forward)."""
+        if self._window_open(self.bounty_rules_window):
+            self.bounty_rules_window.window.lift()
+            self.bounty_rules_window.window.focus_set()
+            return
+        self.bounty_rules_window = BountyRulesWindow(
+            self,
+            self.pysaic_config,
+            save_config=self.pysaic_config.save_config,
+        )
+
+    def refresh_block_list(self):
+        """After /block or /blockword changed the lists."""
+        if self._block_list_open():
+            self.block_list_window.refresh()
+
     def _tab_for_row(self, row: HistoryRow) -> tuple[str, object]:
         """The chat tab a stored message belongs in (opened if needed)."""
         if row.msg_type != MessageType.pm:
@@ -478,6 +516,8 @@ class App(Tk):
         self.right_bottom_frame = right_bottom_frame
         self.search_panel: HistorySearchPanel | None = None
         self.export_window: ExportWindow | None = None
+        self.block_list_window: BlockListWindow | None = None
+        self.bounty_rules_window: BountyRulesWindow | None = None
 
         channels_and_option_section = Frame(
             right_top_frame,
@@ -915,8 +955,22 @@ class App(Tk):
         self.tabbed_chat.update_styles()
         if self.search_panel is not None:
             self.search_panel.apply_styles()
+        if self._block_list_open():
+            self.block_list_window.apply_styles()
+        if self._window_open(self.bounty_rules_window):
+            self.bounty_rules_window.apply_styles()
         if self._options_window:
             self._options_window.update_colors()
+
+    def _block_list_open(self) -> bool:
+        return self._window_open(self.block_list_window)
+
+    @staticmethod
+    def _window_open(child) -> bool:
+        try:
+            return child is not None and bool(child.window.winfo_exists())
+        except TclError:
+            return False
 
     def _spawn_options(self):
         self._options_window = Options(self.pysaic_config, self)

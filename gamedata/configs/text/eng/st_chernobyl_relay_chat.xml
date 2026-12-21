@@ -229,6 +229,9 @@
 	<string id="crc_user_menu_trade">
 		<text>Start trade</text>
 	</string>
+	<string id="crc_user_menu_bounty">
+		<text>Place bounty</text>
+	</string>
 	<string id="pysaic_input_say">
 		<text>Say</text>
 	</string>
@@ -267,5 +270,155 @@
 	</string>
 	<string id="pysaic_mute_waiting">
 		<text>Chat pop-ups are off: %s new chat messages are waiting. Open the chat to read them.</text>
+	</string>
+	<string id="pysaic_bounty_title">
+		<text>Place Bounty</text>
+	</string>
+	<string id="pysaic_bounty_where">
+		<text>Where</text>
+	</string>
+	<string id="pysaic_bounty_map">
+		<text>Map</text>
+	</string>
+	<string id="pysaic_bounty_follow">
+		<text>Follow</text>
+	</string>
+	<string id="pysaic_bounty_faction">
+		<text>Faction</text>
+	</string>
+	<string id="pysaic_bounty_squad">
+		<text>Squad</text>
+	</string>
+	<string id="pysaic_bounty_size">
+		<text>Size</text>
+	</string>
+	<string id="pysaic_bounty_mode_current">
+		<text>Current map</text>
+	</string>
+	<string id="pysaic_bounty_mode_next">
+		<text>Next map</text>
+	</string>
+	<string id="pysaic_bounty_mode_map">
+		<text>Specific map</text>
+	</string>
+	<string id="pysaic_bounty_follow_no">
+		<text>No</text>
+	</string>
+	<string id="pysaic_bounty_follow_yes">
+		<text>Yes, across maps</text>
+	</string>
+	<string id="pysaic_bounty_faction_stalker">
+		<text>Loners</text>
+	</string>
+	<string id="pysaic_bounty_faction_bandit">
+		<text>Bandits</text>
+	</string>
+	<string id="pysaic_bounty_faction_csky">
+		<text>Clear Sky</text>
+	</string>
+	<string id="pysaic_bounty_faction_dolg">
+		<text>Duty</text>
+	</string>
+	<string id="pysaic_bounty_faction_freedom">
+		<text>Freedom</text>
+	</string>
+	<string id="pysaic_bounty_faction_killer">
+		<text>Mercenaries</text>
+	</string>
+	<string id="pysaic_bounty_faction_army">
+		<text>Military</text>
+	</string>
+	<string id="pysaic_bounty_faction_ecolog">
+		<text>Ecologists</text>
+	</string>
+	<string id="pysaic_bounty_faction_monolith">
+		<text>Monolith</text>
+	</string>
+	<string id="pysaic_bounty_faction_renegade">
+		<text>Renegades</text>
+	</string>
+	<string id="pysaic_bounty_faction_greh">
+		<text>Sin</text>
+	</string>
+	<string id="pysaic_bounty_faction_isg">
+		<text>Unknown Faction</text>
+	</string>
+	<string id="pysaic_bounty_tier_novice">
+		<text>Novice</text>
+	</string>
+	<string id="pysaic_bounty_tier_advanced">
+		<text>Advanced</text>
+	</string>
+	<string id="pysaic_bounty_tier_veteran">
+		<text>Veteran</text>
+	</string>
+	<string id="pysaic_bounty_tier_alpha">
+		<text>Alpha</text>
+	</string>
+	<string id="pysaic_bounty_part_rank">
+		<text>Rank</text>
+	</string>
+	<string id="pysaic_bounty_part_reputation">
+		<text>Rep</text>
+	</string>
+	<string id="pysaic_bounty_part_faction">
+		<text>Faction</text>
+	</string>
+	<string id="pysaic_bounty_part_tier">
+		<text>Squad</text>
+	</string>
+	<string id="pysaic_bounty_part_map">
+		<text>Map</text>
+	</string>
+	<string id="pysaic_bounty_part_standing">
+		<text>Standing</text>
+	</string>
+	<string id="pysaic_bounty_part_size">
+		<text>Size</text>
+	</string>
+	<string id="pysaic_bounty_part_follow">
+		<text>Follow</text>
+	</string>
+	<string id="pysaic_bounty_breakdown">
+		<text>Price from the target's game:</text>
+	</string>
+	<string id="pysaic_bounty_total">
+		<text>Total</text>
+	</string>
+	<string id="pysaic_bounty_balance">
+		<text>Your balance</text>
+	</string>
+	<string id="pysaic_bounty_asking">
+		<text>Asking for a price...</text>
+	</string>
+	<string id="pysaic_bounty_no_answer">
+		<text>No answer. Change something to ask again.</text>
+	</string>
+	<string id="pysaic_bounty_refused">
+		<text>Nobody wants to take the contract currently.</text>
+	</string>
+	<string id="pysaic_bounty_refused_2">
+		<text>No one is willing to go there for any price.</text>
+	</string>
+	<string id="pysaic_bounty_refused_3">
+		<text>The stalkers you asked just shook their heads.</text>
+	</string>
+	<string id="pysaic_bounty_refused_4">
+		<text>Nobody answered the call. Try again later.</text>
+	</string>
+	<string id="pysaic_bounty_expired">
+		<text>The price expired, asking again...</text>
+	</string>
+	<string id="pysaic_bounty_low_money">
+		<text>You don't have enough money.</text>
+	</string>
+	<string id="pysaic_bounty_paying">
+		<text>Sending the contract...</text>
+	</string>
+	<string id="pysaic_bounty_send">
+		<text>Send Contract</text>
+	</string>
+	<string id="pysaic_bounty_cancel">
+		<text>Cancel</text>
 	</string>
 </string_table>

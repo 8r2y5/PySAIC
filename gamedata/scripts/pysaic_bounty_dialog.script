@@ -1,0 +1,364 @@
+--| PySAIC Place Bounty dialog: opened by /bounty <nick> or the user list menu.
+--|
+--| The price always comes from the target's game (through PySAIC): this
+--| dialog only shows it. Every change asks again, at most once per 3.5 s
+--| (the target drops faster requests).
+--|
+--| From PySAIC:
+--|   Bounty/Dialog/<nick>/<map id,map id,...>
+--|   Bounty/Offer/<ask>/<price>/<8 multipliers, "3.00,1.15,...">
+--|   Bounty/Refused/<ask>
+--|   Bounty/Accepted/<ask>/<price>
+--| To PySAIC:
+--|   Bounty/Ask/<ask>/<nick>/<faction>/<tier>/<size>/<mode>/<map or ->/<follow 0|1>
+--|   Bounty/Pay/<ask>
+--|   Bounty/Close/<ask>
+--|
+--| <ask> numbers the requests, so a late answer to an older one is ignored.
+
+local BASE_PRICE = "50,000"
+local ASK_DELAY_MS = 1000      -- wait this long after the last change
+local ASK_GAP_MS = 3500        -- between two requests
+local ANSWER_TIMEOUT_MS = 15000
+local QUOTE_MS = 55000         -- PySAIC keeps a price for 60 s
+local MAX_SIZE = 20
+local DEFAULT_SIZE = 4
+local ROW_TOP = 44
+local ROW_HEIGHT = 28
+local RENDER_EVERY_MS = 250
+
+local MODES = { "current", "next", "map" }
+local FACTIONS = { "stalker", "bandit", "csky", "dolg", "freedom", "killer", "army", "ecolog", "monolith", "renegade", "greh", "isg" }
+local TIERS = { "novice", "advanced", "veteran", "alpha" }
+-- every refusal looks the same: one vague line at random
+local REFUSALS = { "pysaic_bounty_refused", "pysaic_bounty_refused_2", "pysaic_bounty_refused_3", "pysaic_bounty_refused_4" }
+local PARTS = { "rank", "reputation", "faction", "tier", "map", "standing", "size", "follow" }
+
+local dialog = nil
+local ask_count = 0   -- keeps growing, so answers to an old dialog never match
+local last_ask_at = -ASK_GAP_MS
+
+local function translate(id)
+	return game.translate_string(id)
+end
+
+-- 1234567 -> "1,234,567"
+local function money_text(value)
+	local text = tostring(math.floor(value))
+	local grouped = text:reverse():gsub("(%d%d%d)", "%1,"):reverse()
+	return (grouped:gsub("^,", ""))
+end
+
+local function parse_parts(text)
+	local values = {}
+	for value in text:gmatch("[^,]+") do
+		if not value:match("^%d+%.%d%d$") then
+			return nil
+		end
+		values[#values + 1] = value
+	end
+	if #values ~= #PARTS then
+		return nil
+	end
+	return values
+end
+
+class "BountyDialog" (CUIScriptWnd)
+function BountyDialog:__init() super()
+	self:SetWndRect(Frect():set(0, 0, 1024, 768))
+	self.xml = CScriptXmlInit()
+	self.xml:ParseFile("pysaic_bounty_dialog.xml")
+
+	self.form = self.xml:InitStatic("form", self)
+	self.xml:InitFrame("form:frame", self.form)
+	self.title = self.xml:InitStatic("form:title", self.form)
+
+	self.rows = {}
+	local row_names = { "where", "map", "follow", "faction", "squad", "size" }
+	for index, name in ipairs(row_names) do
+		self:AddRow(index, name)
+	end
+
+	self.breakdown = self.xml:InitStatic("form:breakdown", self.form)
+	self.total = self.xml:InitStatic("form:total", self.form)
+	self.balance = self.xml:InitStatic("form:balance", self.form)
+
+	self.button_cancel = self.xml:Init3tButton("form:button_cancel", self.form)
+	self.button_send = self.xml:Init3tButton("form:button_send", self.form)
+	self:Register(self.button_cancel, "bounty_cancel")
+	self:Register(self.button_send, "bounty_send")
+	self:AddCallback("bounty_cancel", ui_events.BUTTON_CLICKED, self.OnCancel, self)
+	self:AddCallback("bounty_send", ui_events.BUTTON_CLICKED, self.OnSend, self)
+end
+
+function BountyDialog:AddRow(index, name)
+	local y = ROW_TOP + (index - 1) * ROW_HEIGHT
+	local function place(window)
+		window:SetWndPos(vector2():set(window:GetWndPos().x, y))
+		return window
+	end
+	local row = {
+		label = place(self.xml:InitStatic("form:row_label", self.form)),
+		prev = place(self.xml:Init3tButton("form:row_prev", self.form)),
+		value = place(self.xml:InitStatic("form:row_value", self.form)),
+		next = place(self.xml:Init3tButton("form:row_next", self.form)),
+	}
+	row.label:TextControl():SetText(translate("pysaic_bounty_" .. name))
+	self.rows[name] = row
+	self:Register(row.prev, "bounty_prev_" .. name)
+	self:Register(row.next, "bounty_next_" .. name)
+	self:AddCallback("bounty_prev_" .. name, ui_events.BUTTON_CLICKED, function() self:Step(name, -1) end, self)
+	self:AddCallback("bounty_next_" .. name, ui_events.BUTTON_CLICKED, function() self:Step(name, 1) end, self)
+end
+
+function BountyDialog:Open(nick, map_list)
+	self.nick = nick
+	self.maps = {}
+	for map_id in map_list:gmatch("[^,]+") do
+		if map_id:match("^[%w_]+$") then
+			self.maps[#self.maps + 1] = { id = map_id, name = translate(map_id) }
+		end
+	end
+	table.sort(self.maps, function(first, second) return first.name < second.name end)
+
+	self.mode_index = 1
+	self.map_index = 1
+	self.follow = false
+	self.faction_index = 1
+	self.tier_index = 1
+	self.size = DEFAULT_SIZE
+
+	self.quote = nil
+	self.waiting_ask = nil
+	self.paying_ask = nil
+	self.message = nil
+	self:Changed()
+	self.changed_at = time_global() - ASK_DELAY_MS   -- ask right away
+
+	self.title:TextControl():SetText(translate("pysaic_bounty_title") .. ": " .. nick)
+	if not self:IsShown() then
+		self:ShowDialog(true)
+	end
+	self:Render()
+end
+
+function BountyDialog:Close()
+	if self:IsShown() then
+		self:HideDialog()
+	end
+end
+
+-- any change voids the shown price and asks again after a short pause
+function BountyDialog:Changed()
+	self.quote = nil
+	self.waiting_ask = nil
+	self.message = nil
+	self.dirty = true
+	self.changed_at = time_global()
+end
+
+local function wrap(index, delta, count)
+	return (index - 1 + delta) % count + 1
+end
+
+function BountyDialog:Step(name, delta)
+	if self.paying_ask then
+		return
+	end
+	if name == "where" then
+		self.mode_index = wrap(self.mode_index, delta, #MODES)
+	elseif name == "map" then
+		if MODES[self.mode_index] ~= "map" or #self.maps == 0 then
+			return
+		end
+		self.map_index = wrap(self.map_index, delta, #self.maps)
+	elseif name == "follow" then
+		self.follow = not self.follow
+	elseif name == "faction" then
+		self.faction_index = wrap(self.faction_index, delta, #FACTIONS)
+	elseif name == "squad" then
+		self.tier_index = wrap(self.tier_index, delta, #TIERS)
+	elseif name == "size" then
+		local size = math.min(math.max(self.size + delta, 1), MAX_SIZE)
+		if size == self.size then
+			return
+		end
+		self.size = size
+	end
+	self:Changed()
+	self:Render()
+end
+
+function BountyDialog:Ask(now)
+	local mode = MODES[self.mode_index]
+	local map_id = "-"
+	if mode == "map" then
+		local map = self.maps[self.map_index]
+		if not map then
+			self.dirty = false
+			self.message = REFUSALS[1]
+			return
+		end
+		map_id = map.id
+	end
+	ask_count = ask_count + 1
+	self.waiting_ask = tostring(ask_count)
+	self.asked_at = now
+	last_ask_at = now
+	self.dirty = false
+	pysaic_io.send("Bounty/Ask/%s/%s/%s/%s/%s/%s/%s/%s", self.waiting_ask, self.nick, FACTIONS[self.faction_index], TIERS[self.tier_index], self.size, mode, map_id, self.follow and 1 or 0)
+end
+
+function BountyDialog:CanSend()
+	return self.quote ~= nil and not self.paying_ask and not self.dirty and db.actor ~= nil and db.actor:money() >= self.quote.price
+end
+
+function BountyDialog:Update()
+	CUIScriptWnd.Update(self)
+	local now = time_global()
+	if not self.paying_ask then
+		if self.quote and now - self.quote.received_at > QUOTE_MS then
+			self:Changed()
+			self.changed_at = now - ASK_DELAY_MS
+			self.message = "pysaic_bounty_expired"
+		end
+		if self.dirty and now - self.changed_at >= ASK_DELAY_MS and now - last_ask_at >= ASK_GAP_MS then
+			self:Ask(now)
+		end
+		if self.waiting_ask and now - self.asked_at > ANSWER_TIMEOUT_MS then
+			self.waiting_ask = nil
+			self.message = "pysaic_bounty_no_answer"
+		end
+	end
+	if now >= (self.next_render_at or 0) then
+		self:Render()
+	end
+end
+
+function BountyDialog:Render()
+	self.next_render_at = time_global() + RENDER_EVERY_MS
+	local mode = MODES[self.mode_index]
+	local map = self.maps[self.map_index]
+	local rows = self.rows
+	rows.where.value:TextControl():SetText(translate("pysaic_bounty_mode_" .. mode))
+	rows.map.value:TextControl():SetText((mode == "map" and map) and map.name or "-")
+	rows.follow.value:TextControl():SetText(translate(self.follow and "pysaic_bounty_follow_yes" or "pysaic_bounty_follow_no"))
+	rows.faction.value:TextControl():SetText(translate("pysaic_bounty_faction_" .. FACTIONS[self.faction_index]))
+	rows.squad.value:TextControl():SetText(translate("pysaic_bounty_tier_" .. TIERS[self.tier_index]))
+	rows.size.value:TextControl():SetText(tostring(self.size))
+
+	local money = db.actor and db.actor:money() or 0
+	self.balance:TextControl():SetText(translate("pysaic_bounty_balance") .. ": " .. money_text(money) .. " RU")
+
+	local details, total = "", ""
+	if self.paying_ask then
+		details = translate("pysaic_bounty_paying")
+	elseif self.quote then
+		local steps = { BASE_PRICE }
+		for index, part in ipairs(PARTS) do
+			steps[#steps + 1] = translate("pysaic_bounty_part_" .. part) .. " " .. self.quote.parts[index]
+		end
+		details = translate("pysaic_bounty_breakdown") .. "\\n" .. table.concat(steps, " x ")
+		if money < self.quote.price then
+			details = details .. "\\n" .. translate("pysaic_bounty_low_money")
+		end
+	elseif self.message then
+		details = translate(self.message)
+	elseif self.waiting_ask or self.dirty then
+		details = translate("pysaic_bounty_asking")
+	end
+	if self.quote then
+		total = translate("pysaic_bounty_total") .. ": " .. money_text(self.quote.price) .. " RU"
+	end
+	self.breakdown:TextControl():SetText(details)
+	self.total:TextControl():SetText(total)
+
+	self.button_send:Enable(self:CanSend())
+	self.rows.map.prev:Enable(mode == "map" and not self.paying_ask)
+	self.rows.map.next:Enable(mode == "map" and not self.paying_ask)
+end
+
+function BountyDialog:OnOffer(ask, price, parts)
+	if ask ~= self.waiting_ask or self.dirty then
+		return
+	end
+	self.waiting_ask = nil
+	self.quote = { ask = ask, price = price, parts = parts, received_at = time_global() }
+	self:Render()
+end
+
+function BountyDialog:OnRefused(ask)
+	local quote_ask = self.quote and self.quote.ask
+	if ask ~= self.waiting_ask and ask ~= quote_ask and ask ~= self.paying_ask then
+		return
+	end
+	self.quote = nil
+	self.waiting_ask = nil
+	self.paying_ask = nil
+	self.message = REFUSALS[math.random(#REFUSALS)]
+	self:Render()
+end
+
+function BountyDialog:OnAccepted(ask)
+	if ask == self.paying_ask then
+		self.paying_ask = nil
+		self:Close()
+	end
+end
+
+function BountyDialog:OnSend()
+	if not self:CanSend() then
+		return
+	end
+	self.paying_ask = self.quote.ask
+	pysaic_io.send("Bounty/Pay/%s", self.paying_ask)
+	self:Render()
+end
+
+function BountyDialog:OnCancel()
+	-- PySAIC keeps a request that was already paid for
+	pysaic_io.send("Bounty/Close/%s", tostring(ask_count))
+	self:Close()
+end
+
+function BountyDialog:OnKeyboard(dik, keyboard_action)
+	CUIScriptWnd.OnKeyboard(self, dik, keyboard_action)
+	if keyboard_action == ui_events.WINDOW_KEY_PRESSED and dik == DIK_keys.DIK_ESCAPE then
+		self:OnCancel()
+	end
+	return true
+end
+
+-- Dialog/Offer/Refused/Accepted lines from PySAIC (via pysaic_bounty)
+function handle(action, rest)
+	if action == "Dialog" then
+		local nick, maps = rest:match("^([^/]+)/([%w_,]*)$")
+		if not nick or not db.actor then
+			printf("[PySAIC Bounty] bad dialog line: %s", rest)
+			return
+		end
+		dialog = dialog or BountyDialog()
+		dialog:Open(nick, maps)
+		return
+	end
+	if not (dialog and dialog:IsShown()) then
+		return
+	end
+	if action == "Offer" then
+		local ask, price, parts_text = rest:match("^(%d+)/(%d+)/([%d%.,]+)$")
+		local parts = parts_text and parse_parts(parts_text)
+		if ask and parts and tonumber(price) > 0 then
+			dialog:OnOffer(ask, tonumber(price), parts)
+		end
+	elseif action == "Refused" then
+		local ask = rest:match("^(%d+)$")
+		if ask then
+			dialog:OnRefused(ask)
+		end
+	elseif action == "Accepted" then
+		local ask = rest:match("^(%d+)/%d+$")
+		if ask then
+			dialog:OnAccepted(ask)
+		end
+	end
+end

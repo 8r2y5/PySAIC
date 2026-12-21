@@ -8,15 +8,31 @@ function get_user_node_name(xml_init)
 	return user_node_name
 end
 
+-- Reputation badge for each reputation level (ui\pysaic_card); Neutral and
+-- Unknown get no badge
+local REPUTATION_TEXTURES = {
+	Terrible = "pysaic_reputation_terrible",
+	Dreary = "pysaic_reputation_dreary",
+	Awful = "pysaic_reputation_awful",
+	Bad = "pysaic_reputation_bad",
+	Good = "pysaic_reputation_good",
+	Great = "pysaic_reputation_great",
+	Brilliant = "pysaic_reputation_brilliant",
+	Excellent = "pysaic_reputation_excellent",
+}
+
+function get_reputation_texture(reputation)
+	return reputation and REPUTATION_TEXTURES[reputation]
+end
+
 function set_pysaic_card(xml_init, data, user_static)
 	if data.rank ~= "unknown" then
 		xml_init:InitStatic("pysaic_card:rank", user_static):InitTexture("pysaic_rank_" .. data.rank)
 	end
 
-	if data.reputation == "Terrible" or data.reputation == "Dreary" or data.reputation == "Awful" or data.reputation == "Bad" then
-		xml_init:InitStatic("pysaic_card:reputation", user_static):InitTexture("pysaic_reputation_bad")
-	elseif data.reputation == "Good" or data.reputation == "Great" or data.reputation == "Brilliant" or data.reputation == "Excellent" then
-		xml_init:InitStatic("pysaic_card:reputation", user_static):InitTexture("pysaic_reputation_good")
+	local reputation_texture = pysaic_user_list_utils.get_reputation_texture(data.reputation)
+	if reputation_texture then
+		xml_init:InitStatic("pysaic_card:reputation", user_static):InitTexture(reputation_texture)
 	end
 end
 

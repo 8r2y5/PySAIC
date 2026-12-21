@@ -176,6 +176,21 @@ class HistoryRepository:
             (self.server, nick),
         ).fetchall()
 
+    def known_identities(self, limit: int) -> list[tuple[str, str, str, int]]:
+        """
+        (nick, username, host, hits) of every nick!user@host seen, most
+        recently seen first.
+        """
+        return [
+            tuple(record)
+            for record in self.connection.execute(
+                "SELECT nick, username, host, hits FROM users "
+                "WHERE server = ? AND host != '' "
+                "ORDER BY last_seen DESC, id DESC LIMIT ?",
+                (self.server, int(limit)),
+            ).fetchall()
+        ]
+
     # messages
 
     def insert_message(

@@ -367,6 +367,33 @@ async def _handle_trade_verify_result(
     TradeUseCase.handle_game_verify_result(rest)
 
 
+async def _handle_bounty(
+    rest: str,
+    _config: Config,
+    incoming_queue: IncomingQueue,
+    _outgoing_queue: OutgoingQueue,
+    state: State,
+):
+    from pysaic.use_cases.bounty import describe_status
+    from pysaic.use_cases.bounty_protocol import (
+        handle_dialog_line,
+        handle_game_status,
+    )
+    from pysaic.use_cases.bounty_state import parse_info
+
+    if rest.startswith("Info/"):
+        # full info after a handshake, or a standing that changed
+        state.bounty_info = parse_info(rest.removeprefix("Info/"))
+        return
+    if rest.startswith(("Ask/", "Pay/", "Close/")):
+        # the Place Bounty dialog
+        handle_dialog_line(rest)
+        return
+    handle_game_status(rest)
+    if text := describe_status(rest):
+        await incoming_queue.put(IncomingEvent.create_information_event(text))
+
+
 async def _handle_trade_cancel(
     rest: str,
     _config: Config,

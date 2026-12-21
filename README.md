@@ -31,6 +31,10 @@ Beyond basic chat, PySAIC adds deep gameplay integration—including **cross-mod
   - The trade is canceled automatically when the other player leaves or stops responding.
   - Trade messages show only in the trade chat, so they don't fill up your main chat.
   - Trading is blocked until you untick **Block trades** in `Options` -> `Gameplay`. While it's blocked, trade requests from other players are ignored.
+- **Bounty squads**
+  - Pay rubles to send a hostile squad after another player: `/bounty [nick]`, or right-click a player in the in-game chat window and pick **Place bounty**. In the window that opens, choose where the squad waits (current map, next map or a map you pick), whether it follows the player across maps, the faction, the squad and its size (1 to 20).
+  - The price comes from the hunted player's game and shows how it was worked out. You pay only when their game accepts, and get your money back if the squad can't come.
+  - Bounties on you are off until you tick **Let other players send bounty squads after me** in `Options` -> `Gameplay` -> **Bounty squads**, where you also set how many squads may hunt you at once, whether they come all at once or one after another, and rules for which squads you refuse (kept in profiles you can switch). Rostok is always safe.
 - **Money Transfer**
   - Send money to other players in-game with `/pay`.
 - **Private Messaging**
@@ -153,6 +157,7 @@ All commands that need a nick can use `@` for nick completion.
 | `/smite`     | Alias for `/kick`                               | `/smite [nick] [reason]`         |                                                                                                                                  |
 | `/trade`     | Starts or accepts a trade with a user           | `/trade [nick]`                  | Both need to be in-game. `/trade cancel` cancels your trade. Unblock trades in `Options` first.                                |
 | `/export`    | Saves the chat as a text or Markdown file       | `/export [txt/md]`               | Opens a window where you pick what to save.                                                                                      |
+| `/bounty`    | Sends a bounty squad after a user               | `/bounty [nick]`                 | Both need to be in-game. Opens the Place Bounty window in game. The other player must allow bounties in `Options`.               |
 
 
 # /block command usage

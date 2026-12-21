@@ -1,5 +1,5 @@
 --| Right-click menu for a player in the in-game user list:
---| send a direct message or start a trade.
+--| send a direct message, start a trade or place a bounty.
 --|
 --| Own small dialog instead of utils_ui.UICellProperties: that one reads
 --| ui_inventory.GUI in Update, which is nil until the inventory was opened.
@@ -8,10 +8,11 @@ local SCREEN_WIDTH = 1024
 local SCREEN_HEIGHT = 768
 
 class "UserMenu" (CUIScriptWnd)
-function UserMenu:__init(on_message, on_trade) super()
-    -- callbacks get the nick: on_message(nick), on_trade(nick)
+function UserMenu:__init(on_message, on_trade, on_bounty) super()
+    -- callbacks get the nick: on_message(nick), on_trade(nick), on_bounty(nick)
     self.on_message = on_message
     self.on_trade = on_trade
+    self.on_bounty = on_bounty
     self.nick = nil
 
     self:SetWndRect(Frect():set(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT))
@@ -25,7 +26,9 @@ function UserMenu:__init(on_message, on_trade) super()
     self:Register(self.xml:Init3tButton("form:button_message", self.form), "user_menu_message")
     self:Register(self.xml:Init3tButton("form:button_trade", self.form), "user_menu_trade")
     self:AddCallback("user_menu_message", ui_events.BUTTON_CLICKED, self.OnMessageClicked, self)
+    self:Register(self.xml:Init3tButton("form:button_bounty", self.form), "user_menu_bounty")
     self:AddCallback("user_menu_trade", ui_events.BUTTON_CLICKED, self.OnTradeClicked, self)
+    self:AddCallback("user_menu_bounty", ui_events.BUTTON_CLICKED, self.OnBountyClicked, self)
 end
 
 -- Opens the menu for nick at the mouse cursor, kept inside the screen.
@@ -61,6 +64,14 @@ function UserMenu:OnTradeClicked()
     self:Close()
     if nick and self.on_trade then
         self.on_trade(nick)
+    end
+end
+
+function UserMenu:OnBountyClicked()
+    local nick = self.nick
+    self:Close()
+    if nick and self.on_bounty then
+        self.on_bounty(nick)
     end
 end
 

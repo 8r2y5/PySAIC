@@ -23,6 +23,14 @@ from pysaic.settings import DEBUG
 from pysaic.state import State
 from pysaic.tasks.background import keep_task_reference
 from pysaic.ui.app import App
+from pysaic.use_cases.block_patterns import matches_whole
+from pysaic.use_cases.bounty import (
+    describe_price,
+    parse_bounty_price,
+    parse_bounty_test,
+    remember_contract,
+)
+from pysaic.use_cases.bounty_state import price_for_target
 from pysaic.use_cases.money_transfer import send_money_use_case
 from pysaic.use_cases.trade import TradeUseCase
 from pysaic.use_cases.ui.our_priv_message import OurPrivMessageUseCase
@@ -166,9 +174,78 @@ class CommandUseCase:
             "r": self.handle_reply,
             "trade": self.handle_trade,
             "export": self.handle_export,
+            "bounty": self.handle_bounty,
         }
         if DEBUG:
             self.commands["testnotice"] = self.handle_test_notice
+            self.commands["bountytest"] = self.handle_bounty_test
+            self.commands["bountyprice"] = self.handle_bounty_price
+
+    def handle_bounty(self, params):
+        """
+        Sends a bounty squad after another player.
+        Usage: /bounty <nick> <faction> <novice|advanced|veteran|alpha>
+        [size 1-20], then /bounty confirm (or /bounty cancel)
+        """
+        from pysaic.use_cases.bounty_protocol import handle_bounty_command
+
+        handle_bounty_command(params)
+
+    @inject.autoparams()
+    def handle_bounty_test(self, params, incoming_queue: IncomingQueue):
+        """
+        Debug only (PYSAIC_DEBUG=1): sends a bounty squad after yourself.
+        Usage: /bountytest <faction> <novice|advanced|veteran|alpha> [size 1-20]
+        """
+        from pysaic.controllers.game import send_bounty_line_to_game
+
+        request = parse_bounty_test(params)
+        if isinstance(request, str):
+            incoming_queue.put_nowait(
+                IncomingEvent.create_information_event(request)
+            )
+            return
+        remember_contract(request)
+        if not send_bounty_line_to_game(request.to_game_line()):
+            incoming_queue.put_nowait(
+                IncomingEvent.create_information_event(
+                    "Bounty test needs the game running."
+                )
+            )
+            return
+        incoming_queue.put_nowait(
+            IncomingEvent.create_information_event(
+                f"Bounty test sent: {request.size} x {request.faction} "
+                f"{request.tier}. They arrive 30 s after your last load."
+            )
+        )
+
+    @inject.autoparams()
+    def handle_bounty_price(self, params, incoming_queue: IncomingQueue):
+        """
+        Debug only (PYSAIC_DEBUG=1): what a bounty on you would cost, from
+        the info your game sent. Usage:
+        /bountyprice <faction> <novice|advanced|veteran|alpha> [size] [follow]
+        """
+        request = parse_bounty_price(params)
+        if isinstance(request, str):
+            text = request
+        else:
+            player = self.state.player
+            text = describe_price(
+                price_for_target(
+                    self.state.bounty_info,
+                    rank=player.rank,
+                    reputation=player.reputation,
+                    map_id=player.location.name,
+                    faction=request.faction,
+                    tier=request.tier,
+                    size=request.size,
+                    mode=request.mode,
+                    follow=request.follow,
+                )
+            )
+        incoming_queue.put_nowait(IncomingEvent.create_information_event(text))
 
     @inject.autoparams()
     def handle_test_notice(self, _params, incoming_queue: IncomingQueue):
@@ -372,10 +449,10 @@ class CommandUseCase:
         self, params, config: Config, incoming_queue: IncomingQueue
     ):
         """
-        Blocks messages from the user. Usage: /block <add/del/list> <user>
+        Blocks messages from the user. The nick can be a pattern like Wolf* (* any text, ? any character). Usage: /block <add/del/list> <user>, /block alone opens the block list
         """
         if not params:
-            self.handle_help("block")
+            self.ui.open_block_list()
             return
 
         if params == "list":
@@ -409,12 +486,20 @@ class CommandUseCase:
                     )
                 )
                 return
+            if matches_whole(rest, self.state.nick):
+                incoming_queue.put_nowait(
+                    IncomingEvent.create_information_event(
+                        f"{rest!r} would block you too, pick another one."
+                    )
+                )
+                return
             config.blocked_users[rest] = set()
             incoming_queue.put_nowait(
                 IncomingEvent.create_information_event(
                     f"Blocked messages from {rest!r}"
                 )
             )
+            self._block_lists_changed(config)
         elif sub == "del":
             if rest not in config.blocked_users:
                 incoming_queue.put_nowait(
@@ -429,18 +514,23 @@ class CommandUseCase:
                     f"{rest!r} is unblocked."
                 )
             )
+            self._block_lists_changed(config)
         else:
             self.handle_help("block")
+
+    def _block_lists_changed(self, config: Config):
+        config.save_config()
+        self.ui.refresh_block_list()
 
     @inject.autoparams()
     def handle_blockword(
         self, params, config: Config, incoming_queue: IncomingQueue
     ):
         """
-        Blocks messages with a word. Usage: /blockword <add/del/list> <word>
+        Blocks messages with a word or pattern (* any text, ? any character, [abc] one of, [!abc] none of). Usage: /blockword <add/del/list> <word>, /blockword alone opens the block list with a pattern tester
         """
         if not params:
-            self.handle_help("blockword")
+            self.ui.open_block_list()
             return
 
         if params == "list":
@@ -488,6 +578,7 @@ class CommandUseCase:
                     f"Blocked messages contaning {rest!r}"
                 )
             )
+            self._block_lists_changed(config)
         elif sub == "del":
             if rest not in config.blocked_words:
                 incoming_queue.put_nowait(
@@ -502,6 +593,7 @@ class CommandUseCase:
                     f"{rest!r} was remove from blocked words."
                 )
             )
+            self._block_lists_changed(config)
         else:
             self.handle_help("blockword")
 

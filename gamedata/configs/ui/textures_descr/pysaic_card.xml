@@ -9,7 +9,14 @@
 		<texture id="pysaic_rank_expert" x="60" y="0" width="12" height="20" stretch="1" />
 		<texture id="pysaic_rank_master" x="72" y="0" width="12" height="20" stretch="1" />
 		<texture id="pysaic_rank_legend" x="84" y="0" width="12" height="20" stretch="1" />
-		<texture id="pysaic_reputation_good" x="96" y="0" width="12" height="20" stretch="1" />
-		<texture id="pysaic_reputation_bad" x="108" y="0" width="12" height="20" stretch="1" />
+		<!-- reputation: crosshairs to skull for bad levels, gems for good levels -->
+		<texture id="pysaic_reputation_terrible" x="96" y="0" width="12" height="20" stretch="1" />
+		<texture id="pysaic_reputation_dreary" x="108" y="0" width="12" height="20" stretch="1" />
+		<texture id="pysaic_reputation_awful" x="120" y="0" width="12" height="20" stretch="1" />
+		<texture id="pysaic_reputation_bad" x="132" y="0" width="12" height="20" stretch="1" />
+		<texture id="pysaic_reputation_good" x="144" y="0" width="12" height="20" stretch="1" />
+		<texture id="pysaic_reputation_great" x="156" y="0" width="12" height="20" stretch="1" />
+		<texture id="pysaic_reputation_brilliant" x="168" y="0" width="12" height="20" stretch="1" />
+		<texture id="pysaic_reputation_excellent" x="180" y="0" width="12" height="20" stretch="1" />
 	</file>
 </w>

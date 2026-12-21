@@ -1,0 +1,939 @@
+"""
+/bounty between two players: two apps (sender and target) wired together
+through captured CTCPs, with the game calls patched.
+"""
+
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+import inject
+import pytest
+
+from pysaic.config import Config
+from pysaic.entities import (
+    ChatUser,
+    IncomingQueue,
+    IrcUser,
+    OutgoingCTCP,
+    OutgoingQueue,
+)
+from pysaic.enums import LocationEnum, RankEnum, ReputationEnum
+from pysaic.state import State
+from pysaic.use_cases import bounty_protocol as protocol
+from pysaic.use_cases.bounty_protocol import (
+    BountyBook,
+    handle_bounty_command,
+    handle_dialog_line,
+    handle_game_status,
+    handle_incoming_ctcp,
+)
+from pysaic.use_cases.bounty_state import ContractStatus, parse_info
+from pysaic.use_cases.tests.test_bounty_state import GOOD_INFO
+
+BREAKDOWN = "3.00,1.15,1.55,1.70,1.25,1.35,2.00,1.00"
+SENDER = IrcUser("Wolf", "wolfpc", "1.1.1.1")
+TARGET = IrcUser("Fox", "foxpc", "2.2.2.2")
+
+
+def make_config(**changes):
+    values = dict(
+        nick="",
+        current_avatar="1",
+        bounty_enabled=True,
+        bounty_max_contracts=3,
+        bounty_all_at_once=True,
+        bounty_next_squad_minutes=1,
+        bounty_cooldown_minutes=60,
+        bounty_ttl_minutes=60,
+        bounty_self_test=False,
+    )
+    return SimpleNamespace(**{**values, **changes})
+
+
+def make_state(nick, tmp_path, **config_changes):
+    config = Mock()
+    config.nick = nick
+    config.current_avatar = "1"
+    state = State(config)
+    state.is_game_running = True
+    state.player.money = 10_000_000
+    state.player.rank = RankEnum.experienced
+    state.player.reputation = ReputationEnum.st_reputation_neutral
+    state.player.location = LocationEnum["l01_escape"]
+    state.bounty_info = parse_info(GOOD_INFO, now=1.0)
+    state.bounty = BountyBook(store_path=tmp_path / f"{nick}.json")
+    state.test_config = make_config(nick=nick, **config_changes)
+    return state
+
+
+class Network:
+    """Delivers queued CTCPs to the other app until nothing is left."""
+
+    def __init__(self, sender, target):
+        self.apps = {"Wolf": (sender, SENDER), "Fox": (target, TARGET)}
+        self.outgoing = []
+        self.notices = []
+        self.lines_to_game = []
+
+    def queue(self):
+        queue = Mock()
+        queue.put_nowait.side_effect = self.outgoing.append
+        return queue
+
+    def deliver(self, from_nick):
+        while self.outgoing:
+            ctcp: OutgoingCTCP = self.outgoing.pop(0)
+            state, _ = self.apps[ctcp.target]
+            author = self.apps[from_nick][1]
+            handle_incoming_ctcp(
+                author,
+                ctcp.content.strip("\x01"),
+                state=state,
+                config=state.test_config,
+            )
+            # answers go back the other way
+            from_nick = ctcp.target
+
+
+@pytest.fixture
+def network(tmp_path):
+    sender = make_state("Wolf", tmp_path)
+    target = make_state("Fox", tmp_path)
+    sender.chat_users["Fox"] = ChatUser("Fox", in_game=True)
+    target.chat_users["Wolf"] = ChatUser("Wolf", in_game=True)
+    net = Network(sender, target)
+    incoming = Mock()
+    incoming.put_nowait.side_effect = lambda event: net.notices.append(
+        event.event.content
+    )
+
+    def binder(binder):
+        binder.bind(OutgoingQueue, net.queue())
+        binder.bind(IncomingQueue, incoming)
+        binder.bind(State, sender)
+        binder.bind(Config, sender.test_config)
+
+    inject.clear_and_configure(binder)
+    with (
+        patch.object(
+            protocol.game_controller,
+            "send_bounty_line_to_game",
+            side_effect=lambda line: net.lines_to_game.append(line),
+        ),
+        patch.object(
+            protocol.game_controller, "remove_money_from_player"
+        ) as pay,
+        patch.object(protocol.game_controller, "add_money_to_user") as refund,
+    ):
+        net.pay = pay
+        net.refund = refund
+        net.sender, net.target = sender, target
+        yield net
+    inject.clear()
+
+
+def bounty(net, params):
+    handle_bounty_command(
+        params, state=net.sender, config=net.sender.test_config
+    )
+    net.deliver("Wolf")
+
+
+def test_full_contract(network):
+    bounty(network, "Fox duty veteran 8")
+    offer = network.notices[-1]
+    assert "for " in offer and "/bounty confirm" in offer
+    price = network.sender.bounty.sent.price
+    # Experienced 3.0 x Neutral lawful 1.15 x Duty 1.55 x veteran 1.7
+    # x Cordon 1.25 x standing (dolg: n) 1.35 x size 2
+    assert price == round(50_000 * 3 * 1.15 * 1.55 * 1.7 * 1.25 * 1.35 * 2)
+
+    bounty(network, "confirm")
+
+    network.pay.assert_called_once()
+    assert network.pay.call_args.args[1:] == ("Fox", str(price))
+    contract = next(iter(network.target.bounty.store.open_contracts()))
+    assert contract.status == ContractStatus.active
+    assert contract.sender_user == "wolfpc"
+    assert network.lines_to_game == [
+        f"Bounty/Spawn/{contract.contract_id}/dolg/veteran/8/current/"
+        f"{contract.map_id}/0/3/0/-"
+    ]
+    assert not any("put a bounty" in text for text in network.notices)
+
+    # the target's game reports; the sender hears about it
+    handle_game_status(
+        f"Spawned/{contract.contract_id}/1/4",
+        state=network.target,
+        config=network.target.test_config,
+    )
+    network.deliver("Fox")
+    handle_game_status(
+        f"Wiped/{contract.contract_id}",
+        state=network.target,
+        config=network.target.test_config,
+    )
+    network.deliver("Fox")
+    assert "the squad found them" in network.notices[-2]
+    assert "wiped out" in network.notices[-1]
+    assert network.sender.bounty.paid[contract.contract_id].finished
+
+
+def test_refused_when_bounties_are_off(network):
+    network.target.test_config.bounty_enabled = False
+    bounty(network, "Fox duty veteran")
+    assert network.notices[-1] in protocol.REFUSALS
+    assert network.sender.bounty.sent is None
+
+
+def test_refused_while_target_info_is_stale(network):
+    network.target.bounty_info = None
+    bounty(network, "Fox duty veteran")
+    assert network.notices[-1] in protocol.REFUSALS
+
+
+def test_refused_in_rostok(network):
+    network.target.player.location = LocationEnum["l05_bar"]
+    bounty(network, "Fox duty veteran")
+    assert network.notices[-1] in protocol.REFUSALS
+
+
+def test_one_sender_may_fill_every_slot(network):
+    # nothing is counted per sender: only how many contracts are open
+    for _ in range(3):
+        network.target.bounty.last_quote_request.clear()
+        bounty(network, "Fox duty veteran 20")
+        bounty(network, "confirm")
+    assert len(list(network.target.bounty.store.open_contracts())) == 3
+    network.target.bounty.last_quote_request.clear()
+    bounty(network, "Fox bandit novice")
+    assert network.notices[-1] in protocol.REFUSALS
+
+
+def test_cooldown_after_a_contract_ends(network):
+    bounty(network, "Fox duty veteran")
+    bounty(network, "confirm")
+    contract = next(iter(network.target.bounty.store.open_contracts()))
+    handle_game_status(
+        f"Despawned/{contract.contract_id}",
+        state=network.target,
+        config=network.target.test_config,
+    )
+    network.deliver("Fox")
+    network.target.bounty.last_quote_request.clear()
+    bounty(network, "Fox duty veteran")
+    assert network.notices[-1] in protocol.REFUSALS
+
+
+def test_new_info_voids_the_quote(network):
+    bounty(network, "Fox duty veteran")
+    # game reloaded between the offer and the confirm
+    network.target.bounty_info = parse_info(GOOD_INFO, now=2.0)
+    bounty(network, "confirm")
+    network.pay.assert_not_called()
+    assert network.notices[-1] in protocol.REFUSALS
+
+
+def test_confirm_with_a_lower_price_is_refused(network):
+    bounty(network, "Fox duty veteran")
+    network.sender.bounty.sent.price -= 1
+    bounty(network, "confirm")
+    network.pay.assert_not_called()
+    assert not list(network.target.bounty.store.open_contracts())
+
+
+def test_quote_is_single_use(network):
+    bounty(network, "Fox duty veteran")
+    contract_id = network.sender.bounty.sent.contract_id
+    price = network.sender.bounty.sent.price
+    bounty(network, "confirm")
+    # a replayed CONFIRM must not create a second contract
+    handle_incoming_ctcp(
+        SENDER,
+        f"SAICBOUNTY.CONFIRM 1/{contract_id}/{price}",
+        state=network.target,
+        config=network.target.test_config,
+    )
+    assert len(list(network.target.bounty.store.open_contracts())) == 1
+
+
+def test_sender_pays_once_for_a_replayed_accept(network):
+    bounty(network, "Fox duty veteran")
+    sent = network.sender.bounty.sent
+    bounty(network, "confirm")
+    handle_incoming_ctcp(
+        TARGET,
+        f"SAICBOUNTY.ACCEPTED 1/{sent.contract_id}/{sent.price}",
+        state=network.sender,
+        config=network.sender.test_config,
+    )
+    assert network.pay.call_count == 1
+
+
+def test_unasked_accept_or_offer_is_ignored(network):
+    handle_incoming_ctcp(
+        TARGET,
+        "SAICBOUNTY.ACCEPTED 1/abcdef/100",
+        state=network.sender,
+        config=network.sender.test_config,
+    )
+    handle_incoming_ctcp(
+        TARGET,
+        "SAICBOUNTY.OFFER 1/abcdef/abcdef/100",
+        state=network.sender,
+        config=network.sender.test_config,
+    )
+    network.pay.assert_not_called()
+    assert network.sender.bounty.sent is None
+
+
+def test_offer_from_someone_else_is_ignored(network):
+    bounty(network, "Fox duty veteran")
+    network.sender.bounty.sent.contract_id = None
+    request_id = network.sender.bounty.sent.request_id
+    handle_incoming_ctcp(
+        IrcUser("Mallory", "evil", "6.6.6.6"),
+        f"SAICBOUNTY.OFFER 1/{request_id}/abcdef/1/{BREAKDOWN}",
+        state=network.sender,
+        config=network.sender.test_config,
+    )
+    assert network.sender.bounty.sent.contract_id is None
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "SAICBOUNTY.QUOTE 2/abc/dolg/alpha/4/current/-/0",
+        "SAICBOUNTY.QUOTE 1/../dolg/alpha/4/current/-/0",
+        "SAICBOUNTY.QUOTE 1/abc/dolg/alpha/400/current/-/0",
+        "SAICBOUNTY.QUOTE 1/abc/dolg/alpha/4/follow/-/0",
+        "SAICBOUNTY.QUOTE 1/abc/zombied/alpha/4/current/-/0",
+        "SAICBOUNTY.QUOTE 1/abc/dolg/alpha/4",
+        "SAICBOUNTY.QUOTE 1/abc/dolg/alpha/4/map/-/0",
+        "SAICBOUNTY.QUOTE 1/abc/dolg/alpha/4/map/nowhere/0",
+        "SAICBOUNTY.QUOTE 1/abc/dolg/alpha/4/map/l05_bar/0",
+        "SAICBOUNTY.QUOTE 1/abc/dolg/alpha/4/sideways/-/0",
+        "SAICBOUNTY.QUOTE 1/abc/dolg/alpha/4/current/-/2",
+        "SAICBOUNTY.QUOTE 1/abc/dolg/alpha/4/current/-",
+        "SAICBOUNTY.HACK 1/abc",
+        "SAICBOUNTY.QUOTE 1/" + "a" * 300,
+    ],
+)
+def test_bad_quotes_get_no_offer(network, content):
+    handle_incoming_ctcp(
+        SENDER,
+        content,
+        state=network.target,
+        config=network.target.test_config,
+    )
+    assert not network.target.bounty.quotes
+    assert not any("OFFER" in ctcp.content for ctcp in network.outgoing)
+
+
+def test_quote_flood_is_dropped(network):
+    for _ in range(5):
+        handle_incoming_ctcp(
+            SENDER,
+            "SAICBOUNTY.QUOTE 1/abc/dolg/alpha/4/current/-/0",
+            state=network.target,
+            config=network.target.test_config,
+        )
+    assert len(network.outgoing) == 1
+
+
+def test_contract_limit_counts_every_sender(network):
+    network.target.test_config.bounty_max_contracts = 1
+    bounty(network, "Fox duty veteran")
+    bounty(network, "confirm")
+    # someone else (other nick and user id) gets the same answer
+    other = IrcUser("Bear", "bearpc", "3.3.3.3")
+    network.outgoing.clear()
+    handle_incoming_ctcp(
+        other,
+        "SAICBOUNTY.QUOTE 1/req2/bandit/novice/4/current/-/0",
+        state=network.target,
+        config=network.target.test_config,
+    )
+    assert (
+        network.outgoing[-1].content.strip("\x01").startswith("SAICBOUNTY.NO ")
+    )
+    assert len(network.lines_to_game) == 1
+
+
+def test_failed_spawn_refunds_once(network):
+    bounty(network, "Fox duty veteran")
+    bounty(network, "confirm")
+    contract = next(iter(network.target.bounty.store.open_contracts()))
+    handle_game_status(
+        f"Failed/{contract.contract_id}/no_squad_section",
+        state=network.target,
+        config=network.target.test_config,
+    )
+    network.deliver("Fox")
+    network.refund.assert_called_once()
+    assert network.refund.call_args.args[-1] == str(contract.price)
+    # a replayed refund pays nothing more
+    handle_incoming_ctcp(
+        TARGET,
+        f"SAICBOUNTY.REFUND 1/{contract.contract_id}/{contract.price}",
+        state=network.sender,
+        config=network.sender.test_config,
+    )
+    network.refund.assert_called_once()
+
+
+def test_refund_waits_for_an_offline_sender(network):
+    bounty(network, "Fox duty veteran")
+    bounty(network, "confirm")
+    contract = next(iter(network.target.bounty.store.open_contracts()))
+    del network.target.chat_users["Wolf"]
+    handle_game_status(
+        f"Failed/{contract.contract_id}/create_failed",
+        state=network.target,
+        config=network.target.test_config,
+    )
+    assert not network.outgoing
+    network.target.chat_users["Wolf"] = ChatUser("Wolf")
+    protocol.send_due_refunds(network.target)
+    network.deliver("Fox")
+    network.refund.assert_called_once()
+
+
+def test_ttl_refund(network, monkeypatch):
+    network.target.is_game_running = False  # can't spawn, stays queued
+    network.target.bounty_info = parse_info(GOOD_INFO, now=1.0)
+    network.target.is_game_running = True
+    with patch.object(
+        protocol.game_controller,
+        "send_bounty_line_to_game",
+        return_value=False,
+    ):
+        bounty(network, "Fox duty veteran")
+        bounty(network, "confirm")
+    contract = next(iter(network.target.bounty.store.open_contracts()))
+    assert contract.status == ContractStatus.accepted
+    later = contract.created_at + 61 * 60
+    monkeypatch.setattr(protocol.time, "time", lambda: later)
+    protocol.expire_contracts(
+        state=network.target, config=network.target.test_config
+    )
+    network.deliver("Fox")
+    network.refund.assert_called_once()
+
+
+def test_sender_that_cannot_pay_cancels(network):
+    network.pay.return_value = False
+    bounty(network, "Fox duty veteran")
+    with patch.object(
+        protocol.game_controller,
+        "send_bounty_line_to_game",
+        return_value=False,
+    ):
+        bounty(network, "confirm")
+    assert not list(network.target.bounty.store.open_contracts())
+
+
+def test_self_bounty_needs_the_dev_switch(network):
+    handle_bounty_command(
+        "Wolf duty alpha",
+        state=network.sender,
+        config=network.sender.test_config,
+    )
+    assert "yourself" in network.notices[-1]
+
+
+def test_self_bounty_runs_the_whole_flow(network):
+    config = network.sender.test_config
+    config.bounty_self_test = True
+    handle_bounty_command(
+        "Wolf duty alpha", state=network.sender, config=config
+    )
+    handle_bounty_command("confirm", state=network.sender, config=config)
+    network.pay.assert_called_once()
+    assert network.lines_to_game[0].startswith("Bounty/Spawn/")
+
+
+def test_self_bounty_never_in_the_exe(network, monkeypatch):
+    monkeypatch.setattr(protocol, "IS_FROZEN", True)
+    network.sender.test_config.bounty_self_test = True
+    handle_bounty_command(
+        "Wolf duty alpha",
+        state=network.sender,
+        config=network.sender.test_config,
+    )
+    assert "yourself" in network.notices[-1]
+
+
+# ---------------------------------------------------------------------------
+# location modes (phase 4)
+# ---------------------------------------------------------------------------
+
+
+def only_contract(network):
+    return next(iter(network.target.bounty.store.open_contracts()))
+
+
+def contract_from(network, nick, params):
+    """Another sender (own user id) gets a contract through raw CTCPs."""
+    words = params.split()
+    author = IrcUser(nick, f"{nick.lower()}pc", "9.9.9.9")
+    handle_incoming_ctcp(
+        author,
+        f"SAICBOUNTY.QUOTE 1/{nick.lower()}req/" + "/".join(words),
+        state=network.target,
+        config=network.target.test_config,
+    )
+    quote = next(
+        quote
+        for quote in network.target.bounty.quotes.values()
+        if quote.sender_nick == nick
+    )
+    handle_incoming_ctcp(
+        author,
+        f"SAICBOUNTY.CONFIRM 1/{quote.contract_id}/{quote.price}",
+        state=network.target,
+        config=network.target.test_config,
+    )
+    return network.target.bounty.store.get(quote.contract_id)
+
+
+@pytest.mark.parametrize(
+    ("where", "mode", "map_id", "follow"),
+    [
+        ("follow", "current", "l01_escape", 1),
+        ("next", "next", "l01_escape", 0),
+        ("next follow", "next", "l01_escape", 1),
+        ("map:Yantar", "map", "l08_yantar", 0),
+        ("map:Yantar follow", "map", "l08_yantar", 1),
+        ("map:l02_garbage", "map", "l02_garbage", 0),
+    ],
+)
+def test_modes_reach_the_game(network, where, mode, map_id, follow):
+    bounty(network, f"Fox duty veteran 8 {where}")
+    bounty(network, "confirm")
+    contract = only_contract(network)
+    assert contract.mode == mode
+    assert contract.map_id == map_id
+    assert contract.follow == bool(follow)
+    assert network.lines_to_game == [
+        f"Bounty/Spawn/{contract.contract_id}/dolg/veteran/8/{mode}/"
+        f"{map_id}/0/3/{follow}/-"
+    ]
+
+
+def test_follow_costs_more_than_current_map(network):
+    bounty(network, "Fox duty veteran")
+    current = network.sender.bounty.sent.price
+    bounty(network, "cancel")
+    network.target.bounty.last_quote_request.clear()
+    bounty(network, "Fox duty veteran follow")
+    assert network.sender.bounty.sent.price == round(current * 2.5)
+
+
+def test_unknown_map_is_refused_by_the_sender(network):
+    bounty(network, "Fox duty veteran map:nowhere")
+    assert "Unknown where" in network.notices[-1]
+    assert network.outgoing == []
+
+
+def test_every_contract_goes_to_the_game_at_once(network):
+    contracts = [
+        contract_from(network, "Wolf", "dolg veteran 20 current - 1"),
+        contract_from(network, "Bear", "dolg veteran 20 map l08_yantar 1"),
+        contract_from(network, "Cat", "bandit novice 20 next - 0"),
+    ]
+    store = network.target.bounty.store
+    assert all(
+        store.get(contract.contract_id).status == ContractStatus.active
+        for contract in contracts
+    )
+    assert all(
+        line.endswith(("/3/1/-", "/3/0/-")) for line in network.lines_to_game
+    )
+    handle_game_status(
+        f"Spawned/{contracts[1].contract_id}/1/4",
+        state=network.target,
+        config=network.target.test_config,
+    )
+    assert store.get(contracts[1].contract_id).spawned
+
+
+def test_ttl_calls_off_a_waiting_contract_in_the_game(network, monkeypatch):
+    bounty(network, "Fox duty veteran map:Yantar")
+    bounty(network, "confirm")
+    contract = only_contract(network)
+    later = contract.created_at + 61 * 60
+    monkeypatch.setattr(protocol.time, "time", lambda: later)
+    protocol.expire_contracts(
+        state=network.target, config=network.target.test_config
+    )
+    network.deliver("Fox")
+    assert network.lines_to_game[-1] == (
+        f"Bounty/Cancel/{contract.contract_id}"
+    )
+    network.refund.assert_called_once()
+
+
+def test_follow_never_expires(network, monkeypatch):
+    with patch.object(
+        protocol.game_controller,
+        "send_bounty_line_to_game",
+        return_value=False,
+    ):
+        bounty(network, "Fox duty veteran follow")
+        bounty(network, "confirm")
+    contract = only_contract(network)
+    later = contract.created_at + 24 * 60 * 60
+    monkeypatch.setattr(protocol.time, "time", lambda: later)
+    protocol.expire_contracts(
+        state=network.target, config=network.target.test_config
+    )
+    assert contract.is_open
+    network.refund.assert_not_called()
+
+
+def test_spawn_of_a_refunded_contract_is_called_off(network):
+    bounty(network, "Fox duty veteran")
+    bounty(network, "confirm")
+    contract = only_contract(network)
+    handle_game_status(
+        f"Failed/{contract.contract_id}/map_changed",
+        state=network.target,
+        config=network.target.test_config,
+    )
+    handle_game_status(
+        f"Spawned/{contract.contract_id}/1/4",
+        state=network.target,
+        config=network.target.test_config,
+    )
+    assert network.lines_to_game[-1] == (
+        f"Bounty/Cancel/{contract.contract_id}"
+    )
+
+
+def test_self_test_takes_many_contracts_without_cooldown(network):
+    config = network.sender.test_config
+    config.bounty_self_test = True
+    handle_bounty_command(
+        "Wolf duty novice 4 follow", state=network.sender, config=config
+    )
+    handle_bounty_command("confirm", state=network.sender, config=config)
+    contract = next(iter(network.sender.bounty.store.open_contracts()))
+    handle_game_status(
+        f"Wiped/{contract.contract_id}", state=network.sender, config=config
+    )
+    network.sender.bounty.last_quote_request.clear()
+    handle_bounty_command(
+        "Wolf duty novice 4 map:Garbage", state=network.sender, config=config
+    )
+    handle_bounty_command("confirm", state=network.sender, config=config)
+    network.sender.bounty.last_quote_request.clear()
+    handle_bounty_command(
+        "Wolf duty novice 4", state=network.sender, config=config
+    )
+    handle_bounty_command("confirm", state=network.sender, config=config)
+    assert len(list(network.sender.bounty.store.open_contracts())) == 2
+
+
+# ---------------------------------------------------------------------------
+# the in-game Place Bounty dialog
+# ---------------------------------------------------------------------------
+
+
+def dialog(net, line):
+    handle_dialog_line(line, state=net.sender, config=net.sender.test_config)
+    net.deliver("Wolf")
+
+
+def test_bounty_with_a_nick_alone_opens_the_dialog(network):
+    bounty(network, "Fox")
+    line = network.lines_to_game[-1]
+    assert line.startswith("Bounty/Dialog/Fox/")
+    maps = line.split("/")[3].split(",")
+    assert "l01_escape" in maps and "zaton" in maps
+    assert "l05_bar" not in maps and "unknown" not in maps
+
+
+def test_dialog_needs_a_target_in_game(network):
+    network.sender.chat_users["Fox"] = ChatUser("Fox", in_game=False)
+    bounty(network, "Fox")
+    assert network.lines_to_game == []
+    assert network.notices[-1] == "Fox is not in game."
+
+
+def test_dialog_contract(network):
+    dialog(network, "Ask/7/Fox/dolg/veteran/8/current/-/0")
+    offer = network.lines_to_game[-1].split("/")
+    price = network.sender.bounty.sent.price
+    assert offer[:3] == ["Bounty", "Offer", "7"]
+    assert offer[3] == str(price)
+    assert offer[4] == BREAKDOWN
+    # the dialog shows it: nothing in the chat
+    assert not any("/bounty confirm" in text for text in network.notices)
+
+    dialog(network, "Pay/7")
+
+    network.pay.assert_called_once()
+    assert f"Bounty/Accepted/7/{price}" in network.lines_to_game
+    assert any("accepted" in text for text in network.notices)
+
+
+def test_dialog_refusal_goes_to_the_dialog(network):
+    network.target.test_config.bounty_enabled = False
+    dialog(network, "Ask/3/Fox/dolg/veteran/8/next/-/1")
+    assert network.lines_to_game[-1] == "Bounty/Refused/3"
+    assert not set(protocol.REFUSALS) & set(network.notices)
+    assert network.sender.bounty.sent is None
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Ask/4/Fox/dolg/veteran/8/sideways/-/0",
+        "Ask/4/Fox/dolg/veteran/8/current/-/2",
+        "Ask/4/Fox/zombied/veteran/8/current/-/0",
+        "Ask/4/Fox/dolg/veteran/99/current/-/0",
+        "Ask/4/Fox/dolg/veteran/8/map/l05_bar/0",
+        "Ask/4/Nobody/dolg/veteran/8/current/-/0",
+        "Pay/4",
+    ],
+)
+def test_bad_dialog_lines_are_refused(network, line):
+    dialog(network, line)
+    assert network.lines_to_game[-1] == "Bounty/Refused/4"
+    network.pay.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "line", ["Ask/x/Fox/dolg/veteran/8/current/-/0", "Pay/", "Hack/1"]
+)
+def test_malformed_dialog_lines_are_dropped(network, line):
+    dialog(network, line)
+    assert network.lines_to_game == []
+    assert network.sender.bounty.sent is None
+
+
+def test_old_ask_number_cannot_pay(network):
+    dialog(network, "Ask/1/Fox/dolg/veteran/8/current/-/0")
+    dialog(network, "Pay/2")
+    network.pay.assert_not_called()
+    assert network.lines_to_game[-1] == "Bounty/Refused/2"
+
+
+def test_closing_after_paying_still_pays(network):
+    dialog(network, "Ask/5/Fox/dolg/veteran/8/current/-/0")
+    handle_dialog_line(
+        "Pay/5", state=network.sender, config=network.sender.test_config
+    )
+    # closed (or /bounty cancel) before the target answered
+    handle_dialog_line(
+        "Close/5", state=network.sender, config=network.sender.test_config
+    )
+    handle_bounty_command(
+        "cancel", state=network.sender, config=network.sender.test_config
+    )
+    network.deliver("Wolf")
+    network.pay.assert_called_once()
+
+
+def test_closing_before_paying_drops_the_request(network):
+    dialog(network, "Ask/5/Fox/dolg/veteran/8/current/-/0")
+    dialog(network, "Close/5")
+    assert network.sender.bounty.sent is None
+
+
+def test_offer_with_a_bad_breakdown_is_ignored(network):
+    dialog(network, "Ask/6/Fox/dolg/veteran/8/current/-/0")
+    sent = network.sender.bounty.sent
+    sent.contract_id = None
+    network.lines_to_game.clear()
+    for breakdown in ("1.00,2.00", "x" * 40, BREAKDOWN + ",1.00", ""):
+        handle_incoming_ctcp(
+            TARGET,
+            f"SAICBOUNTY.OFFER 1/{sent.request_id}/abcdef/100/{breakdown}",
+            state=network.sender,
+            config=network.sender.test_config,
+        )
+    assert sent.contract_id is None
+    assert network.lines_to_game == []
+
+
+def test_flavour_for_both_sides(network):
+    with patch.object(
+        protocol,
+        "load_by_key",
+        return_value=["The $faction came for $target in $map."],
+    ):
+        bounty(network, "Fox duty veteran 8 map:Yantar")
+        bounty(network, "confirm")
+        contract = next(iter(network.target.bounty.store.open_contracts()))
+        for _ in range(2):  # flavour only on the first spawn
+            handle_game_status(
+                f"Spawned/{contract.contract_id}/1/4",
+                state=network.target,
+                config=network.target.test_config,
+            )
+    flavour = [text for text in network.notices if text.startswith("The ")]
+    assert flavour == [
+        "The Duty came for Fox in Yantar.",
+        "The Duty came for Fox in Cordon.",
+    ]
+
+
+def test_missing_flavour_file_is_quiet(network):
+    with patch.object(protocol, "load_by_key", side_effect=OSError):
+        assert protocol.flavour_line("dolg", "Fox", "l01_escape") is None
+
+
+# ---------------------------------------------------------------------------
+# the target's bounty rules
+# ---------------------------------------------------------------------------
+
+
+def set_rules(state, *conditions_per_rule):
+    state.test_config.bounty_rule_profiles = {
+        "Mine": [
+            {
+                "conditions": [
+                    {"field": field, "operator": operator, "values": values}
+                    for field, operator, values in conditions
+                ]
+            }
+            for conditions in conditions_per_rule
+        ]
+    }
+    state.test_config.bounty_rule_profile = "Mine"
+
+
+def test_a_rule_refuses_with_a_vague_line(network):
+    set_rules(network.target, [("map", "is", ["l01_escape"])])
+    bounty(network, "Fox duty veteran")
+    assert network.notices[-1] in protocol.REFUSALS
+    assert not network.target.bounty.quotes
+    # the NO carries nothing about why
+    assert network.sender.bounty.sent is None
+
+
+def test_rank_rule(network):
+    set_rules(network.target, [("my_rank", "below", ["veteran"])])
+    bounty(network, "Fox duty veteran")
+    assert network.notices[-1] in protocol.REFUSALS
+    network.target.player.rank = RankEnum.veteran
+    network.target.bounty.last_quote_request.clear()
+    bounty(network, "Fox duty veteran")
+    assert network.sender.bounty.sent.contract_id is not None
+
+
+def test_rule_set_between_price_and_confirm_refuses(network):
+    bounty(network, "Fox duty alpha")
+    set_rules(network.target, [("squad", "is", ["alpha"])])
+    bounty(network, "confirm")
+    network.pay.assert_not_called()
+    assert not list(network.target.bounty.store.open_contracts())
+
+
+def test_map_rules_go_to_the_game_and_stay_locked(network):
+    set_rules(
+        network.target,
+        [("squad", "at_least", ["veteran"]), ("map", "is", ["l02_garbage"])],
+        [("faction", "is", ["monolith"]), ("map", "is", ["zaton"])],
+    )
+    bounty(network, "Fox duty veteran next follow")
+    bounty(network, "confirm")
+    contract = next(iter(network.target.bounty.store.open_contracts()))
+    assert contract.map_rules == "is:l02_garbage"
+    assert network.lines_to_game[-1].endswith("/0/3/1/is:l02_garbage")
+    # later changes don't touch an accepted contract
+    set_rules(network.target, [("map", "is", ["zaton"])])
+    network.target.test_config.bounty_enabled = False
+    assert contract.map_rules == "is:l02_garbage"
+
+
+def test_one_squad_after_another(network):
+    network.target.test_config.bounty_all_at_once = False
+    bounty(network, "Fox duty veteran")
+    bounty(network, "confirm")
+    assert network.lines_to_game[-1].endswith("/0/1/0/-")
+
+
+def test_next_squad_waits_for_the_gap(network, monkeypatch):
+    network.target.test_config.bounty_all_at_once = False
+    network.target.test_config.bounty_cooldown_minutes = 0
+    clock = [1_000_000.0]
+    monkeypatch.setattr(protocol.time, "time", lambda: clock[0])
+
+    def spawn_lines():
+        return [line for line in network.lines_to_game if "/Spawn/" in line]
+
+    for _ in range(2):
+        bounty(network, "Fox duty veteran")
+        bounty(network, "confirm")
+        clock[0] += 5
+    assert len(spawn_lines()) == 1, "the second one waits its turn"
+    first = spawn_lines()[0].split("/")[2]
+    handle_game_status(
+        f"Wiped/{first}",
+        state=network.target,
+        config=network.target.test_config,
+    )
+    assert len(spawn_lines()) == 1, "1 minute gap by default"
+    clock[0] += 61
+    protocol.dispatch_queued(
+        state=network.target, config=network.target.test_config
+    )
+    assert len(spawn_lines()) == 2
+
+
+def test_no_gap_sends_the_next_squad_right_away(network, monkeypatch):
+    network.target.test_config.bounty_all_at_once = False
+    network.target.test_config.bounty_next_squad_minutes = 0
+    network.target.test_config.bounty_cooldown_minutes = 0
+    clock = [1_000_000.0]
+    monkeypatch.setattr(protocol.time, "time", lambda: clock[0])
+    for _ in range(2):
+        bounty(network, "Fox duty veteran")
+        bounty(network, "confirm")
+        clock[0] += 5
+    first = network.lines_to_game[0].split("/")[2]
+    handle_game_status(
+        f"Wiped/{first}",
+        state=network.target,
+        config=network.target.test_config,
+    )
+    assert len(network.lines_to_game) == 2
+
+
+def test_a_queued_contract_is_not_refunded_while_others_hunt(
+    network, monkeypatch
+):
+    network.target.test_config.bounty_all_at_once = False
+    network.target.test_config.bounty_next_squad_minutes = 0
+    network.target.test_config.bounty_cooldown_minutes = 0
+    clock = [1_000_000.0]
+    monkeypatch.setattr(protocol.time, "time", lambda: clock[0])
+    for _ in range(3):
+        bounty(network, "Fox duty veteran")
+        bounty(network, "confirm")
+        clock[0] += 5
+    # the first squad hunts for 50 minutes, the second for 50 more
+    for _ in range(2):
+        clock[0] += 50 * 60
+        hunting = network.lines_to_game[-1].split("/")[2]
+        handle_game_status(
+            f"Wiped/{hunting}",
+            state=network.target,
+            config=network.target.test_config,
+        )
+        protocol.expire_contracts(
+            state=network.target, config=network.target.test_config
+        )
+    network.deliver("Fox")
+    network.refund.assert_not_called()
+    assert len(network.lines_to_game) == 3
+
+
+def test_broken_rules_in_the_config_never_block(network):
+    network.target.test_config.bounty_rule_profiles = {"Mine": ["junk", 7]}
+    network.target.test_config.bounty_rule_profile = "Mine"
+    bounty(network, "Fox duty veteran")
+    assert network.sender.bounty.sent.contract_id is not None

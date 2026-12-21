@@ -25,6 +25,7 @@ from pysaic.enums import (
 from pysaic.history.service import ChatHistory
 from pysaic.settings import MAX_MESSAGE_LOG_LENGTH
 from pysaic.use_cases.avatar import calculate_icon_based_on_faction_and_name
+from pysaic.use_cases.bounty_state import BountyInfo
 from pysaic.use_cases.game_client import PySAICTransportProxy
 
 logger = logging.getLogger(__name__)
@@ -258,6 +259,7 @@ class State:
         self.player.in_game = self._is_game_running = value
         if not value:
             self.network_destruction_reason = NetworkDestroyReasonEnum.none
+            self.bounty_info = None
 
     @property
     def game_location(self) -> Optional[Path]:
@@ -355,6 +357,11 @@ class State:
         self.pending_trade_deliveries: list[dict[str, str]] = []
         # travel message waiting for the region of the new map
         self.pending_travel: Optional[TravelInfo] = None
+        # the game's bounty info; None (stale) until the game sends it after
+        # a handshake, so nothing is priced from an old map or save
+        self.bounty_info: Optional[BountyInfo] = None
+        # quotes, my sent bounty and contracts (use_cases.bounty_protocol)
+        self.bounty = None
 
     def clean_expired_trades(self):
         now = datetime.now()
@@ -415,6 +422,7 @@ class State:
             self.game_away_since = datetime.now()
             self.logger.info("Game is away (%s)", reason)
         self.synced_transport = None
+        self.bounty_info = None
 
     def missed_messages_since_away(self) -> List[HistoryEntry]:
         if self.game_away_since is None:

@@ -34,6 +34,7 @@ from pysaic.script_reader.handlers import (
     _handle_actor_status,
     _handle_afk,
     _handle_away,
+    _handle_bounty,
     _handle_channel_change,
     _handle_channel_message,
     _handle_connection_lost,
@@ -138,6 +139,7 @@ router.register_handler("TradeCheckResult", _handle_trade_check_result)
 router.register_handler("TradeAccept", _handle_trade_accept)
 router.register_handler("TradeVerifyResult", _handle_trade_verify_result)
 router.register_handler("TradeCancel", _handle_trade_cancel)
+router.register_handler("Bounty", _handle_bounty)
 router.register_handler("Query", _handle_query)
 
 
