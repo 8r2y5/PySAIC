@@ -12,7 +12,7 @@ class MessageType(StrEnum):
     system = "system"
 
 
-# Options -> Gameplay -> Chat history. 0 keeps everything.
+# Options -> Chat history. 0 keeps everything.
 RETENTION_CHOICES = {
     "Forever": 0,
     "30 days": 30,

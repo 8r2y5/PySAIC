@@ -30,11 +30,11 @@ Beyond basic chat, PySAIC adds deep gameplay integration—including **cross-mod
   - Both players agree on exactly the same offer before items change hands, so nobody can swap something at the last second.
   - The trade is canceled automatically when the other player leaves or stops responding.
   - Trade messages show only in the trade chat, so they don't fill up your main chat.
-  - Trading is blocked until you untick **Block trades** in `Options` -> `Gameplay`. While it's blocked, trade requests from other players are ignored.
+  - Trading is blocked until you untick **Block trades** in `Options` -> `Players`. While it's blocked, trade requests from other players are ignored.
 - **Bounty squads**
   - Pay rubles to send a hostile squad after another player: `/bounty [nick]`, or right-click a player in the in-game chat window and pick **Place bounty**. In the window that opens, choose where the squad waits (current map, next map or a map you pick), whether it follows the player across maps, the faction, the squad and its size (1 to 20).
   - The price comes from the hunted player's game and shows how it was worked out. You pay only when their game accepts, and get your money back if the squad can't come. If they wipe out the whole squad, they get the bounty.
-  - Bounties on you are off until you tick **Let other players send bounty squads after me** in `Options` -> `Gameplay` -> **Bounty squads**, Then press **Bounty rules**: the Default profile keeps squads out of Rostok and can't be changed, so make your own copy and add Refuse or Accept rules for maps, squads, factions, squad size and more. Each Accept rule sets how many squads may hunt you at once, whether they come one after another, the pauses and the base price. You can also block players from sending you squads, or name the only players who may.
+  - Bounties on you are off until you tick **Let other players send bounty squads after me** in `Options` -> `Players` -> **Bounty squads**, Then press **Bounty rules**: the Default profile keeps squads out of Rostok and can't be changed, so make your own copy and add Refuse or Accept rules for maps, squads, factions, squad size and more. Each Accept rule sets how many squads may hunt you at once, whether they come one after another, the pauses and the base price. You can also block players from sending you squads, or name the only players who may.
 - **Money Transfer**
   - Send money to other players in-game with `/pay`.
 - **Private Messaging**
@@ -59,7 +59,7 @@ Beyond basic chat, PySAIC adds deep gameplay integration—including **cross-mod
   - Right-click a message to copy it with its date and time, copy the player's IRC address, or search everything that player wrote.
   - Hover over a player's name to see their IRC address and how often PySAIC has seen it. If they hardly ever use that address, the tooltip warns you, since it may be someone else using their name.
   - Save your chat as a text or Markdown file: right-click the chat and pick **Export chat…**, use the **Export…** button in the history search, or type `/export`. Save the chat you have open, your search results, or messages picked by date, player and faction, optionally with each player's IRC address for reports.
-  - In `Options` -> `Gameplay` -> **Chat history** choose how long messages are kept (forever by default, or 30, 90 or 180 days), how many show when the app starts (100 by default), see how much disk space they take, or clear everything. Messages are saved only on your own computer.
+  - In `Options` -> `Chat history` choose how long messages are kept (forever by default, or 30, 90 or 180 days), how many show when the app starts (100 by default), see how much disk space they take, or clear everything. Messages are saved only on your own computer.
 - **See other players in-game**
   - Online status, avatar and faction (works with [CRCR / Chernobyl Relay Chat Rebirth](https://github.com/8r2y5/Chernobyl-Relay-Chat-Rebirth) players too).
   - For **PySAIC** players also: map, rank, reputation, AFK status and whether they are underground or in an emission.
@@ -88,7 +88,7 @@ Beyond basic chat, PySAIC adds deep gameplay integration—including **cross-mod
     - **Always**
       - PySAIC garbles messages coming in and out for 10 seconds, then disconnects, and connects again when the signal is back.
 - **Customizable**
-  - Change your nickname, avatar, color theme, font and much more in the options window, which has four tabs: `Profile`, `Gameplay`, `Notifications` and `Appearance`.
+  - Change your nickname, avatar, color theme, font and much more in the options window, which has six pages: `Profile`, `Gameplay`, `Players`, `Chat history`, `Notifications` and `Appearance`. Use the **Search** box at the top to find a setting on any page.
   - Create, pick and delete color themes, including faction colors and the chat history search colors.
 - **Custom Avatars / Profile Picture**
   - Create your own avatar with the avatar creator in `Options` -> `Profile`. Please note only you can see it.

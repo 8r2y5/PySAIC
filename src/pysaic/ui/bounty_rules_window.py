@@ -1,5 +1,5 @@
 """
-The bounty rules window (Options > Gameplay > Bounty rules).
+The bounty rules window (Options > Players > Bounty rules).
 
 A profile is an ordered list of rules: "Refuse when" or "Accept when" plus
 lines joined by "and" / "or", and a last "Everything else" box. Accepting

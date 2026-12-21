@@ -254,5 +254,5 @@ def test_blocked_trades_refuse_trade_command(game, trades_blocked):
     assert TradeUseCase.initiate_trade("Actor_B", **a.kwargs()) is False
     assert a.outgoing.put_nowait.call_count == 0
     assert info_texts(a) == [
-        "Trades are blocked. Change it in Options > Gameplay."
+        "Trades are blocked. Change it in Options > Players."
     ]

@@ -38,18 +38,10 @@ class GameplayTab(OptionsTab):
         self._create_network()
         self.section("Hazards")
         self._create_hazards()
-        self.section("Trading")
-        self._create_trading()
-        self.section("Bounty squads")
-        self._create_bounty_squads()
-        self.section("Blocking")
-        self._create_blocking()
         self.section("Death reports")
         self._create_death_reports()
         self.section("Travel messages")
         self._create_travel_messages()
-        self.section("Chat history")
-        self._create_chat_history()
 
     def _create_network(self):
         self._disconnect_when_emission_var = StringVar(
@@ -124,51 +116,6 @@ class GameplayTab(OptionsTab):
             state=(NORMAL if self.sync_hazards_var.get() else DISABLED)
         )
 
-    def _create_trading(self):
-        self.block_money_transfer_var = BooleanVar(
-            value=self.config.block_money_transfer
-        )
-        self.add_check("Block money transfers", self.block_money_transfer_var)
-
-        @self.options.add_save_callback
-        def save_money_transfer():
-            logger.debug(
-                "block_money_transfer: %r", self.block_money_transfer_var.get()
-            )
-            self.config.block_money_transfer = (
-                self.block_money_transfer_var.get()
-            )
-
-        self.block_trades_var = BooleanVar(value=self.config.block_trades)
-        self.add_check("Block trades", self.block_trades_var)
-
-        @self.options.add_save_callback
-        def save_block_trades():
-            logger.debug("block_trades: %r", self.block_trades_var.get())
-            self.config.block_trades = self.block_trades_var.get()
-
-    def _create_bounty_squads(self):
-        self.bounty_enabled_var = BooleanVar(value=self.config.bounty_enabled)
-        self.add_check(
-            "Let other players send bounty squads after me",
-            self.bounty_enabled_var,
-        )
-        # how many, how they come and what I refuse live in rule profiles
-        self.bounty_rules_button = self.button(
-            self,
-            "Bounty rules",
-            lambda: self.options.main_window.open_bounty_rules(),
-        )
-        self.add_row(
-            "Squads, pauses and what I refuse (profiles)",
-            self.bounty_rules_button,
-        )
-
-        @self.options.add_save_callback
-        def save_bounty_squads():
-            self.config.bounty_enabled = self.bounty_enabled_var.get()
-            logger.debug("bounty_enabled: %r", self.config.bounty_enabled)
-
     def _create_death_reports(self):
         self.report_death_var = BooleanVar(value=self.config.death_reports)
         self.death_report_type_var = StringVar(
@@ -235,6 +182,61 @@ class GameplayTab(OptionsTab):
             self.travel_message_chance_spinbox.delete(0, "end")
             self.travel_message_chance_spinbox.insert(0, str(chance))
 
+
+class PlayersTab(OptionsTab):
+    def _setup_ui(self):
+        self.section("Trading")
+        self._create_trading()
+        self.section("Bounty squads")
+        self._create_bounty_squads()
+        self.section("Blocking")
+        self._create_blocking()
+
+    def _create_trading(self):
+        self.block_money_transfer_var = BooleanVar(
+            value=self.config.block_money_transfer
+        )
+        self.add_check("Block money transfers", self.block_money_transfer_var)
+
+        @self.options.add_save_callback
+        def save_money_transfer():
+            logger.debug(
+                "block_money_transfer: %r", self.block_money_transfer_var.get()
+            )
+            self.config.block_money_transfer = (
+                self.block_money_transfer_var.get()
+            )
+
+        self.block_trades_var = BooleanVar(value=self.config.block_trades)
+        self.add_check("Block trades", self.block_trades_var)
+
+        @self.options.add_save_callback
+        def save_block_trades():
+            logger.debug("block_trades: %r", self.block_trades_var.get())
+            self.config.block_trades = self.block_trades_var.get()
+
+    def _create_bounty_squads(self):
+        self.bounty_enabled_var = BooleanVar(value=self.config.bounty_enabled)
+        self.add_check(
+            "Let other players send bounty squads after me",
+            self.bounty_enabled_var,
+        )
+        # how many, how they come and what I refuse live in rule profiles
+        self.bounty_rules_button = self.button(
+            self,
+            "Bounty rules",
+            lambda: self.options.main_window.open_bounty_rules(),
+        )
+        self.add_row(
+            "Squads, pauses and what I refuse (profiles)",
+            self.bounty_rules_button,
+        )
+
+        @self.options.add_save_callback
+        def save_bounty_squads():
+            self.config.bounty_enabled = self.bounty_enabled_var.get()
+            logger.debug("bounty_enabled: %r", self.config.bounty_enabled)
+
     def _create_blocking(self):
         self.block_list_button = self.button(
             self,
@@ -242,6 +244,12 @@ class GameplayTab(OptionsTab):
             lambda: self.options.main_window.open_block_list(),
         )
         self.add_row("Blocked players and words", self.block_list_button)
+
+
+class ChatHistoryTab(OptionsTab):
+    def _setup_ui(self):
+        self.section("Chat history")
+        self._create_chat_history()
 
     def _create_chat_history(self):
         labels = list(RETENTION_CHOICES)

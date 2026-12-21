@@ -102,7 +102,7 @@ class TradeSessionLifecycle(TradeHelpers):
         if config.block_trades:
             cls._send_info(
                 incoming_queue,
-                "Trades are blocked. Change it in Options > Gameplay.",
+                "Trades are blocked. Change it in Options > Players.",
             )
             return False
 

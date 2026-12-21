@@ -21,8 +21,10 @@ class OptionsTab(Frame):
         self.grid_columnconfigure(0, weight=1)
         self.grid_columnconfigure(1, weight=0)
         self._row = 0
+        self._section_rows = []
 
         self._setup_ui()
+        self._search_rows = self._collect_search_rows()
 
     def _setup_ui(self):
         raise NotImplementedError
@@ -33,6 +35,7 @@ class OptionsTab(Frame):
         return row
 
     def section(self, title: str):
+        self._section_rows.append(self._row)
         add_separator(
             self,
             self.options.background_color,
@@ -42,6 +45,45 @@ class OptionsTab(Frame):
             pad_y_top=0 if self._row == 0 else 10,
             font=self.options.font_normal_size,
         )
+
+    def _collect_search_rows(self) -> list[tuple[int, str, list]]:
+        """Section row, searchable text and widgets of every row.
+
+        Read from the grid, so a new option is found without extra code.
+        """
+        search_rows = []
+        section_row = 0
+        section_title = ""
+        for row in range(self._row):
+            widgets = self.grid_slaves(row=row)
+            text = " ".join(_widget_texts(widgets)).lower()
+            if row in self._section_rows:
+                section_row = row
+                section_title = text
+            search_rows.append(
+                (section_row, f"{section_title} {text}", widgets)
+            )
+        return search_rows
+
+    def filter_rows(self, page_name: str, query: str) -> bool:
+        """Show the rows with every searched word (all rows when nothing is
+        searched) and the titles above them. Returns False if none is left.
+        """
+        words = query.lower().split()
+        found_rows = set()
+        for row, (section_row, text, _) in enumerate(self._search_rows):
+            searchable = f"{page_name.lower()} {text}"
+            if row != section_row and all(
+                word in searchable for word in words
+            ):
+                found_rows.update((section_row, row))
+        for row, (_, _, widgets) in enumerate(self._search_rows):
+            for widget in widgets:
+                if row in found_rows:
+                    widget.grid()
+                else:
+                    widget.grid_remove()
+        return bool(found_rows)
 
     def label(self, master, text: str) -> Label:
         return Label(
@@ -103,9 +145,18 @@ class OptionsTab(Frame):
             width=10,
             font=self.options.font_normal_size,
         )
+        # scrolling the page must not change the number under the mouse
+        spinbox.bind("<MouseWheel>", self.options.scroll_page)
         spinbox.delete(0, "end")
         spinbox.insert(0, str(value))
         return self.add_row(text, spinbox)
+
+
+def _widget_texts(widgets):
+    for widget in widgets:
+        if "text" in widget.keys():
+            yield str(widget.cget("text"))
+        yield from _widget_texts(widget.winfo_children())
 
 
 def read_int(spinbox: Spinbox, current: int, logger, name: str) -> int:
