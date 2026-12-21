@@ -312,7 +312,7 @@ function parseSendingMoney(body)
 	end
 	local title = from .. " " .. (pysaic_utils.gt("crc_money")) .. " " .. to
 	local text = pysaic_config.MONEY_COLOR .. amount .. " RUB"
-	addMessage(pysaic_icons.info, title, text, reputation, rank, time)
+	addMessage(pysaic_icons.info, title, text, reputation, rank, from, time)
 	if pysaic_state.users[from] then
 		db.actor:give_money(-amount)
 	end
@@ -326,7 +326,7 @@ function parseGettingMoney(body)
 	end
 	local title = from .. " " .. (pysaic_utils.gt("crc_money_recv"))
 	local text = pysaic_config.MONEY_COLOR .. amount .. " RUB"
-	addMessage(pysaic_icons.info, title, text, reputation, rank, time)
+	addMessage(pysaic_icons.info, title, text, reputation, rank, from, time)
 	db.actor:give_money(amount)
 end
 

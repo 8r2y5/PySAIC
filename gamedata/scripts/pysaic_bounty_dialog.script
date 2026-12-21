@@ -6,7 +6,7 @@
 --|
 --| From PySAIC:
 --|   Bounty/Dialog/<nick>/<map id,map id,...>
---|   Bounty/Offer/<ask>/<price>/<9 multipliers, "3.00,1.15,...">
+--|   Bounty/Offer/<ask>/<price>/<9 multipliers, "3.00,1.15,...">/<base price>
 --|   Bounty/Refused/<ask>
 --|   Bounty/Accepted/<ask>/<price>
 --| To PySAIC:
@@ -16,7 +16,6 @@
 --|
 --| <ask> numbers the requests, so a late answer to an older one is ignored.
 
-local BASE_PRICE = "30,000"
 local ASK_DELAY_MS = 1000      -- wait this long after the last change
 local ASK_GAP_MS = 3500        -- between two requests
 local ANSWER_TIMEOUT_MS = 15000
@@ -254,7 +253,7 @@ function BountyDialog:Render()
 	if self.paying_ask then
 		details = translate("pysaic_bounty_paying")
 	elseif self.quote then
-		local steps = { BASE_PRICE }
+		local steps = { money_text(self.quote.base) }
 		for index, part in ipairs(PARTS) do
 			steps[#steps + 1] = translate("pysaic_bounty_part_" .. part) .. " " .. self.quote.parts[index]
 		end
@@ -278,12 +277,12 @@ function BountyDialog:Render()
 	self.rows.map.next:Enable(mode == "map" and not self.paying_ask)
 end
 
-function BountyDialog:OnOffer(ask, price, parts)
+function BountyDialog:OnOffer(ask, price, parts, base)
 	if ask ~= self.waiting_ask or self.dirty then
 		return
 	end
 	self.waiting_ask = nil
-	self.quote = { ask = ask, price = price, parts = parts, received_at = time_global() }
+	self.quote = { ask = ask, price = price, parts = parts, base = base, received_at = time_global() }
 	self:Render()
 end
 
@@ -345,10 +344,11 @@ function handle(action, rest)
 		return
 	end
 	if action == "Offer" then
-		local ask, price, parts_text = rest:match("^(%d+)/(%d+)/([%d%.,]+)$")
+		-- the target sets its own base price
+		local ask, price, parts_text, base = rest:match("^(%d+)/(%d+)/([%d%.,]+)/(%d+)$")
 		local parts = parts_text and parse_parts(parts_text)
-		if ask and parts and tonumber(price) > 0 then
-			dialog:OnOffer(ask, tonumber(price), parts)
+		if ask and parts and tonumber(price) > 0 and tonumber(base) > 0 then
+			dialog:OnOffer(ask, tonumber(price), parts, tonumber(base))
 		end
 	elseif action == "Refused" then
 		local ask = rest:match("^(%d+)$")

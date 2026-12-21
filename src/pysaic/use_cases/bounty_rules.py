@@ -29,7 +29,7 @@ from typing import Iterable, Optional
 from pysaic.enums import LocationEnum, RankEnum, ReputationEnum
 from pysaic.use_cases.block_patterns import STAR, matches_whole
 from pysaic.use_cases.bounty import FACTION_NAMES, TIERS
-from pysaic.use_cases.bounty_pricing import MAX_SIZE
+from pysaic.use_cases.bounty_pricing import BASE_PRICE, MAX_SIZE
 
 logger = logging.getLogger(__name__)
 
@@ -120,6 +120,7 @@ SETTING_LIMITS = {
     "cooldown_minutes": (0, 1440),
     "ttl_minutes": (1, 1440),
     "wave_size": (3, MAX_SIZE),
+    "base_price": (1_000, 1_000_000),
 }
 
 
@@ -131,6 +132,7 @@ class ProfileSettings:
     cooldown_minutes: int = 60
     ttl_minutes: int = 60
     wave_size: int = 4  # members per wave; the squad comes in waves
+    base_price: int = BASE_PRICE  # RU, before the multipliers
 
     @classmethod
     def from_dict(cls, data) -> "ProfileSettings":

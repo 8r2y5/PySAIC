@@ -181,7 +181,12 @@ def test_full_contract(network):
         config=network.target.test_config,
     )
     network.deliver("Fox")
-    assert "the squad found them" in network.notices[-2]
+    assert "the squad found them" in network.notices[-3]
+    # the target earns the price for wiping the squad out
+    assert "bounty is yours" in network.notices[-2]
+    network.refund.assert_called_once_with(
+        "Wolf", "Neutral", "experienced", str(price)
+    )
     assert "wiped out" in network.notices[-1]
     assert network.sender.bounty.paid[contract.contract_id].finished
 
@@ -693,6 +698,33 @@ def test_bounty_with_a_nick_alone_opens_the_dialog(network):
     assert "l05_bar" in maps and "unknown" not in maps
 
 
+def test_target_sets_its_own_base_price(network):
+    bounty(network, "Fox duty veteran 8")
+    default_price = network.sender.bounty.sent.price
+    network.sender.bounty.sent = None
+    network.sender.bounty.last_quote_request.clear()
+    network.target.bounty.last_quote_request.clear()
+    use_settings(network.target.test_config, base_price=60_000)
+
+    dialog(network, "Ask/7/Fox/dolg/veteran/8/current/-/0")
+
+    offer = network.lines_to_game[-1].split("/")
+    assert offer[3] == str(round(default_price * 2))
+    assert offer[5] == "60000"
+
+
+def test_despawned_squad_pays_no_reward(network):
+    bounty(network, "Fox duty veteran")
+    bounty(network, "confirm")
+    contract = next(iter(network.target.bounty.store.open_contracts()))
+    handle_game_status(
+        f"Despawned/{contract.contract_id}",
+        state=network.target,
+        config=network.target.test_config,
+    )
+    network.refund.assert_not_called()
+
+
 def test_dialog_needs_a_target_in_game(network):
     network.sender.chat_users["Fox"] = ChatUser("Fox", in_game=False)
     bounty(network, "Fox")
@@ -707,6 +739,7 @@ def test_dialog_contract(network):
     assert offer[:3] == ["Bounty", "Offer", "7"]
     assert offer[3] == str(price)
     assert offer[4] == BREAKDOWN
+    assert offer[5] == "30000"
     # the dialog shows it: nothing in the chat
     assert not any("/bounty confirm" in text for text in network.notices)
 
@@ -977,7 +1010,7 @@ def test_a_queued_contract_is_not_refunded_while_others_hunt(
         clock[0] += 50 * 60
         hunting = network.lines_to_game[-1].split("/")[2]
         handle_game_status(
-            f"Wiped/{hunting}",
+            f"Despawned/{hunting}",
             state=network.target,
             config=network.target.test_config,
         )

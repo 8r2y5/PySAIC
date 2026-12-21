@@ -6,8 +6,9 @@ SAICBOUNTY.<ACTION> <version>/<fields...> CTCPs (PRIVMSG):
   sender -> target  QUOTE    1/<request id>/<faction>/<tier>/<size>/<mode>/<map>/<follow>
                              (<map>: level id for Specific map, else "-";
                               <follow>: 1 = keeps hunting across maps, else 0)
-  target -> sender  OFFER    1/<request id>/<contract id>/<price>/<breakdown>
-                             (<breakdown>: the 9 multipliers, "9.00,1.10,...")
+  target -> sender  OFFER    1/<request id>/<contract id>/<price>/<breakdown>/<base>
+                             (<breakdown>: the 9 multipliers, "9.00,1.10,...";
+                              <base>: the target's base price in RU)
   target -> sender  NO       1/<request id or contract id>
   sender -> target  CONFIRM  1/<contract id>/<price>
   target -> sender  ACCEPTED 1/<contract id>/<price>
@@ -25,7 +26,7 @@ The in-game Place Bounty dialog talks to this app with game lines:
   app -> game  Bounty/Dialog/<nick>/<map id,map id,...>   (/bounty <nick>)
   game -> app  Bounty/Ask/<ask>/<nick>/<faction>/<tier>/<size>/<mode>/<map>/<follow>
   game -> app  Bounty/Pay/<ask>        game -> app  Bounty/Close/<ask>
-  app -> game  Bounty/Offer/<ask>/<price>/<breakdown>
+  app -> game  Bounty/Offer/<ask>/<price>/<breakdown>/<base>
   app -> game  Bounty/Refused/<ask>
   app -> game  Bounty/Accepted/<ask>/<price>
 
@@ -61,7 +62,12 @@ from pysaic.enums import IrcEvents, LocationEnum
 from pysaic.settings import DEBUG, PROJECT_PATH
 from pysaic.state import State
 from pysaic.use_cases.bounty import FACTION_ALIASES, FACTION_NAMES, TIERS
-from pysaic.use_cases.bounty_pricing import MAX_SIZE, PRICE_CAP, LocationMode
+from pysaic.use_cases.bounty_pricing import (
+    MAX_SIZE,
+    PRICE_CAP,
+    LocationMode,
+    with_base_price,
+)
 from pysaic.use_cases.bounty_rules import (
     ContractFacts,
     Profile,
@@ -827,6 +833,7 @@ def _target_quote(
     ):
         _send(state, author.nick, Action.no, request_id)
         return
+    price = with_base_price(price.breakdown, settings.base_price)
     # a new request replaces the asker's old offer; old offers expire
     for contract_id, quote in list(bounty_book.quotes.items()):
         if quote.sender_user == user or quote.expires_at <= now:
@@ -857,6 +864,7 @@ def _target_quote(
         quote.contract_id,
         quote.price,
         ",".join(f"{value:.2f}" for _, value in price.breakdown),
+        settings.base_price,
     )
 
 
@@ -1031,6 +1039,8 @@ def handle_game_status(rest: str, state: State, config: Config) -> None:
                 )
         case "Wiped" | "Despawned":
             store.set_status(contract_id, ContractStatus.finished)
+            if action == "Wiped":
+                _pay_bounty_reward(state, contract)
             _send(
                 state,
                 contract.sender_nick,
@@ -1042,6 +1052,20 @@ def handle_game_status(rest: str, state: State, config: Config) -> None:
         case "Failed":
             _cancel_with_refund(state, contract)
             dispatch_queued(state, config)
+
+
+def _pay_bounty_reward(state: State, contract: BountyContract):
+    """Wiping out a squad earns its price; the sender paid it at accept."""
+    game_controller.add_money_to_user(
+        contract.sender_nick,
+        str(state.player.reputation),
+        str(state.player.rank),
+        str(contract.price),
+    )
+    _info(
+        f"You wiped out the squad {contract.sender_nick} sent: "
+        f"{contract.price:,} RU bounty is yours."
+    )
 
 
 @inject.autoparams()
@@ -1102,9 +1126,9 @@ def _from_target(author: IrcUser, request: Optional[SentRequest]) -> bool:
 
 def _sender_offer(author: IrcUser, fields_: list[str], state: State):
     request = book(state).sent
-    if len(fields_) != 4 or not _from_target(author, request):
+    if len(fields_) != 5 or not _from_target(author, request):
         return
-    request_id, contract_id, price_text, breakdown = fields_
+    request_id, contract_id, price_text, breakdown, base_text = fields_
     if (
         request_id != request.request_id
         or request.contract_id is not None
@@ -1112,6 +1136,8 @@ def _sender_offer(author: IrcUser, fields_: list[str], state: State):
         or not price_text.isdigit()
         or not 0 < int(price_text) <= PRICE_CAP
         or not BREAKDOWN_PATTERN.match(breakdown)
+        or not base_text.isdigit()
+        or not 0 < int(base_text) <= PRICE_CAP
         or time.time() - request.sent_at > QUOTE_SECONDS
     ):
         return
@@ -1120,7 +1146,12 @@ def _sender_offer(author: IrcUser, fields_: list[str], state: State):
     request.breakdown = breakdown
     request.offered_at = time.time()
     if _to_dialog(
-        request, "Offer", request.dialog_ask, request.price, breakdown
+        request,
+        "Offer",
+        request.dialog_ask,
+        request.price,
+        breakdown,
+        int(base_text),
     ):
         return
     _info(

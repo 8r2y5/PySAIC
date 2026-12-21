@@ -247,7 +247,15 @@ def calculate_price(
     if missing:
         logger.debug("No bounty price, missing: %s", missing)
         return None
-    total = float(BASE_PRICE)
+    return with_base_price(multipliers, BASE_PRICE)
+
+
+def with_base_price(
+    multipliers: tuple[tuple[str, float], ...], base_price: int
+) -> BountyPrice:
+    """The base price times every multiplier, capped at PRICE_CAP. The
+    target's rules can set their own base price."""
+    total = float(base_price)
     for _, value in multipliers:
         total *= value
     rounded = round(total)

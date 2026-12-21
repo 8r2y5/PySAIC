@@ -97,9 +97,13 @@ SETTING_NAMES = {
     "cooldown_minutes": "Pause after a squad is gone (minutes)",
     "ttl_minutes": "Refund a squad that can't find me after (minutes)",
     "wave_size": "Members per wave (the squad comes in waves this big)",
+    "base_price": "Base price (RU, before rank, faction, map and so on)",
 }
 JOIN_NAMES = ("and", "or")
-STEPS = {"next_squad_seconds": 5}  # arrow step; any value can be typed
+STEPS = {
+    "next_squad_seconds": 5,
+    "base_price": 1000,
+}  # arrow step; any value can be typed
 RULES_HINT = (
     "Rules are read from the top: the first one that is true decides. If "
     'none is, "Everything else" decides. "and" is read before "or": '
