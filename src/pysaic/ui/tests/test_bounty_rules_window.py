@@ -128,7 +128,7 @@ def test_everything_else_settings_are_saved(root):
     assert settings.max_contracts == 8
     assert not settings.all_at_once
     assert spinboxes["max_contracts"].get() == "8"
-    assert spinboxes["next_squad_minutes"].cget("state") == "normal"
+    assert spinboxes["next_squad_seconds"].cget("state") == "normal"
 
 
 def test_accept_rule_has_its_own_settings(root):
@@ -245,3 +245,47 @@ def test_window_does_not_grow_with_rules(root):
     window.window.update_idletasks()
     assert window.window.winfo_reqheight() < 700
     assert window.window.minsize() == (430, 330)
+
+
+@pytest.mark.parametrize("kind", ["blocked", "allowed"])
+def test_add_and_remove_players(root, kind):
+    config, window = _mine(root)
+
+    def add(text):
+        window.player_lists[kind][1].set(text)
+        window.add_player(kind)
+
+    add("Wolf*")
+    add("wolf*")
+    assert "already" in window.status.cget("text")
+    add("two words")
+    assert getattr(active_profile(config), kind) == {"Wolf*": []}
+    window.player_lists[kind][0].selection_set(0)
+    window.remove_player(kind)
+    assert getattr(active_profile(config), kind) == {}
+
+
+def test_default_lists_nobody(root):
+    window = BountyRulesWindow(root, _config())
+    assert window.player_lists == {}
+
+
+def test_players_come_with_their_history_addresses(root):
+    config = _config({"Mine": {"rules": []}}, "Mine")
+    window = BountyRulesWindow(
+        root,
+        config,
+        known_identities=lambda: [
+            ("Wolf", "wolfpc", "1.1.1.1", 9),
+            ("wolf", "laptop", "2.2.2.2", 1),
+            ("Fox", "foxpc", "3.3.3.3", 4),
+        ],
+    )
+    window.player_lists["blocked"][1].set("Wolf")
+    window.add_player("blocked")
+    assert active_profile(config).blocked == {
+        "Wolf": ["u:wolfpc", "h:1.1.1.1", "u:laptop", "h:2.2.2.2"]
+    }
+    window.player_lists["allowed"][1].set("Fo*")
+    window.add_player("allowed")
+    assert active_profile(config).allowed == {"Fo*": []}

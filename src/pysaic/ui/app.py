@@ -335,6 +335,12 @@ class App(Tk):
             self,
             self.pysaic_config,
             save_config=self.pysaic_config.save_config,
+            known_identities=lambda: (
+                self.pysaic_state.history.known_identities()
+            ),
+            suggest_nicks=lambda prefix, limit: (
+                self.pysaic_state.history.author_suggestions(prefix, limit)
+            ),
         )
 
     def refresh_block_list(self):

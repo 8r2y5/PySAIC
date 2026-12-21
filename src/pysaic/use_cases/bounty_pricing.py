@@ -14,7 +14,7 @@ from pysaic.enums import RankEnum, ReputationEnum
 
 logger = logging.getLogger(__name__)
 
-BASE_PRICE = 50_000
+BASE_PRICE = 30_000
 PRICE_CAP = 30_000_000
 GROUP_SIZE = 4
 MAX_SIZE = 20
@@ -93,6 +93,21 @@ TIER_MULTIPLIERS = {
     "veteran": 1.7,
     "alpha": 2.6,
 }
+TIERS_IN_ORDER = ("novice", "advanced", "veteran", "alpha")
+# the squad tier that matches a target's rank
+MATCHING_TIER = {
+    RankEnum.novice: "novice",
+    RankEnum.trainee: "novice",
+    RankEnum.experienced: "advanced",
+    RankEnum.professional: "advanced",
+    RankEnum.veteran: "veteran",
+    RankEnum.expert: "veteran",
+    RankEnum.master: "alpha",
+    RankEnum.legend: "alpha",
+}
+# overkill: a squad far above the target's rank costs more, by how many
+# tiers it is above the matching one (Alpha on a Novice: 3 -> x2)
+OVERKILL_MULTIPLIERS = (1.0, 1.25, 1.5, 2.0)
 
 
 class LocationMode(StrEnum):
@@ -189,6 +204,14 @@ def reputation_multiplier(
     return row[ATTITUDE_COLUMNS[attitude]]
 
 
+def overkill_multiplier(rank: RankEnum, tier: str) -> Optional[float]:
+    matching = MATCHING_TIER.get(rank)
+    if matching is None or tier not in TIERS_IN_ORDER:
+        return None
+    above = TIERS_IN_ORDER.index(tier) - TIERS_IN_ORDER.index(matching)
+    return OVERKILL_MULTIPLIERS[max(above, 0)]
+
+
 def calculate_price(
     *,
     rank: RankEnum,
@@ -218,6 +241,7 @@ def calculate_price(
         ("standing", STANDING_MULTIPLIERS.get(standing)),
         ("size", size / GROUP_SIZE),
         ("follow", FOLLOW_MULTIPLIER if follow else 1.0),
+        ("overkill", overkill_multiplier(rank, tier)),
     )
     missing = [what for what, value in multipliers if value is None]
     if missing:

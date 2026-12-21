@@ -11,7 +11,11 @@ import logging
 import uuid
 from typing import NamedTuple, Optional
 
-from pysaic.use_cases.bounty_pricing import BountyPrice, LocationMode
+from pysaic.use_cases.bounty_pricing import (
+    BASE_PRICE,
+    BountyPrice,
+    LocationMode,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -170,7 +174,10 @@ def describe_price(price: Optional[BountyPrice]) -> str:
         )
     steps = ", ".join(f"{what} x{value:g}" for what, value in price.breakdown)
     capped = " (capped)" if price.capped else ""
-    return f"Bounty price: {price.total:,} RU{capped}. 50,000 x {steps}."
+    return (
+        f"Bounty price: {price.total:,} RU{capped}. "
+        f"{BASE_PRICE:,} x {steps}."
+    )
 
 
 FAILURE_TEXT = {

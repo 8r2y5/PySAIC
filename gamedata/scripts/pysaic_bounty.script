@@ -1,13 +1,14 @@
 --| PySAIC bounty squads, phase 1: game-side spawn core.
 --|
 --| From PySAIC:
---|   Bounty/Spawn/<contract>/<faction>/<tier>/<size>/<mode>/<map>/<age s, unused>/<hunting limit>/<follow 0|1>/<map rules>
+--|   Bounty/Spawn/<contract>/<faction>/<tier>/<size>/<mode>/<map>/<age s, unused>/<hunting limit>/<follow 0|1>/<map rules>/<members per wave>
 --|     mode: current (the map the target is on when it spawns, no following),
 --|     next (90 s after the next map change), map (waits for <map>)
 --|     follow: after the spawn the squad follows the target to every map
 --|     map rules: the target's rules when it accepted, "-" or "<rule>;<rule>",
 --|       each rule "r" (refuse) or "a" (accept) + "&is:<map>,<map>&not:<map>";
 --|       the first rule that holds on a map decides (the default rule closes Rostok)
+--|     members per wave: 3-20 (4 if left out); the squad comes in waves this big
 --|   Bounty/Cancel/<contract>
 --|   Bounty/Dialog|Offer|Refused|Accepted/...  (Place Bounty dialog, pysaic_bounty_dialog)
 --| To PySAIC:
@@ -23,7 +24,8 @@
 --|
 --| Everything coming from PySAIC is validated here: this game decides.
 
-local GROUP_SIZE = 4                      -- members per group
+local GROUP_SIZE = 4                      -- members per group unless the contract says
+local MIN_GROUP_SIZE = 3
 local MAX_SIZE = 20                       -- members per contract
 local MAX_CONTRACTS = 8                   -- contracts this game keeps at once
 local GROUP_DELAY_MS = 5000               -- between waves
@@ -163,8 +165,8 @@ local function squad_section_for(faction, tier)
 	return nil
 end
 
-local function split_into_groups(size)
-	local group_count = math.ceil(size / GROUP_SIZE)
+local function split_into_groups(size, group_size)
+	local group_count = math.ceil(size / (group_size or GROUP_SIZE))
 	local base = math.floor(size / group_count)
 	local remainder = size - base * group_count
 	local groups = {}
@@ -472,7 +474,7 @@ end
 
 local function add_storm_respawn(contract, count)
 	-- lost to an emission/psy storm: they come back once it is over
-	for _, size in ipairs(split_into_groups(count)) do
+	for _, size in ipairs(split_into_groups(count, contract.group_size)) do
 		contract.groups[#contract.groups + 1] = { size = size, spawned = false }
 	end
 end
@@ -501,7 +503,7 @@ local function on_map_change(contract_id, contract, here)
 		-- survivors plus one reinforcement, up to the size paid for
 		local new_size = math.min(contract.size, survivors + 1)
 		contract.groups = {}
-		for index, group_size in ipairs(split_into_groups(new_size)) do
+		for index, group_size in ipairs(split_into_groups(new_size, contract.group_size)) do
 			contract.groups[index] = { size = group_size, spawned = false }
 		end
 		contract.used_points = {}
@@ -780,7 +782,11 @@ end
 -------------------------------------------------------------------------------
 
 local function handle_spawn(rest)
-	local contract_id, faction, tier, size_text, mode, map, age_text, limit_text, follow_text, map_rules = rest:match("^([%w_%-]+)/([%w_]+)/([%w_]+)/(%d+)/(%a+)/([%w_]+)/(%d+)/(%d+)/([01])/([%w_,:;&%-]+)$")
+	local contract_id, faction, tier, size_text, mode, map, age_text, limit_text, follow_text, map_rules, wave_text = rest:match("^([%w_%-]+)/([%w_]+)/([%w_]+)/(%d+)/(%a+)/([%w_]+)/(%d+)/(%d+)/([01])/([%w_,:;&%-]+)/(%d+)$")
+	if not contract_id then
+		-- without members per wave
+		contract_id, faction, tier, size_text, mode, map, age_text, limit_text, follow_text, map_rules = rest:match("^([%w_%-]+)/([%w_]+)/([%w_]+)/(%d+)/(%a+)/([%w_]+)/(%d+)/(%d+)/([01])/([%w_,:;&%-]+)$")
+	end
 	if not contract_id then
 		-- short form (debug /bountytest): current map, now
 		contract_id, faction, tier, size_text = rest:match("^([%w_%-]+)/([%w_]+)/([%w_]+)/(%d+)$")
@@ -788,12 +794,14 @@ local function handle_spawn(rest)
 	end
 	local size = tonumber(size_text)
 	local limit = tonumber(limit_text)
+	local group_size = tonumber(wave_text or GROUP_SIZE)
 	if not contract_id or #contract_id > 32 then
 		printf("[PySAIC Bounty] bad Spawn line: %s", rest)
 		return
 	end
 	if not FACTIONS[faction] or not TIER_INDEX[tier] or not size or size < 1 or size > MAX_SIZE
 		or not MODES[mode] or #map > 40 or not limit or limit < 1 or limit > MAX_CONTRACTS
+		or not group_size or group_size < MIN_GROUP_SIZE or group_size > MAX_SIZE
 		or #map_rules > MAX_MAP_RULES_LENGTH or not parse_map_rules(map_rules) then
 		send("Bounty/Failed/%s/bad_request", contract_id)
 		return
@@ -806,13 +814,14 @@ local function handle_spawn(rest)
 		return
 	end
 	local groups = {}
-	for index, group_size in ipairs(split_into_groups(size)) do
-		groups[index] = { size = group_size, spawned = false }
+	for index, members in ipairs(split_into_groups(size, group_size)) do
+		groups[index] = { size = members, spawned = false }
 	end
 	contracts[contract_id] = {
 		faction = faction,
 		tier = tier,
 		size = size,
+		group_size = group_size,
 		groups = groups,
 		used_points = {},
 		storm_lost = 0,

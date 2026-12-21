@@ -18,8 +18,11 @@ from pysaic.use_cases.bounty_rules import (
     Rule,
     active_name,
     active_profile,
+    allowing_entry,
+    blocking_entry,
     decide,
     deciding_rule,
+    learn_address,
     load_profiles,
     map_rules_for_game,
     parse_rules,
@@ -393,7 +396,7 @@ def test_settings_are_validated():
         {
             "max_contracts": 99,
             "all_at_once": "yes",
-            "next_squad_minutes": -5,
+            "next_squad_seconds": -5,
             "cooldown_minutes": True,
             "ttl_minutes": "10",
         }
@@ -401,11 +404,18 @@ def test_settings_are_validated():
     assert settings == ProfileSettings(
         max_contracts=8,
         all_at_once=True,
-        next_squad_minutes=0,
+        next_squad_seconds=0,
         cooldown_minutes=60,
         ttl_minutes=60,
     )
     assert ProfileSettings.from_dict("junk") == ProfileSettings()
+
+
+def test_old_gap_in_minutes_becomes_seconds():
+    old = ProfileSettings.from_dict({"next_squad_minutes": 2})
+    assert old.next_squad_seconds == 120
+    new = {"next_squad_minutes": 2, "next_squad_seconds": 15}
+    assert ProfileSettings.from_dict(new).next_squad_seconds == 15
 
 
 def test_map_rules_for_the_game():
@@ -461,3 +471,56 @@ def test_condition_from_dict_is_strict_about_types():
         )
         is None
     )
+
+
+def test_blocked_players_by_nick_user_and_host():
+    config = SimpleNamespace(
+        bounty_rule_profiles={
+            "Mine": {
+                "rules": [],
+                "blocked": {
+                    "Wolf*": ["u:known", "h:1.2.3.4"],
+                    "bad entry": [],
+                    "Fox": "junk",
+                    "Old": ["plainuser"],
+                },
+            }
+        },
+        bounty_rule_profile="Mine",
+    )
+    profile = active_profile(config)
+    assert profile.blocked == {
+        "Wolf*": ["u:known", "h:1.2.3.4"],
+        "Fox": [],
+        "Old": ["u:plainuser"],
+    }
+    assert blocking_entry(profile, "wolf_2", "x", "y") == "Wolf*"
+    assert blocking_entry(profile, "Sheep", "Known", "y") == "Wolf*"
+    assert blocking_entry(profile, "Sheep", "x", "1.2.3.4") == "Wolf*"
+    assert blocking_entry(profile, "BigWolf", "x", "y") is None
+    assert learn_address(profile, "Fox", "fox-pc", "5.5.5.5")
+    assert not learn_address(profile, "Fox", "fox-pc", "5.5.5.5")
+    assert profile.blocked["Fox"] == ["u:fox-pc", "h:5.5.5.5"]
+    assert blocking_entry(profile, "NewNick", "other", "5.5.5.5") == "Fox"
+    copied = profile.copy()
+    copied.blocked["Fox"].append("x")
+    assert len(profile.blocked["Fox"]) == 2
+
+
+def test_who_can_attack_ties_a_nick_to_its_first_address():
+    profile = Profile(allowed={"Bear": [], "Wolf*": []})
+    assert allowing_entry(profile, "bear", "bear-pc", "1.1.1.1") == "Bear"
+    assert learn_address(profile, "Bear", "bear-pc", "1.1.1.1", allowed=True)
+    assert not learn_address(profile, "Bear", "x", "2.2.2.2", allowed=True)
+    assert allowing_entry(profile, "Bear", "x", "2.2.2.2") is None
+    assert allowing_entry(profile, "NewNick", "bear-pc", "3.3.3.3") == "Bear"
+    # a pattern lets anyone matching in and learns nothing
+    assert not learn_address(profile, "Wolf*", "a", "b", allowed=True)
+    assert allowing_entry(profile, "Wolf_2", "b", "c") == "Wolf*"
+    assert allowing_entry(profile, "Fox", "c", "d") is None
+
+
+def test_wave_size_limits():
+    assert ProfileSettings().wave_size == 4
+    assert ProfileSettings.from_dict({"wave_size": 1}).wave_size == 3
+    assert ProfileSettings.from_dict({"wave_size": 99}).wave_size == 20

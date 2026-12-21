@@ -30,7 +30,7 @@ from pysaic.use_cases.bounty_protocol import (
 from pysaic.use_cases.bounty_state import ContractStatus, parse_info
 from pysaic.use_cases.tests.test_bounty_state import GOOD_INFO
 
-BREAKDOWN = "3.00,1.15,1.55,1.70,1.25,1.35,2.00,1.00"
+BREAKDOWN = "3.00,1.15,1.55,1.70,1.25,1.35,2.00,1.00,1.25"
 SENDER = IrcUser("Wolf", "wolfpc", "1.1.1.1")
 TARGET = IrcUser("Fox", "foxpc", "2.2.2.2")
 
@@ -150,7 +150,10 @@ def test_full_contract(network):
     price = network.sender.bounty.sent.price
     # Experienced 3.0 x Neutral lawful 1.15 x Duty 1.55 x veteran 1.7
     # x Cordon 1.25 x standing (dolg: n) 1.35 x size 2
-    assert price == round(50_000 * 3 * 1.15 * 1.55 * 1.7 * 1.25 * 1.35 * 2)
+    # x overkill 1.25 (a Veteran squad is one above an Experienced target)
+    assert price == round(
+        30_000 * 3 * 1.15 * 1.55 * 1.7 * 1.25 * 1.35 * 2 * 1.25
+    )
 
     bounty(network, "confirm")
 
@@ -161,7 +164,7 @@ def test_full_contract(network):
     assert contract.sender_user == "wolfpc"
     assert network.lines_to_game == [
         f"Bounty/Spawn/{contract.contract_id}/dolg/veteran/8/current/"
-        f"{contract.map_id}/0/3/0/-"
+        f"{contract.map_id}/0/3/0/-/4"
     ]
     assert not any("put a bounty" in text for text in network.notices)
 
@@ -213,7 +216,7 @@ def test_default_profile_keeps_squads_out_of_rostok_later(network):
     network.target.test_config.bounty_rule_profiles = {}
     bounty(network, "Fox duty veteran follow")
     bounty(network, "confirm")
-    assert network.lines_to_game[-1].endswith("/1/r&is:l05_bar")
+    assert network.lines_to_game[-1].endswith("/1/r&is:l05_bar/4")
 
 
 def test_squad_size_rule(network):
@@ -552,7 +555,7 @@ def test_modes_reach_the_game(network, where, mode, map_id, follow):
     assert contract.follow == bool(follow)
     assert network.lines_to_game == [
         f"Bounty/Spawn/{contract.contract_id}/dolg/veteran/8/{mode}/"
-        f"{map_id}/0/3/{follow}/-"
+        f"{map_id}/0/3/{follow}/-/4"
     ]
 
 
@@ -583,7 +586,8 @@ def test_every_contract_goes_to_the_game_at_once(network):
         for contract in contracts
     )
     assert all(
-        line.endswith(("/3/1/-", "/3/0/-")) for line in network.lines_to_game
+        line.endswith(("/3/1/-/4", "/3/0/-/4"))
+        for line in network.lines_to_game
     )
     handle_game_status(
         f"Spawned/{contracts[1].contract_id}/1/4",
@@ -883,7 +887,7 @@ def test_map_rules_go_to_the_game_and_stay_locked(network):
     bounty(network, "confirm")
     contract = next(iter(network.target.bounty.store.open_contracts()))
     assert contract.map_rules == "r&is:l02_garbage"
-    assert network.lines_to_game[-1].endswith("/0/3/1/r&is:l02_garbage")
+    assert network.lines_to_game[-1].endswith("/0/3/1/r&is:l02_garbage/4")
     # later changes don't touch an accepted contract
     set_rules(network.target, [("map", "is", ["zaton"])])
     network.target.test_config.bounty_enabled = False
@@ -897,7 +901,7 @@ def test_one_squad_after_another(network):
     )
     bounty(network, "Fox duty veteran")
     bounty(network, "confirm")
-    assert network.lines_to_game[-1].endswith("/0/1/0/-")
+    assert network.lines_to_game[-1].endswith("/0/1/0/-/4")
 
 
 def test_next_squad_waits_for_the_gap(network, monkeypatch):
@@ -923,7 +927,7 @@ def test_next_squad_waits_for_the_gap(network, monkeypatch):
         state=network.target,
         config=network.target.test_config,
     )
-    assert len(spawn_lines()) == 1, "1 minute gap by default"
+    assert len(spawn_lines()) == 1, "60 second gap by default"
     clock[0] += 61
     protocol.dispatch_queued(
         state=network.target, config=network.target.test_config
@@ -935,7 +939,7 @@ def test_no_gap_sends_the_next_squad_right_away(network, monkeypatch):
     use_settings(
         network.target.test_config,
         all_at_once=False,
-        next_squad_minutes=0,
+        next_squad_seconds=0,
         cooldown_minutes=0,
     )
     clock = [1_000_000.0]
@@ -959,7 +963,7 @@ def test_a_queued_contract_is_not_refunded_while_others_hunt(
     use_settings(
         network.target.test_config,
         all_at_once=False,
-        next_squad_minutes=0,
+        next_squad_seconds=0,
         cooldown_minutes=0,
     )
     clock = [1_000_000.0]
@@ -1023,7 +1027,7 @@ def test_broken_rules_in_the_config_never_block(network):
 
 def test_each_contract_keeps_its_rules_settings(network, monkeypatch):
     # Alpha squads one after another, everything else all at once
-    slow = {"all_at_once": False, "next_squad_minutes": 5, "ttl_minutes": 9}
+    slow = {"all_at_once": False, "next_squad_seconds": 300, "ttl_minutes": 9}
     network.target.test_config.bounty_rule_profiles = {
         "Mine": {
             "rules": [
@@ -1057,7 +1061,7 @@ def test_each_contract_keeps_its_rules_settings(network, monkeypatch):
         for contract in network.target.bounty.store.open_contracts()
         if contract.tier == "alpha"
     )
-    assert (alpha.all_at_once, alpha.next_squad_minutes) == (False, 5)
+    assert (alpha.all_at_once, alpha.next_squad_seconds) == (False, 300)
     assert alpha.ttl_minutes == 9
     for line in spawns:
         handle_game_status(
@@ -1071,3 +1075,42 @@ def test_each_contract_keeps_its_rules_settings(network, monkeypatch):
     )
     assert network.lines_to_game[-1].split("/")[4] == "alpha"
     assert "/1/0/-" in network.lines_to_game[-1]
+
+
+def test_blocked_player_is_refused_and_their_address_kept(network):
+    config = network.target.test_config
+    config.bounty_rule_profiles = {
+        "Mine": {"rules": [], "blocked": {"Wo*": []}}
+    }
+    config.bounty_rule_profile = "Mine"
+    bounty(network, "Fox duty veteran")
+    assert network.notices[-1] in protocol.REFUSALS
+    assert network.sender.bounty.sent is None
+    assert config.bounty_rule_profiles["Mine"]["blocked"] == {
+        "Wo*": ["u:wolfpc", "h:1.1.1.1"]
+    }
+
+
+def test_wave_size_goes_to_the_game(network):
+    use_settings(network.target.test_config, wave_size=10)
+    bounty(network, "Fox duty veteran 20")
+    bounty(network, "confirm")
+    assert network.lines_to_game[-1].endswith("/-/10")
+
+
+def test_who_can_attack(network):
+    config = network.target.test_config
+    config.bounty_rule_profiles = {
+        "Mine": {"rules": [], "allowed": {"Bear": []}}
+    }
+    config.bounty_rule_profile = "Mine"
+    bounty(network, "Fox duty veteran")
+    assert network.notices[-1] in protocol.REFUSALS
+    network.target.bounty.last_quote_request.clear()
+    config.bounty_rule_profiles["Mine"]["allowed"] = {"Wolf": []}
+    bounty(network, "Fox duty veteran")
+    assert network.sender.bounty.sent.contract_id is not None
+    # the nick is now tied to the address it came from
+    assert config.bounty_rule_profiles["Mine"]["allowed"] == {
+        "Wolf": ["u:wolfpc", "h:1.1.1.1"]
+    }

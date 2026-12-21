@@ -7,7 +7,7 @@ SAICBOUNTY.<ACTION> <version>/<fields...> CTCPs (PRIVMSG):
                              (<map>: level id for Specific map, else "-";
                               <follow>: 1 = keeps hunting across maps, else 0)
   target -> sender  OFFER    1/<request id>/<contract id>/<price>/<breakdown>
-                             (<breakdown>: the 8 multipliers, "9.00,1.10,...")
+                             (<breakdown>: the 9 multipliers, "9.00,1.10,...")
   target -> sender  NO       1/<request id or contract id>
   sender -> target  CONFIRM  1/<contract id>/<price>
   target -> sender  ACCEPTED 1/<contract id>/<price>
@@ -64,10 +64,16 @@ from pysaic.use_cases.bounty import FACTION_ALIASES, FACTION_NAMES, TIERS
 from pysaic.use_cases.bounty_pricing import MAX_SIZE, PRICE_CAP, LocationMode
 from pysaic.use_cases.bounty_rules import (
     ContractFacts,
+    Profile,
     ProfileSettings,
-    active_profile,
+    active_name,
+    allowing_entry,
+    blocking_entry,
     decide,
+    learn_address,
+    load_profiles,
     map_rules_for_game,
+    save_profiles,
 )
 from pysaic.use_cases.bounty_state import (
     CONTRACT_ID_PATTERN,
@@ -114,9 +120,9 @@ NICK_PATTERN = re.compile(r"^[^\s/\x00-\x1f]{1,32}$")
 # the dialog numbers its requests: 1-9 digits
 ASK_PATTERN = re.compile(r"^[0-9]{1,9}$")
 # OFFER breakdown: rank, reputation, faction, tier, map, standing, size,
-# follow, each with 2 decimals
+# follow, overkill, each with 2 decimals
 BREAKDOWN_PATTERN = re.compile(
-    r"^[0-9]{1,3}\.[0-9]{2}(,[0-9]{1,3}\.[0-9]{2}){7}$"
+    r"^[0-9]{1,3}\.[0-9]{2}(,[0-9]{1,3}\.[0-9]{2}){8}$"
 )
 FLAVOUR_FILE = "bounty_flavour.xml"
 
@@ -671,13 +677,13 @@ def next_squad_due(
     store: BountyContractStore, contract: BountyContract, now: float
 ) -> bool:
     """One after another: nothing out there, and the contract's gap after
-    the last squad has passed (0 minutes = right away)."""
+    the last squad has passed (0 seconds = right away)."""
     if any(
         other.status == ContractStatus.active
         for other in store.open_contracts()
     ):
         return False
-    return now >= last_squad_ended(store) + contract.next_squad_minutes * 60
+    return now >= last_squad_ended(store) + contract.next_squad_seconds
 
 
 def _can_take(
@@ -691,6 +697,40 @@ def _can_take(
     if not self_test and now < cooldown_until(store, settings):
         return False
     return len(list(store.open_contracts())) < max_contracts(settings)
+
+
+def _profile_for(author: IrcUser, config: Config) -> Optional[Profile]:
+    """The profile in use, or None when the asker is blocked in it (by
+    nick, IRC user or host) or not on its "Who can attack" list. A
+    blocked nick's address is remembered, so a new nick doesn't help."""
+    profiles = load_profiles(config)
+    name = active_name(config, profiles)
+    profile = profiles[name]
+    who = (author.nick, author.user or "", author.host or "")
+    blocked = blocking_entry(profile, *who)
+    allowed = None
+    if blocked is None and profile.allowed:
+        allowed = allowing_entry(profile, *who)
+    learned = (
+        learn_address(profile, blocked, *who[1:])
+        if blocked is not None
+        else allowed is not None
+        and learn_address(profile, allowed, *who[1:], allowed=True)
+    )
+    if learned:
+        save_profiles(config, profiles, name)
+        save = getattr(config, "save_config", None)
+        if callable(save):
+            save()
+    if blocked is not None:
+        logger.info(
+            "Bounty from %s refused: blocked (%s)", author.nick, blocked
+        )
+        return None
+    if profile.allowed and allowed is None:
+        logger.info("Bounty from %s refused: not on the list", author.nick)
+        return None
+    return profile
 
 
 def _price_quote(fields_: list[str], state: State):
@@ -780,7 +820,8 @@ def _target_quote(
         _send(state, author.nick, Action.no, request_id)
         return
     _, faction, tier, size, mode, map_id, follow, price, facts = priced
-    settings = decide(active_profile(config), facts)
+    profile = _profile_for(author, config)
+    settings = None if profile is None else decide(profile, facts)
     if settings is None or not _can_take(
         bounty_book.store, settings, now, _is_myself(author, state)
     ):
@@ -843,8 +884,8 @@ def _target_confirm(
     ):
         _send(state, author.nick, Action.no, contract_id)
         return
-    profile = active_profile(config)
-    settings = decide(profile, quote.facts)
+    profile = _profile_for(author, config)
+    settings = None if profile is None else decide(profile, quote.facts)
     if settings is None or not _can_take(
         bounty_book.store, settings, now, _is_myself(author, state)
     ):
@@ -865,8 +906,9 @@ def _target_confirm(
         map_rules=map_rules_for_game(profile, quote.facts),
         max_contracts=max_contracts(settings),
         all_at_once=settings.all_at_once,
-        next_squad_minutes=settings.next_squad_minutes,
+        next_squad_seconds=settings.next_squad_seconds,
         ttl_minutes=settings.ttl_minutes,
+        wave_size=settings.wave_size,
     )
     if not bounty_book.store.add(contract):
         _send(state, author.nick, Action.no, contract_id)
@@ -918,7 +960,8 @@ def dispatch_queued(state: State, config: Config) -> None:
             f"Bounty/Spawn/{contract.contract_id}/{contract.faction}/"
             f"{contract.tier}/{contract.size}/{contract.mode}/"
             f"{contract.map_id}/{age}/{limit}/"
-            f"{int(contract.follow)}/{contract.map_rules}"
+            f"{int(contract.follow)}/{contract.map_rules}/"
+            f"{contract.wave_size}"
         )
         if game_controller.send_bounty_line_to_game(line) is False:
             return

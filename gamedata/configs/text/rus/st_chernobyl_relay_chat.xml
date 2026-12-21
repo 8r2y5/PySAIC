@@ -257,6 +257,9 @@
 	<string id="pysaic_bounty_part_follow">
 		<text>Преследование</text>
 	</string>
+	<string id="pysaic_bounty_part_overkill">
+		<text>Перебор</text>
+	</string>
 	<string id="pysaic_bounty_breakdown">
 		<text>Цена от игры цели:</text>
 	</string>

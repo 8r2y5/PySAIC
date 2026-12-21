@@ -379,6 +379,9 @@
 	<string id="pysaic_bounty_part_follow">
 		<text>Follow</text>
 	</string>
+	<string id="pysaic_bounty_part_overkill">
+		<text>Overkill</text>
+	</string>
 	<string id="pysaic_bounty_breakdown">
 		<text>Price from the target's game:</text>
 	</string>

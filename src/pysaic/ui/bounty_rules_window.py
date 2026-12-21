@@ -31,18 +31,23 @@ from tkinter import (
     Toplevel,
 )
 from tkinter.ttk import Scrollbar
-from typing import Callable
+from typing import Callable, Optional
 
 from pysaic.enums import LocationEnum, ReputationEnum
+from pysaic.history.types import AuthorSuggestion
+from pysaic.ui.history.author_autocomplete import AuthorAutocomplete
 from pysaic.use_cases.bounty import FACTION_NAMES
 from pysaic.use_cases.bounty_rules import (
     DEFAULT_PROFILE,
     FIELDS,
+    MAX_ADDRESSES,
+    MAX_BLOCKED,
     MAX_CONDITIONS,
     MAX_PROFILE_NAME,
     MAX_PROFILES,
     MAX_RULES,
     SETTING_LIMITS,
+    STAR,
     Action,
     Condition,
     Operator,
@@ -51,9 +56,11 @@ from pysaic.use_cases.bounty_rules import (
     Rule,
     RuleField,
     active_name,
+    address_tokens,
     load_profiles,
     save_profiles,
     takes_many,
+    valid_blocked_entry,
     valid_profile_name,
 )
 
@@ -86,17 +93,30 @@ ONE_AFTER_ANOTHER = "One after another"
 SETTING_NAMES = {
     "max_contracts": "Squads after me at once",
     "all_at_once": "How they come",
-    "next_squad_minutes": "One after another: next squad after (minutes)",
+    "next_squad_seconds": "One after another: next squad after (seconds)",
     "cooldown_minutes": "Pause after a squad is gone (minutes)",
     "ttl_minutes": "Refund a squad that can't find me after (minutes)",
+    "wave_size": "Members per wave (the squad comes in waves this big)",
 }
 JOIN_NAMES = ("and", "or")
+STEPS = {"next_squad_seconds": 5}  # arrow step; any value can be typed
 RULES_HINT = (
     "Rules are read from the top: the first one that is true decides. If "
     'none is, "Everything else" decides. "and" is read before "or": '
     "A and B or C means (A and B) or C. Several picks in one list mean any "
     "of them. The player who asked only hears that nobody took the "
     "contract. Squads already accepted never change."
+)
+BLOCKED_HINT = (
+    "No squads from them, whatever the rules say. Pick a player from your "
+    "chat history: their nick, user and IP are blocked, so a new nick "
+    "doesn't help (anyone sharing that IP is blocked too). * stands for "
+    "any letters: Wolf* blocks Wolf and Wolf_2. Chat isn't affected."
+)
+ALLOWED_HINT = (
+    "Leave it empty to let anyone send squads. With names on it, only they "
+    "can. A nick is tied to the user and IP your history knows (or the "
+    "first it comes from), so someone else taking it isn't let in."
 )
 DEFAULT_HINT = (
     "Default can't be changed. Press New to make your own copy of it."
@@ -201,13 +221,24 @@ class BountyRulesWindow:
         parent,
         pysaic_config,
         save_config: Callable[[], None] = lambda: None,
+        known_identities: Callable[
+            [], list[tuple[str, str, str, int]]
+        ] = lambda: [],
+        suggest_nicks: Optional[
+            Callable[[str, int], list[AuthorSuggestion]]
+        ] = None,
     ):
         self.pysaic_config = pysaic_config
         self.save_config = save_config
+        # players from the chat history: (nick, user, host, hits)
+        self.known_identities = known_identities
+        self.suggest_nicks = suggest_nicks or (lambda _prefix, _limit: [])
         self.profiles: dict[str, Profile] = load_profiles(pysaic_config)
         self.active = active_name(pysaic_config, self.profiles)
         self.drafts: list[DraftRule] = []
         self.editing = ""  # "new", "rename", "delete" or "" when hidden
+        # "blocked" / "allowed" -> (its list or None, the typed nick)
+        self.player_lists: dict[str, tuple[Listbox | None, StringVar]] = {}
 
         self.window = Toplevel(parent)
         self.window.title("Bounty rules")
@@ -354,6 +385,8 @@ class BountyRulesWindow:
         self.setting_blocks: list[
             tuple[DraftRule | None, dict[str, Spinbox], StringVar]
         ] = []
+        self.player_lists = {}
+        self.autocompletes: dict[str, AuthorAutocomplete] = {}
         for child in self.body.winfo_children():
             child.destroy()
         self.rule_widgets: list[dict] = []
@@ -414,6 +447,7 @@ class BountyRulesWindow:
                     holder,
                     from_=low,
                     to=high,
+                    increment=STEPS.get(name, 1),
                     width=8,
                     command=self.settings_changed,
                 )
@@ -425,7 +459,7 @@ class BountyRulesWindow:
                 widget.configure(state=state)
             widget.pack(anchor="w", padx=(16, 0), pady=(0, 4))
         if settings.all_at_once:
-            spinboxes["next_squad_minutes"].configure(state=DISABLED)
+            spinboxes["next_squad_seconds"].configure(state=DISABLED)
         self.setting_blocks.append((draft, spinboxes, how_var))
 
     def _build_rules(self):
@@ -506,6 +540,82 @@ class BountyRulesWindow:
         action.pack(anchor="w")
         if self.profile.otherwise == Action.accept:
             self._build_settings(box, None)
+        self._build_blocked(box)
+
+    def _build_blocked(self, box):
+        """Players whose squads are always refused, and the players who
+        alone may send them (bounties only)."""
+        for kind, title, hint in (
+            ("blocked", "Blocked players", BLOCKED_HINT),
+            ("allowed", "Who can attack", ALLOWED_HINT),
+        ):
+            Label(box, text=title, anchor="w").pack(anchor="w", pady=(6, 0))
+            self._hint(box, hint).pack(anchor="w", fill="x")
+            if self.read_only:
+                self._hint(box, "Make your own copy to change this.").pack(
+                    anchor="w"
+                )
+                continue
+            self._build_player_list(box, kind)
+
+    def _build_player_list(self, box, kind: str):
+        players: dict[str, list[str]] = getattr(self.profile, kind)
+        entries = list(players)
+        player_list = None
+        if entries:
+            lists = Frame(box, padx=12)
+            lists.pack(anchor="w")
+            player_list = Listbox(
+                lists,
+                exportselection=False,
+                height=min(LIST_ROWS, len(entries)),
+                width=26,
+            )
+            for entry in entries:
+                found = len(players[entry])
+                player_list.insert(
+                    END, f"{entry} (+{found} address)" if found else entry
+                )
+            if len(entries) > LIST_ROWS:
+                scrollbar = Scrollbar(
+                    lists, orient="vertical", command=player_list.yview
+                )
+                player_list.configure(yscrollcommand=scrollbar.set)
+                scrollbar.pack(side="right", fill="y")
+            player_list.pack(side="left")
+        variable = StringVar()
+        self.player_lists[kind] = (player_list, variable)
+        typed = Entry(box, textvariable=variable, width=26)
+        typed.pack(anchor="w", padx=12, pady=(4, 0))
+        typed.bind("<Return>", lambda _event: self.add_player(kind))
+        # nicks from the chat history while typing
+        suggestions_holder = Frame(box, padx=12)
+        suggestions_holder.pack(anchor="w")
+        suggestions = Listbox(
+            suggestions_holder,
+            height=4,
+            width=26,
+            activestyle="dotbox",
+            exportselection=False,
+        )
+        suggestions.grid(row=0, column=0, sticky="w")
+        suggestions.grid_remove()
+        self.autocompletes[kind] = AuthorAutocomplete(
+            typed, suggestions, variable, self.suggest_nicks
+        )
+        buttons = Frame(box, padx=12)
+        buttons.pack(anchor="w", pady=(4, 0))
+        Button(
+            buttons,
+            text="Block" if kind == "blocked" else "Add",
+            command=lambda: self.add_player(kind),
+        ).pack(side="left", padx=(0, 4))
+        if entries:
+            Button(
+                buttons,
+                text="Remove",
+                command=lambda: self.remove_player(kind),
+            ).pack(side="left")
 
     def _build_condition(
         self, box, draft: DraftRule, condition: DraftCondition
@@ -738,7 +848,7 @@ class BountyRulesWindow:
                 spinbox.delete(0, END)
                 spinbox.insert(0, str(getattr(settings, name)))
             if settings.all_at_once:
-                spinboxes["next_squad_minutes"].configure(state=DISABLED)
+                spinboxes["next_squad_seconds"].configure(state=DISABLED)
         if changed:
             self._rules_changed(rebuild=False)
 
@@ -836,6 +946,60 @@ class BountyRulesWindow:
         if len(draft.conditions) > 1:
             draft.conditions.remove(condition)
             self._rules_changed()
+
+    # blocked players
+
+    def add_player(self, kind: str):
+        players: dict[str, list[str]] = getattr(self.profile, kind)
+        entry = self.player_lists[kind][1].get().strip()
+        if not valid_blocked_entry(entry):
+            self.show_status(
+                "Type a nick (or a pattern like Wolf*), no spaces.",
+                warning=True,
+            )
+            return
+        if any(old.casefold() == entry.casefold() for old in players):
+            self.show_status(f"{entry} is on the list already.", warning=True)
+            return
+        if len(players) >= MAX_BLOCKED:
+            self.show_status(f"Up to {MAX_BLOCKED} players.", warning=True)
+            return
+        addresses = self._history_addresses(entry)
+        players[entry] = addresses
+        done = (
+            f"{entry} blocked" if kind == "blocked" else f"{entry} can attack"
+        )
+        self._save(
+            f"{done}, with {len(addresses)} address(es) from your history."
+            if addresses
+            else f"{done}."
+        )
+        self.refresh(keep_place=True)
+
+    def _history_addresses(self, entry: str) -> list[str]:
+        """Every user and host the chat history saw this nick use; none
+        for a pattern."""
+        if STAR in entry:
+            return []
+        addresses: list[str] = []
+        for nick, user, host, _hits in self.known_identities():
+            if nick.casefold() != entry.casefold():
+                continue
+            for token in address_tokens(user, host):
+                if token not in addresses:
+                    addresses.append(token)
+        return addresses[:MAX_ADDRESSES]
+
+    def remove_player(self, kind: str):
+        players: dict[str, list[str]] = getattr(self.profile, kind)
+        player_list = self.player_lists[kind][0]
+        if player_list is None or not player_list.curselection():
+            self.show_status("Pick a player in the list first.", warning=True)
+            return
+        entry = list(players)[player_list.curselection()[0]]
+        del players[entry]
+        self._save(f"{entry} taken off the list.")
+        self.refresh(keep_place=True)
 
     # profiles
 

@@ -10,6 +10,7 @@ from pysaic.use_cases.bounty_pricing import (
     Standing,
     calculate_price,
     map_multiplier,
+    overkill_multiplier,
     reputation_multiplier,
 )
 
@@ -30,9 +31,9 @@ def price(**changes):
 
 
 def test_base_price():
-    # 50,000 x 1 x 1 (neutral faction, Very Bad) x 1 x 1 x 1.25 (Cordon)
+    # 30,000 x 1 x 1 (neutral faction, Very Bad) x 1 x 1 x 1.25 (Cordon)
     result = price()
-    assert result.total == 62_500
+    assert result.total == 37_500
     assert not result.capped
     assert [what for what, _ in result.breakdown] == [
         "rank",
@@ -43,28 +44,47 @@ def test_base_price():
         "standing",
         "size",
         "follow",
+        "overkill",
     ]
 
 
 @pytest.mark.parametrize(
     "changes, expected",
     [
-        ({"rank": RankEnum.legend}, 62_500 * 74.1),
-        ({"size": 20}, 62_500 * 5),
-        ({"size": 1}, 62_500 / 4),
-        ({"follow": True}, 62_500 * 2.5),
-        ({"mode": LocationMode.specific_map}, 62_500),
-        ({"tier": "alpha"}, 62_500 * 2.6),
-        ({"faction": "isg"}, 62_500 * 3.5),
-        ({"standing": Standing.neutral}, 62_500 * 1.35),
-        ({"standing": Standing.own}, 62_500 * 2),
-        ({"map_id": "l04u_labx18"}, 50_000 * 0.7),
-        ({"map_id": "l12_stancia"}, 50_000 * 0.75),
-        ({"map_id": "zaton"}, 50_000 * 0.9),
+        ({"rank": RankEnum.legend}, 37_500 * 74.1),
+        ({"size": 20}, 37_500 * 5),
+        ({"size": 1}, 37_500 / 4),
+        ({"follow": True}, 37_500 * 2.5),
+        ({"mode": LocationMode.specific_map}, 37_500),
+        ({"tier": "alpha"}, 37_500 * 2.6 * 2),  # overkill on a Novice
+        ({"faction": "isg"}, 37_500 * 3.5),
+        ({"standing": Standing.neutral}, 37_500 * 1.35),
+        ({"standing": Standing.own}, 37_500 * 2),
+        ({"map_id": "l04u_labx18"}, 30_000 * 0.7),
+        ({"map_id": "l12_stancia"}, 30_000 * 0.75),
+        ({"map_id": "zaton"}, 30_000 * 0.9),
     ],
 )
 def test_single_multiplier(changes, expected):
     assert price(**changes).total == round(expected)
+
+
+@pytest.mark.parametrize(
+    "rank, tier, expected",
+    [
+        (RankEnum.novice, "novice", 1.0),
+        (RankEnum.novice, "advanced", 1.25),
+        (RankEnum.trainee, "veteran", 1.5),
+        (RankEnum.novice, "alpha", 2.0),
+        (RankEnum.experienced, "alpha", 1.5),
+        (RankEnum.veteran, "alpha", 1.25),
+        (RankEnum.legend, "alpha", 1.0),
+        (RankEnum.legend, "novice", 1.0),  # under the target: no discount
+        (RankEnum.unknown, "alpha", None),
+    ],
+)
+def test_overkill(rank, tier, expected):
+    assert overkill_multiplier(rank, tier) == expected
 
 
 def test_reputation_depends_on_hired_faction():

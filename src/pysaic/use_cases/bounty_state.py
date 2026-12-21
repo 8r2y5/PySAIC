@@ -129,7 +129,12 @@ OPEN_STATUSES = frozenset({ContractStatus.accepted, ContractStatus.active})
 # limits for the settings a contract carries
 CONTRACT_LIMITS = {
     name: SETTING_LIMITS[name]
-    for name in ("max_contracts", "next_squad_minutes", "ttl_minutes")
+    for name in (
+        "max_contracts",
+        "next_squad_seconds",
+        "ttl_minutes",
+        "wave_size",
+    )
 }
 
 
@@ -162,8 +167,9 @@ class BountyContract:
     # from the rule that accepted it (bounty_rules.ProfileSettings)
     max_contracts: int = 3
     all_at_once: bool = True
-    next_squad_minutes: int = 1
+    next_squad_seconds: int = 60
     ttl_minutes: int = 60
+    wave_size: int = 4
 
     @property
     def is_open(self) -> bool:

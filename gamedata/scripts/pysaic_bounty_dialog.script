@@ -6,7 +6,7 @@
 --|
 --| From PySAIC:
 --|   Bounty/Dialog/<nick>/<map id,map id,...>
---|   Bounty/Offer/<ask>/<price>/<8 multipliers, "3.00,1.15,...">
+--|   Bounty/Offer/<ask>/<price>/<9 multipliers, "3.00,1.15,...">
 --|   Bounty/Refused/<ask>
 --|   Bounty/Accepted/<ask>/<price>
 --| To PySAIC:
@@ -16,7 +16,7 @@
 --|
 --| <ask> numbers the requests, so a late answer to an older one is ignored.
 
-local BASE_PRICE = "50,000"
+local BASE_PRICE = "30,000"
 local ASK_DELAY_MS = 1000      -- wait this long after the last change
 local ASK_GAP_MS = 3500        -- between two requests
 local ANSWER_TIMEOUT_MS = 15000
@@ -32,7 +32,7 @@ local FACTIONS = { "stalker", "bandit", "csky", "dolg", "freedom", "killer", "ar
 local TIERS = { "novice", "advanced", "veteran", "alpha" }
 -- every refusal looks the same: one vague line at random
 local REFUSALS = { "pysaic_bounty_refused", "pysaic_bounty_refused_2", "pysaic_bounty_refused_3", "pysaic_bounty_refused_4" }
-local PARTS = { "rank", "reputation", "faction", "tier", "map", "standing", "size", "follow" }
+local PARTS = { "rank", "reputation", "faction", "tier", "map", "standing", "size", "follow", "overkill" }
 
 local dialog = nil
 local ask_count = 0   -- keeps growing, so answers to an old dialog never match

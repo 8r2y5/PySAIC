@@ -63,7 +63,7 @@ def target_price(info, **changes):
 def test_price_uses_cached_standing():
     info = parse_info(GOOD_INFO)
     # army: lawful, Very Bad 0.85, strength 1.75, hostile 1.0, Cordon 1.25
-    assert target_price(info).total == round(50_000 * 0.85 * 1.75 * 1.25)
+    assert target_price(info).total == round(30_000 * 0.85 * 1.75 * 1.25)
     friendly = target_price(info, faction="ecolog")
     assert ("standing", 2.0) in friendly.breakdown
 

@@ -27,6 +27,7 @@ from enum import StrEnum
 from typing import Iterable, Optional
 
 from pysaic.enums import LocationEnum, RankEnum, ReputationEnum
+from pysaic.use_cases.block_patterns import STAR, matches_whole
 from pysaic.use_cases.bounty import FACTION_NAMES, TIERS
 from pysaic.use_cases.bounty_pricing import MAX_SIZE
 
@@ -38,6 +39,12 @@ MAX_RULES = 30
 MAX_CONDITIONS = 8
 MAX_VALUES = 40
 NO_MAP_RULES = "-"
+MAX_BLOCKED = 50
+MAX_BLOCKED_PATTERN = 32
+MAX_ADDRESSES = 20  # per blocked / allowed entry
+MAX_ADDRESS = 80
+USER_TOKEN = "u:"
+HOST_TOKEN = "h:"
 
 
 class RuleField(StrEnum):
@@ -109,9 +116,10 @@ def takes_many(field: RuleField, operator: Operator) -> bool:
 # setting -> (lowest, highest); all_at_once is the only flag
 SETTING_LIMITS = {
     "max_contracts": (1, 8),
-    "next_squad_minutes": (0, 60),
+    "next_squad_seconds": (0, 3600),
     "cooldown_minutes": (0, 1440),
     "ttl_minutes": (1, 1440),
+    "wave_size": (3, MAX_SIZE),
 }
 
 
@@ -119,9 +127,10 @@ SETTING_LIMITS = {
 class ProfileSettings:
     max_contracts: int = 3
     all_at_once: bool = True
-    next_squad_minutes: int = 1
+    next_squad_seconds: int = 60
     cooldown_minutes: int = 60
     ttl_minutes: int = 60
+    wave_size: int = 4  # members per wave; the squad comes in waves
 
     @classmethod
     def from_dict(cls, data) -> "ProfileSettings":
@@ -130,6 +139,9 @@ class ProfileSettings:
         defaults = cls()
         if not isinstance(data, dict):
             return defaults
+        old_gap = data.get("next_squad_minutes")  # saved before seconds
+        if "next_squad_seconds" not in data and type(old_gap) is int:
+            data = {**data, "next_squad_seconds": old_gap * 60}
         values = {}
         for name, (low, high) in SETTING_LIMITS.items():
             value = data.get(name)
@@ -346,16 +358,35 @@ class Profile:
     settings: ProfileSettings = dataclasses.field(
         default_factory=ProfileSettings
     )
+    # nick or nick pattern ("Wolf*") -> addresses (IRC users) seen using
+    # it, so a blocked player stays blocked under a new nick
+    blocked: dict[str, list[str]] = dataclasses.field(default_factory=dict)
+    # "Who can attack": empty = anyone; same form as blocked
+    allowed: dict[str, list[str]] = dataclasses.field(default_factory=dict)
 
     def to_dict(self) -> dict:
         return {
             "rules": [rule.to_dict() for rule in self.rules],
             "otherwise": str(self.otherwise),
             "settings": self.settings.to_dict(),
+            "blocked": {
+                entry: list(addresses)
+                for entry, addresses in self.blocked.items()
+            },
+            "allowed": {
+                entry: list(addresses)
+                for entry, addresses in self.allowed.items()
+            },
         }
 
     def copy(self) -> "Profile":
-        return Profile(list(self.rules), self.otherwise, self.settings)
+        return Profile(
+            list(self.rules),
+            self.otherwise,
+            self.settings,
+            {entry: list(found) for entry, found in self.blocked.items()},
+            {entry: list(found) for entry, found in self.allowed.items()},
+        )
 
 
 DEFAULT_PROFILE = "Default"
@@ -415,7 +446,106 @@ def _parse_profile(data: dict) -> Profile:
                 )
             ),
         )
-    return Profile(rules[:MAX_RULES], otherwise, settings)
+    return Profile(
+        rules[:MAX_RULES],
+        otherwise,
+        settings,
+        parse_blocked(data.get("blocked")),
+        parse_blocked(data.get("allowed")),
+    )
+
+
+def valid_blocked_entry(entry) -> bool:
+    return (
+        isinstance(entry, str)
+        and 0 < len(entry) <= MAX_BLOCKED_PATTERN
+        and entry.isprintable()
+        and not any(character.isspace() for character in entry)
+    )
+
+
+def address_tokens(user: str, host: str) -> list[str]:
+    """How a player's address is kept: "u:<IRC user>" (one per PC) and
+    "h:<host>" (the IP or its name), lower case."""
+    tokens = []
+    if user:
+        tokens.append(USER_TOKEN + user.lower())
+    if host:
+        tokens.append(HOST_TOKEN + host.lower())
+    return [token for token in tokens if len(token) <= MAX_ADDRESS]
+
+
+def parse_blocked(data) -> dict[str, list[str]]:
+    """Config -> blocked (or allowed) players; anything malformed is
+    dropped."""
+    if not isinstance(data, dict):
+        return {}
+    blocked = {}
+    for entry, addresses in list(data.items())[:MAX_BLOCKED]:
+        if not valid_blocked_entry(entry):
+            continue
+        if not isinstance(addresses, list):
+            addresses = []
+        tokens = []
+        for address in addresses:
+            if not isinstance(address, str) or not address:
+                continue
+            if not address.startswith((USER_TOKEN, HOST_TOKEN)):
+                address = USER_TOKEN + address  # kept before hosts were
+            if len(address) <= MAX_ADDRESS and address not in tokens:
+                tokens.append(address.lower())
+        blocked[entry] = tokens[:MAX_ADDRESSES]
+    return blocked
+
+
+def _known(addresses: list[str], user: str, host: str) -> bool:
+    return any(token in addresses for token in address_tokens(user, host))
+
+
+def blocking_entry(
+    profile: Profile, nick: str, user: str, host: str
+) -> Optional[str]:
+    """The blocked entry that covers this player, by nick, IRC user or
+    host, or None."""
+    for entry, addresses in profile.blocked.items():
+        if matches_whole(entry, nick) or _known(addresses, user, host):
+            return entry
+    return None
+
+
+def allowing_entry(
+    profile: Profile, nick: str, user: str, host: str
+) -> Optional[str]:
+    """The "Who can attack" entry that lets this player in, or None. A
+    known address lets them in under any nick. A plain nick with
+    addresses only lets in someone from one of them, so another player
+    taking that nick isn't let in; a pattern ("Wolf*") lets anyone in."""
+    for entry, addresses in profile.allowed.items():
+        if _known(addresses, user, host):
+            return entry
+        if matches_whole(entry, nick) and (not addresses or STAR in entry):
+            return entry
+    return None
+
+
+def learn_address(
+    profile: Profile,
+    entry: str,
+    user: str,
+    host: str,
+    allowed: bool = False,
+) -> bool:
+    """Remember the address an entry's nick came from; True if anything
+    is new. A "Who can attack" nick keeps only its first address."""
+    lists = profile.allowed if allowed else profile.blocked
+    addresses = lists.get(entry)
+    if addresses is None or (allowed and (addresses or STAR in entry)):
+        return False
+    new = [
+        token for token in address_tokens(user, host) if token not in addresses
+    ][: MAX_ADDRESSES - len(addresses)]
+    addresses.extend(new)
+    return bool(new)
 
 
 def active_name(config, profiles: dict[str, Profile]) -> str:
