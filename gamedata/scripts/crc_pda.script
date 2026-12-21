@@ -123,7 +123,10 @@ end
 function CRCPda:init_user_menu()
 	local menu_xml = CScriptXmlInit()
 	menu_xml:ParseFile("pysaic_user_menu.xml")
-	self.user_menu = menu_xml:InitStatic("form", self)
+	-- made without a parent and attached by hand: DetachChild on a window that was given its parent
+	-- at init crashes the game (see crc_list), and open_user_menu detaches it to draw it on top
+	self.user_menu = menu_xml:InitStatic("form", nil)
+	self:AttachChild(self.user_menu)
 	menu_xml:InitFrame("form:frame", self.user_menu)
 	self.user_menu_title = menu_xml:InitStatic("form:title", self.user_menu)
 	self.user_menu_nick = nil
