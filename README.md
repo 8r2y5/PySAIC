@@ -11,6 +11,16 @@ Beyond basic chat, PySAIC adds deep gameplay integration—including **cross-mod
 
 ![Version](https://img.shields.io/github/v/release/8r2y5/PySAIC?style=flat-square) ![License](https://img.shields.io/github/license/8r2y5/PySAIC?style=flat-square) ![Downloads](https://img.shields.io/github/downloads/8r2y5/PySAIC/total?style=flat-square)
 
+# Guides
+| Guide | What's inside |
+|---|---|
+| [Trading](docs/TRADING.md) | Swapping items with other players, step by step |
+| [Bounty squads](docs/BOUNTY_SQUADS.md) | Sending hostile squads, prices, and rules for squads sent after you |
+| [Emissions and signal loss](docs/EMISSIONS_AND_SIGNAL.md) | Emissions shared between players, and what they do to your chat |
+| [Blocking](docs/BLOCKING.md) | Blocking players and words, and trying a block out first |
+| [Chat history](docs/CHAT_HISTORY.md) | Reading, searching and saving your old messages |
+| [Servers and Twitch](docs/SERVERS.md) | Using your own server or channel, or your Twitch chat |
+
 # Features
 - **Chat in your PDA or in a small chatbox**
   - During installation, you can choose: full PDA chat (with unread message markers and message times) or only the chatbox, without any changes to your PDA.
@@ -21,16 +31,9 @@ Beyond basic chat, PySAIC adds deep gameplay integration—including **cross-mod
   - [Mod App Creator](https://github.com/Ncenka/Mod-App-Creator)
   - [MAGS Redux](https://github.com/RAX-Anomaly/MagsRedux)
 - **Trade with other players**
-  - Trade ANY item with ANY other player who uses PySAIC. It does not matter which modpack or mod versions you use: if the game knows the item, you can trade it.
-  - Start a trade with `/trade [nick]`, or right-click a player in the in-game chat window. When someone sends you a trade request, you get a message saying who it is: type `/trade [their nick]` within 30 seconds to accept. It shows only once per request, so nobody can flood you with them.
-  - Drag-and-drop trade window that looks like your inventory: just drag items from your backpack into your offer.
-  - Each offered item changes color: orange while it is being checked with the other player, green when it is ready. A line at the bottom tells you what the trade is waiting for.
-  - Search box and sorting to quickly find items in your backpack. The item you clicked is highlighted in gold.
-  - Weapons keep their upgrades and attachments. If the other player's game doesn't have an upgrade or attachment you offer (e.g. they use different mods), they get a message and only that item is taken out of the offer.
-  - Both players agree on exactly the same offer before items change hands, so nobody can swap something at the last second.
-  - The trade is canceled automatically when the other player leaves or stops responding.
-  - Trade messages show only in the trade chat, so they don't fill up your main chat.
-  - Trading is blocked until you untick **Block trades** in `Options` -> `Players`. While it's blocked, trade requests from other players are ignored.
+  - Trade ANY item with ANY other player who uses PySAIC, whichever modpack or mod versions you both use: if the other player's game knows the item, you can trade it. Weapons keep their upgrades and attachments.
+  - Start with `/trade [nick]` or right-click a player in the in-game chat window, then drag and drop items into your offer. Both players agree on exactly the same offer before items change hands.
+  - Off until you untick **Block trades** in `Options` -> `Players`.
   - How it all works, with pictures: [Trading guide](docs/TRADING.md).
 - **Bounty squads**
   - Pay rubles to send a hostile squad after another player with `/bounty [nick]` or **Place bounty** in the in-game player list, or set your own rules for who may send squads after you. Wipe out a squad sent after you and you keep the bounty. Off until you turn it on in `Options` -> `Players` -> **Bounty squads**.
@@ -51,15 +54,8 @@ Beyond basic chat, PySAIC adds deep gameplay integration—including **cross-mod
   - Messages sent while you were AFK, loading a save or changing maps pop up in game when you're back, with the time they were sent.
   - Up to 15 of the newest ones pop up; if you missed more, one message tells you how many more are waiting in the chat history.
 - **Chat history**
-  - PySAIC remembers your chat. When you start the app, your channel's last messages are already there, and opening a private chat shows your earlier conversation with that player.
-  - A date line shows where a new day starts, and switching channels shows that channel's earlier messages.
-  - Scroll to the top of the chat to keep reading older messages. While you read, the chat stays where you are; a **Jump to Present** button takes you back to the newest ones and shows how many new ones came in.
-  - Press `Ctrl+F` to find words in the open chat (`Enter` previous match, `Shift+Enter` next, `Esc` closes).
-  - Press `Ctrl+Shift+F` to search your whole history by words, player (names are suggested as you type), faction or dates, optionally including other channels, deaths, travels, notices and blocked players or words. Click a result to see it in the chat with the messages around it.
-  - Right-click a message to copy it with its date and time, copy the player's IRC address, or search everything that player wrote.
-  - Hover over a player's name to see their IRC address and how often PySAIC has seen it. If they hardly ever use that address, the tooltip warns you, since it may be someone else using their name.
-  - Save your chat as a text or Markdown file: right-click the chat and pick **Export chat…**, use the **Export…** button in the history search, or type `/export`. Save the chat you have open, your search results, or messages picked by date, player and faction, optionally with each player's IRC address for reports.
-  - In `Options` -> `Chat history` choose how long messages are kept (forever by default, or 30, 90 or 180 days), how many show when the app starts (100 by default), see how much disk space they take, or clear everything. Messages are saved only on your own computer.
+  - PySAIC remembers your chat, on your own computer only. Scroll up to read older messages, press `Ctrl+Shift+F` to search everything, or save it to a file with `/export`.
+  - More: [Chat history guide](docs/CHAT_HISTORY.md).
 - **See other players in-game**
   - Online status, avatar and faction (works with [CRCR / Chernobyl Relay Chat Rebirth](https://github.com/8r2y5/Chernobyl-Relay-Chat-Rebirth) players too).
   - For **PySAIC** players also: map, rank, reputation, AFK status and whether they are underground or in an emission.
@@ -67,34 +63,19 @@ Beyond basic chat, PySAIC adds deep gameplay integration—including **cross-mod
   - Right-click a player in the in-game chat window to send them a private message or start a trade.
   - Faction colored nicknames in the user list (can be turned off in `Options` -> `Appearance` -> **Faction colored nicks**).
   - Hover over a player in the app's user list to see their reputation, map and region.
-- **Synced Emissions**
-  - Optional, turn it on in `Options` -> `Gameplay` -> **Sync emissions and psy-storms from other players**.
-  - When another player gets an emission or psy storm, it can come to your game too. It hits at a slightly random time, and only after the waiting time has passed since the last one (45 minutes by default, change it in **Cooldown between synced hazards (minutes)**), so your game doesn't get spammed with emissions. It also works when the other player loses connection because of the emission or psy storm.
+- **Synced emissions**
+  - When another player gets an emission or psy storm, it can come to your game too. Off until you turn it on in `Options` -> `Gameplay`.
 - **Signal loss during emissions and underground**
-  - Like a real radio, your chat can lose signal when you are in an emission or underground. You can set this separately for emissions and for underground in `Options` -> `Gameplay`:
-    - **Random**
-      - each time PySAIC picks what happens: disconnect, garbled messages or nothing.
-    - **Weights** (***default***)
-      - like Random, but disconnecting or garbling is much more likely:
-        - $10$ out of $15$ times PySAIC will disconnect (Common - 71.40%)
-        - $4$ out of $15$ times PySAIC will garble text (Uncommon - 21.40%)
-        - $1$ out of $15$ times PySAIC will stay connected (Rare - 7.10%)
-    - **Never**
-      - PySAIC always stays connected, no matter what.
-    - **Malform Signal Only**
-      - PySAIC garbles messages coming in and out, example:
-        - `forgot i haven't done scorcher in this run and got a guide to jupiter lmao`
-        - `fORgOt i haven't done scIrche' in.th*s rhn]4nD g8t - gqid/ to juPite! lmAo`
-    - **Always**
-      - PySAIC garbles messages coming in and out for 10 seconds, then disconnects, and connects again when the signal is back.
+  - Like a real radio, your chat can get garbled or drop out while you are in an emission or underground. You choose what happens, or turn it off, in `Options` -> `Gameplay`.
+  - How both work, with pictures: [Emissions and signal loss](docs/EMISSIONS_AND_SIGNAL.md).
 - **Customizable**
   - Change your nickname, avatar, color theme, font and much more in the options window, which has six pages: `Profile`, `Gameplay`, `Players`, `Chat history`, `Notifications` and `Appearance`. Use the **Search** box at the top to find a setting on any page.
   - Create, pick and delete color themes, including faction colors and the chat history search colors.
 - **Custom Avatars / Profile Picture**
   - Create your own avatar with the avatar creator in `Options` -> `Profile`. Please note only you can see it.
-- **Block Users and Words**
-  - Block users from sending you messages or interacting with you in-game.
-  - Hide messages that contain specific words or phrases.
+- **Block players and words**
+  - Hide messages from players you don't want to hear from, or messages with words you don't want to see. Type `/block` to open the block list, where you can try a block out before adding it.
+  - More: [Blocking guide](docs/BLOCKING.md).
 - **Popup notifications** for new messages.
 - **Handy chat**
   - Nickname completion (press it again to cycle through matches), clickable links (single click), `Ctrl+Backspace` to delete a whole word, and `Ctrl+F` to find words in the chat.
@@ -102,10 +83,8 @@ Beyond basic chat, PySAIC adds deep gameplay integration—including **cross-mod
   - Supports various commands for managing your chat experience, see [Commands](#commands).
 - **Your settings stay saved**
   - Your settings, themes, chat history and logs are kept in `%appdata%\PySAIC`, so updating PySAIC doesn't reset them.
-- **Ability to connect to different IRC servers**
-  - Want to use your own server, channel or a different network for your community? Just edit the `server.yml` file, see [Connecting to different IRC servers](#connecting-to-different-irc-servers).
-  - Password-protected channels are supported.
-  - Twitch chat is supported too, so you can chat with your viewers while streaming Stalker Anomaly. Check the [Twitch Connection Guide](#twitch-connection-guide).
+- **Connect to other IRC servers and Twitch**
+  - Use your own server or channel for your community, or chat with your Twitch viewers while you play: [Servers and Twitch guide](docs/SERVERS.md).
 - **Easy Installation**
   - Fully supports Mod Organizer 2, with a step by step installer. You can also install it by hand.
 - **Cross-Platform**
@@ -133,8 +112,8 @@ All commands that need a nick can use `@` for nick completion.
 
 | Command      | Description                                     | Usage                            | Note                                                                                                                             |
 |--------------|-------------------------------------------------|----------------------------------|----------------------------------------------------------------------------------------------------------------------------------|
-| `/block`     | Blocks interactions/messages with provided user | See `/block` command section     |                                                                                                                                  |
-| `/blockword` | Blocks messages that contain specified word     | See `/blockword` command section |                                                                                                                                  |
+| `/block`     | Blocks interactions/messages with provided user | `/block add [nick]`              | On its own, opens the [block list](docs/BLOCKING.md).                                                                            |
+| `/blockword` | Blocks messages that contain specified word     | `/blockword add [word]`          | On its own, opens the [block list](docs/BLOCKING.md).                                                                            |
 | `/help`      | Shows help message for command                  | `/help block`                    |                                                                                                                                  |
 | `/commands`  | Shows available commands                        | `/commands`                      |                                                                                                                                  |
 | `/msg`       | Sends private message to user                   | `/msg [nick] [message]`          |                                                                                                                                  |
@@ -160,23 +139,10 @@ All commands that need a nick can use `@` for nick completion.
 | `/bounty`    | Sends a bounty squad after a user               | `/bounty [nick]`                 | Both need to be in-game. Opens the Place Bounty window in game. The other player must allow bounties in `Options`.               |
 
 
-# /block command usage
-Your blocked users are saved in your settings, so they stay blocked after a restart.
+# Blocking players and words
+Type `/block` or `/blockword` on its own to open the block list window. To block without it, type `/block add [nick]` or `/blockword add [word]`. Both take simple patterns, e.g. `/block add Wolf*` blocks every nick that starts with "Wolf".
 
-| Command       | Description         | Usage                |
-|---------------|---------------------|----------------------|
-| `/block list` | Lists blocked users | `/block list`        |
-| `/block add`  | Blocks user         | `/block add [nick]`  |
-| `/block del`  | Removes user        | `/block del [nick]`  |
-
-# /blockword command usage
-Your blocked words are saved in your settings, so they stay blocked after a restart.
-
-| Command           | Description                   | Usage                   |
-|-------------------|-------------------------------|-------------------------|
-| `/blockword list` | Lists blocked words           | `/blockword list`       |
-| `/blockword add`  | Blocks messages with word     | `/blockword add [word]` |
-| `/blockword del`  | Removes word from block list  | `/blockword del [word]` |
+Patterns, testing and all the commands: [Blocking guide](docs/BLOCKING.md).
 
 # Discord Server
 <div>
@@ -201,7 +167,15 @@ If you don't use a mod manager, here is how to install it directly into Anomaly:
     - `pysaic` -> `Anomaly\pysaic`
 
 # Usage
-Run `pysaic.exe`; the application must be running for in-game chat to work. You can start it before or after Anomaly.
+Run `pysaic.exe` and keep it running while you play. The game can't reach the chat on its own, the app connects the two. You can start it before or after Anomaly.
+
+```mermaid
+flowchart LR
+    G[Anomaly<br/>PDA or chatbox] <--> A[pysaic.exe<br/>on your computer]
+    A <--> S[Chat server]
+    S <--> O[Other players]
+```
+
 After connecting, click the Options button to change your name and other settings.
 Once playing, press Enter (by default) to bring up the chat, Enter again to send your message, or Escape to close without sending.
 You can use text commands in the game or in the app by starting with a `/`. Use `/commands` to see all available commands.
@@ -212,106 +186,13 @@ You can give them names yourself in `%appdata%\PySAIC\res\death_regions_custom.x
 If you name places, please share them on our Discord so everyone can have them.
 
 # Connecting to different IRC servers
-You can connect to any IRC server, not only the one Chernobyl Relay Chat uses. The server, port and channels are set in a file called `server.yml`.
+The server and its channels are set in `server.yml`, in `%appdata%\PySAIC`. Close PySAIC before you edit it.
 
-**Where the file is:** PySAIC creates `server.yml` in `%appdata%\PySAIC` the first time it starts. If you put a `server.yml` next to `pysaic.exe`, PySAIC uses that one instead, which is handy when you want to hand a ready file to your friends.
-
-**Before you edit it:**
-- Close PySAIC first. PySAIC saves this file again when you switch channels or save the Options, so changes made while it is running get lost, and so do any comments (lines starting with `#`).
-- Keep a copy of your edited file. If PySAIC can't read it (for example a missing space or quote breaks the layout), it replaces it with the default one.
-
-This is what the file looks like. The text after `#` explains each line and is not needed in your file:
-```yaml
-host: irc.slashnet.org            # server address
-port: 6697                        # server port
-ssl: true                         # encrypted (SSL/TLS) connection, false for a plain port, usually 6667
-password: ''                      # server password, leave empty unless the server needs one
-channels:                         # channels you can pick from in the app
-- name: '#crcr_english'           # channel name, must start with #
-  description: English Moderated  # how the channel is shown in the app, each one must be different
-- name: '#my_community'
-  description: My Community
-  password: 'secret'              # only for channels that need a password
-previous_channel: '#crcr_english' # channel joined on start, must be one of the names above
-commands:                         # see "Custom IRC commands on connect" below
-- MODE {nick} +x
-```
-
-Good to know:
-- `host`, `port`, `channels` and `previous_channel` must all be there, otherwise PySAIC won't start.
-- To use an encrypted (SSL/TLS) connection, set `ssl: true` and the server's SSL port, usually `6697`. The normal port, usually `6667`, needs `ssl: false`. The two must match: plain on an SSL port (or SSL on a plain port) gets you disconnected right after connecting. New installs use the encrypted port `6697` with `ssl: true`. A file from an older PySAIC keeps its plain connection: PySAIC adds `ssl: false` to it, so switch it to `true` (and the port to `6697`) yourself if you want encryption.
-- With SSL on, PySAIC checks the server's certificate, so `host` must be the server's real name (for example `irc.slashnet.org`, not an IP address).
-- The `password` here is the server's password. Your own nick and its password are not in this file: set them in `Options` -> `Profile` (see [Ability to identify with IRC server](#ability-to-identify-with-irc-server)).
-- Your chat history is kept separately for each server.
-- You can share this file with other players so they connect to the same server and channels.
-
-## **Twitch Connection Guide**
-
-⚠️ **Note:** Twitch chat is not fully supported, and some PySAIC features may not work as expected.
-
-This guide will walk you through connecting PySAIC to Twitch chat.
-
-### **Example Configuration**
-
-First, here's a complete example of the `server.yml` file for a Twitch connection. Change `your_twitch_username` and the token to your own.
-
-```yaml
-host: 'irc.chat.twitch.tv'
-port: 6667
-password: 'oauth:your_oauth_token'
-channels:
-  - description: 'Your Channel'
-    name: '#your_twitch_username'
-previous_channel: '#your_twitch_username'
-commands:
-  - "CAP REQ :twitch.tv/membership twitch.tv/tags twitch.tv/commands"
-```
-
------
-
-### **Steps to Connect**
-
-1.  **Create a Twitch Account:** If you don't already have one, create a free Twitch account.
-2.  **Generate an OAuth Token:** Go to [Twitch Token Generator](https://twitchtokengenerator.com/) to generate a password for your account. This is a special token that Twitch needs for chat connections.
-3.  **Set your name:** Start PySAIC, open `Options` -> `Profile` and set your name to your **Twitch username** (all lowercase). Then close PySAIC.
-4.  **Configure `server.yml`:** Open the `server.yml` file and update the following settings:
-      * `host`: Set to `irc.chat.twitch.tv`
-      * `port`: Set to `6667`
-      * `password`: Set to the **OAuth token** you generated. Be sure to include the `oauth:` prefix.
-      * `channels`: Set to the channels you want to join. A channel name must start with a `#`, for example, `#your_twitch_username`. Each channel also needs a `description`, which is how it is shown in the app.
-      * `previous_channel`: Set to the channel you want to join when PySAIC starts. It must be one of your `channels`.
-5.  **Request extra Twitch info:** To see things like user badges, add the following line to the `commands` section in your `server.yml` file.
-    ```
-    commands:
-      - "CAP REQ :twitch.tv/membership twitch.tv/tags twitch.tv/commands"
-    ```
-
-      * `twitch.tv/membership`: Lets you see users joining and leaving.
-      * `twitch.tv/tags`: Gives you extra info like user badges, color and display name.
-      * `twitch.tv/commands`: Lets you see hosts, raids and similar events.
-6.  **Start PySAIC:** Save the `server.yml` file and start PySAIC. You should now be connected to Twitch chat and ready to chat.
+What to write in it, a ready example for Twitch, and commands to run on connect: [Servers and Twitch guide](docs/SERVERS.md).
 
 # Custom Avatar / Profile Picture
 In `Options` -> `Profile` you can set your own avatar. Uploading or creating a new one requires restarting the game.
 Custom avatars are shown only to you, other players will see the default avatar based on your nickname and current faction.
-
-# Custom IRC commands on connect
-You can add your own IRC commands that run when PySAIC connects to the server.
-This can be useful for requesting extra features from the server or setting user modes.
-To add them, close PySAIC, edit the `server.yml` file and add your commands under the `commands` section, one command per line, each starting with `- `.
-`{nick}` is replaced with your current nick. Put a command in quotes if it contains a `:` or `#`.
-By default, the following command is included (it hides your IP address on servers that support it):
-```yaml
-commands:
-  - MODE {nick} +x
-```
-
-Example:
-```yaml
-commands:
-  - "CAP REQ :twitch.tv/membership twitch.tv/tags twitch.tv/commands"
-  - "MODE {nick} +B"
-```
 
 # Font
 Thanks to [JetBrains](https://www.jetbrains.com/lp/mono) for the great font!
