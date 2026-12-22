@@ -17,7 +17,7 @@
    - Save your chat as a text or Markdown file: right-click the chat and pick **Export chat…**, use the **Export…** button in the history search, or type `/export`. You can save the chat you have open, all results of your history search, or messages picked by date, player and faction, optionally with each player's IRC address for reports.
    - The new colors (find matches and the picked search result) are part of your theme, so you can change them like any other color.
    - Messages are saved only on your own computer.
- - **Trading:**
+ - **Trading:** how it all works, with pictures: [Trading guide](docs/TRADING.md).
    - When another player sends you a trade request, you now get a message saying who it is and how to accept: type `/trade <their nick>` within 30 seconds. It shows once per request, so nobody can flood you with them.
    - Offering stacks is much faster. Identical items (ammo of one type, bandages, unopened multi-use items like cigarettes) now go into your offer as one item with the total count, like "x105" for seven boxes of 15 rounds, instead of one cell each, and the other player sees the same count. Hold `Ctrl` while you double-click or drag to move a whole stack at once, the same as in your inventory. Without `Ctrl`, each click adds one more. Taking items out works the same way.
    - Once an item has been checked with the other player, more of the same item is added right away without checking it again.

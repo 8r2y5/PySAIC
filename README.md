@@ -31,6 +31,7 @@ Beyond basic chat, PySAIC adds deep gameplay integration—including **cross-mod
   - The trade is canceled automatically when the other player leaves or stops responding.
   - Trade messages show only in the trade chat, so they don't fill up your main chat.
   - Trading is blocked until you untick **Block trades** in `Options` -> `Players`. While it's blocked, trade requests from other players are ignored.
+  - How it all works, with pictures: [Trading guide](docs/TRADING.md).
 - **Bounty squads**
   - Pay rubles to send a hostile squad after another player with `/bounty [nick]` or **Place bounty** in the in-game player list, or set your own rules for who may send squads after you. Wipe out a squad sent after you and you keep the bounty. Off until you turn it on in `Options` -> `Players` -> **Bounty squads**.
   - How it all works, with pictures: [Bounty squads guide](docs/BOUNTY_SQUADS.md).
