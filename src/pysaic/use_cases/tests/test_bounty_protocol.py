@@ -155,7 +155,7 @@ def test_full_contract(network):
     assert "for " in offer and "/bounty confirm" in offer
     price = network.sender.bounty.sent.price
     # Experienced 3.0 x Neutral lawful 1.15 x Duty 1.55 x veteran 1.7
-    # x Cordon 1.25 x standing (dolg: n) 1.35 x size 2
+    # x Cordon 1.25 x Duty on a Loner 1.35 x size 2
     # x overkill 1.25 (a Veteran squad is one above an Experienced target)
     assert price == round(
         30_000 * 3 * 1.15 * 1.55 * 1.7 * 1.25 * 1.35 * 2 * 1.25

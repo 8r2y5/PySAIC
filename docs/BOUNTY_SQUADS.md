@@ -92,7 +92,22 @@ PlayerB's game works out the price by multiplying the **base price** (30,000 RU 
 |---|---|---|---|---|---|---|---|---|---|
 | x0.80 | x1 | x1.10 | x1.15 | x1.35 | x1.55 | x1.75 | x2.40 | x2.50 | x3.50 |
 
-**How that faction feels about PlayerB's faction:** enemies x1, neutral x1.35, friends or PlayerB's own faction x2 ("every faction has bad apples", but they want paying for it).
+**How the hired faction feels about PlayerB's faction:** this goes by what the factions believe in, not by the game's own relations, so the price is the same with every mod pack. Hated x0.8 (happy to do it), enemies x1, leave each other alone x1.1, neutral x1.35, same goals x1.5, friends or their own faction x2 ("every faction has bad apples", but they want paying for it). The Unknown Faction is a few dozen men who never turn on each other: hiring them against one of their own is x3.5. Rows are the faction PlayerA hires, columns PlayerB's faction.
+
+| Hired \ PlayerB | Loner | Duty | Freedom | Clear Sky | Ecologist | Military | Bandit | Merc | Renegade | Monolith | Sin | Unknown |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| **Loners** | x2 | x1.35 | x1.35 | x1.35 | x2 | x1 | x1 | x1.35 | x1 | x1 | x1 | x1 |
+| **Duty** | x1.35 | x2 | x0.8 | x0.8 | x2 | x2 | x0.8 | x1 | x0.8 | x0.8 | x0.8 | x0.8 |
+| **Freedom** | x1.35 | x0.8 | x2 | x1.35 | x1.35 | x1 | x1.35 | x1.35 | x0.8 | x0.8 | x0.8 | x1 |
+| **Clear Sky** | x1.35 | x0.8 | x1.35 | x2 | x2 | x1 | x1 | x1.35 | x0.8 | x0.8 | x0.8 | x1 |
+| **Ecologists** | x2 | x2 | x2 | x2 | x2 | x2 | x1.35 | x1.35 | x1.35 | x1 | x1 | x1.5 |
+| **Military** | x0.8 | x2 | x0.8 | x0.8 | x2 | x2 | x0.8 | x0.8 | x0.8 | x0.8 | x0.8 | x0.8 |
+| **Bandits** | x0.8 | x0.8 | x1 | x1 | x0.8 | x0.8 | x2 | x1 | x2 | x1 | x1 | x1 |
+| **Mercenaries** | x1 | x1 | x1 | x1 | x1 | x1 | x1 | x2 | x1 | x1 | x1 | x1.1 |
+| **Renegades** | x0.8 | x0.8 | x0.8 | x0.8 | x0.8 | x0.8 | x2 | x1 | x2 | x1 | x1 | x1 |
+| **Monolith** | x0.8 | x0.8 | x0.8 | x0.8 | x0.8 | x0.8 | x0.8 | x0.8 | x0.8 | x2 | x1.5 | x0.8 |
+| **Sin** | x0.8 | x0.8 | x0.8 | x0.8 | x0.8 | x0.8 | x0.8 | x0.8 | x0.8 | x1.5 | x2 | x0.8 |
+| **Unknown Faction** | x1 | x1 | x1 | x1 | x1.5 | x1 | x1 | x1.1 | x1 | x0.8 | x0.8 | x3.5 |
 
 **The squad:** Novice x1, Advanced x1.3, Veteran x1.7, Alpha x2.6.
 
@@ -105,7 +120,7 @@ PlayerB's game works out the price by multiplying the **base price** (30,000 RU 
 **Follow:** x2.5.
 
 **Example:** PlayerB is an Experienced Loner with a Neutral reputation in Cordon, and Duty is neutral towards Loners. PlayerA hires 8 Duty Veterans:
-30,000 x 3 (rank) x 1.15 (reputation) x 1.55 (Duty) x 1.35 (neutral) x 1.7 (Veteran) x 1.25 (overkill, one step up) x 1.25 (Cordon) x 2 (8 men) = **1,150,548 RU**.
+30,000 x 3 (rank) x 1.15 (reputation) x 1.55 (Duty) x 1.35 (Duty on a Loner) x 1.7 (Veteran) x 1.25 (overkill, one step up) x 1.25 (Cordon) x 2 (8 men) = **1,150,548 RU**.
 
 ## Being hunted (PlayerB)
 

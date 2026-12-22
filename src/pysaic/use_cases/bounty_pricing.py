@@ -161,22 +161,60 @@ WILD_MAP_MULTIPLIERS = {
 WILD_MAP_MULTIPLIER = 0.85
 
 
-class Standing(StrEnum):
-    """Hired faction towards the target's real (not disguised) faction."""
-
-    hostile = "e"
-    neutral = "n"
-    friendly = "f"
-    own = "o"
-
-
-STANDING_MULTIPLIERS = {
-    Standing.hostile: 1.00,
-    Standing.neutral: 1.35,
-    # "every faction has bad apples": allowed, but costly
-    Standing.friendly: 2.00,
-    Standing.own: 2.00,
+# how the hired faction feels about the target's real (not disguised)
+# faction, from the factions' ideas, not the game's live relations, so the
+# price is the same with every mod pack
+HATED = 0.80  # happy to do it
+ENEMY = 1.00
+UNEASY = 1.10  # leave each other alone unless provoked
+NEUTRAL = 1.35
+ALLIED = 1.50  # same goals, not the same source
+FRIEND = 2.00  # "every faction has bad apples": allowed, but costly
+OWN = 2.00
+CLOSE_KNIT = 3.50  # ISG: a few dozen men who never turn on each other
+TARGET_ORDER = (
+    "stalker",
+    "dolg",
+    "freedom",
+    "csky",
+    "ecolog",
+    "army",
+    "bandit",
+    "killer",
+    "renegade",
+    "monolith",
+    "greh",
+    "isg",
+)
+# hired faction -> multipliers for each faction in TARGET_ORDER
+# fmt: off
+FEELING_ROWS = {
+    "stalker": (OWN, NEUTRAL, NEUTRAL, NEUTRAL, FRIEND, ENEMY, ENEMY,
+                NEUTRAL, ENEMY, ENEMY, ENEMY, ENEMY),
+    "dolg": (NEUTRAL, OWN, HATED, HATED, FRIEND, FRIEND, HATED, ENEMY,
+             HATED, HATED, HATED, HATED),
+    "freedom": (NEUTRAL, HATED, OWN, NEUTRAL, NEUTRAL, ENEMY, NEUTRAL,
+                NEUTRAL, HATED, HATED, HATED, ENEMY),
+    "csky": (NEUTRAL, HATED, NEUTRAL, OWN, FRIEND, ENEMY, ENEMY, NEUTRAL,
+             HATED, HATED, HATED, ENEMY),
+    "ecolog": (FRIEND, FRIEND, FRIEND, FRIEND, OWN, FRIEND, NEUTRAL,
+               NEUTRAL, NEUTRAL, ENEMY, ENEMY, ALLIED),
+    "army": (HATED, FRIEND, HATED, HATED, FRIEND, OWN, HATED, HATED,
+             HATED, HATED, HATED, HATED),
+    "bandit": (HATED, HATED, ENEMY, ENEMY, HATED, HATED, OWN, ENEMY,
+               FRIEND, ENEMY, ENEMY, ENEMY),
+    "killer": (ENEMY, ENEMY, ENEMY, ENEMY, ENEMY, ENEMY, ENEMY, OWN,
+               ENEMY, ENEMY, ENEMY, UNEASY),
+    "renegade": (HATED, HATED, HATED, HATED, HATED, HATED, FRIEND, ENEMY,
+                 OWN, ENEMY, ENEMY, ENEMY),
+    "monolith": (HATED, HATED, HATED, HATED, HATED, HATED, HATED, HATED,
+                 HATED, OWN, ALLIED, HATED),
+    "greh": (HATED, HATED, HATED, HATED, HATED, HATED, HATED, HATED,
+             HATED, ALLIED, OWN, HATED),
+    "isg": (ENEMY, ENEMY, ENEMY, ENEMY, ALLIED, ENEMY, ENEMY, UNEASY,
+            ENEMY, HATED, HATED, CLOSE_KNIT),
 }
+# fmt: on
 
 
 @dataclass(frozen=True)
@@ -205,6 +243,13 @@ def reputation_multiplier(
     return row[ATTITUDE_COLUMNS[attitude]]
 
 
+def feeling_multiplier(faction: str, target_faction: str) -> Optional[float]:
+    row = FEELING_ROWS.get(faction)
+    if row is None or target_faction not in TARGET_ORDER:
+        return None
+    return row[TARGET_ORDER.index(target_faction)]
+
+
 def overkill_multiplier(rank: RankEnum, tier: str) -> Optional[float]:
     matching = MATCHING_TIER.get(rank)
     if matching is None or tier not in TIERS_IN_ORDER:
@@ -217,7 +262,7 @@ def calculate_price(
     *,
     rank: RankEnum,
     reputation: ReputationEnum,
-    standing: Standing,
+    target_faction: str,
     map_id: str,
     faction: str,
     tier: str,
@@ -241,7 +286,7 @@ def calculate_price(
         ("faction", FACTION_MULTIPLIERS.get(faction)),
         ("tier", TIER_MULTIPLIERS.get(tier)),
         ("map", map_multiplier(map_id)),
-        ("standing", STANDING_MULTIPLIERS.get(standing)),
+        ("standing", feeling_multiplier(faction, target_faction)),
         ("size", size / GROUP_SIZE),
         ("follow", FOLLOW_MULTIPLIER if follow else 1.0),
         ("overkill", overkill_multiplier(rank, tier)),

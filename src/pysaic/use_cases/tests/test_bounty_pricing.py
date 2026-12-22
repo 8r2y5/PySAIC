@@ -4,11 +4,13 @@ from pysaic.enums import RankEnum, ReputationEnum
 from pysaic.use_cases.bounty_pricing import (
     FACTION_ATTITUDES,
     FACTION_MULTIPLIERS,
+    FEELING_ROWS,
     PRICE_CAP,
     REPUTATION_MULTIPLIERS,
+    TARGET_ORDER,
     LocationMode,
-    Standing,
     calculate_price,
+    feeling_multiplier,
     map_multiplier,
     overkill_multiplier,
     reputation_multiplier,
@@ -17,7 +19,7 @@ from pysaic.use_cases.bounty_pricing import (
 CHEAPEST = dict(
     rank=RankEnum.novice,
     reputation=ReputationEnum.st_reputation_very_bad,
-    standing=Standing.hostile,
+    target_faction="bandit",  # Loners: enemy, x1
     map_id="l01_escape",
     faction="stalker",
     tier="novice",
@@ -63,8 +65,8 @@ def test_base_price():
         ({"tier": "alpha"}, CORDON * 2.6 * 2),  # overkill on a Novice
         # Unknown Faction is criminal: x0.95 for Very Bad, not x0.9
         ({"faction": "isg"}, CORDON / 0.9 * 0.95 * 3.5),
-        ({"standing": Standing.neutral}, CORDON * 1.35),
-        ({"standing": Standing.own}, CORDON * 2),
+        ({"target_faction": "dolg"}, CORDON * 1.35),
+        ({"target_faction": "stalker"}, CORDON * 2),
         ({"map_id": "l04u_labx18"}, 30_000 * 0.9 * 0.7),
         ({"map_id": "l12_stancia"}, 30_000 * 0.9 * 0.75),
         ({"map_id": "zaton"}, 30_000 * 0.9 * 0.9),
@@ -109,7 +111,7 @@ def test_cap():
         tier="alpha",
         size=20,
         follow=True,
-        standing=Standing.own,
+        target_faction="isg",
     )
     assert result.total == PRICE_CAP
     assert result.capped
@@ -127,7 +129,7 @@ def test_cap():
         {"size": 21},
         {"size": 4.0},
         {"size": "4"},
-        {"standing": "x"},
+        {"target_faction": "zombied"},
         {"mode": "teleport"},
         {"mode": "follow"},
         {"follow": 1},
@@ -139,6 +141,9 @@ def test_refused(changes):
 
 def test_tables_cover_every_faction_and_reputation():
     assert FACTION_ATTITUDES.keys() == FACTION_MULTIPLIERS.keys()
+    assert FEELING_ROWS.keys() == FACTION_MULTIPLIERS.keys()
+    assert set(TARGET_ORDER) == FACTION_MULTIPLIERS.keys()
+    assert all(len(row) == len(TARGET_ORDER) for row in FEELING_ROWS.values())
     known = set(ReputationEnum) - {ReputationEnum.unknown}
     assert set(REPUTATION_MULTIPLIERS) == known
 
@@ -160,3 +165,27 @@ def test_tables_cover_every_faction_and_reputation():
 )
 def test_map_multiplier(map_id, expected):
     assert map_multiplier(map_id) == expected
+
+
+@pytest.mark.parametrize(
+    "faction, target_faction, expected",
+    [
+        ("dolg", "freedom", 0.80),
+        ("dolg", "csky", 0.80),
+        ("dolg", "army", 2.00),
+        ("army", "ecolog", 2.00),
+        ("killer", "isg", 1.10),
+        ("isg", "isg", 3.50),
+        ("isg", "ecolog", 1.50),
+        ("ecolog", "isg", 1.50),
+        ("bandit", "renegade", 2.00),
+        ("freedom", "renegade", 0.80),
+        ("stalker", "monolith", 1.00),
+        ("greh", "monolith", 1.50),
+        ("monolith", "greh", 1.50),
+        ("dolg", "zombied", None),
+        ("zombied", "dolg", None),
+    ],
+)
+def test_feeling_multiplier(faction, target_faction, expected):
+    assert feeling_multiplier(faction, target_faction) == expected

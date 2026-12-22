@@ -4,7 +4,7 @@ import pytest
 
 from pysaic.enums import RankEnum, ReputationEnum
 from pysaic.use_cases import bounty_state
-from pysaic.use_cases.bounty_pricing import LocationMode, Standing
+from pysaic.use_cases.bounty_pricing import LocationMode
 from pysaic.use_cases.bounty_state import (
     BountyContract,
     BountyContractStore,
@@ -22,12 +22,7 @@ GOOD_INFO = (
 def test_parse_info():
     info = parse_info(GOOD_INFO, now=5.0)
     assert info.base_faction == "stalker"
-    assert info.standings["army"] == Standing.hostile
-    assert info.standings["ecolog"] == Standing.friendly
-    assert info.standings["stalker"] == Standing.own
     assert info.received_at == 5.0
-    with pytest.raises(TypeError):
-        info.standings["army"] = Standing.own
 
 
 @pytest.mark.parametrize(
@@ -36,10 +31,6 @@ def test_parse_info():
         "",
         "stalker",
         "zombied/" + GOOD_INFO.partition("/")[2],
-        GOOD_INFO.replace("army:e,", ""),  # missing faction
-        GOOD_INFO + ",army:e",  # twice
-        GOOD_INFO.replace("army:e", "army:x"),
-        GOOD_INFO.replace("army:e", "zombied:e"),
         GOOD_INFO + "," * 500,  # too long
     ],
 )
@@ -60,10 +51,11 @@ def target_price(info, **changes):
     return price_for_target(info, **{**values, **changes})
 
 
-def test_price_uses_cached_standing():
+def test_price_uses_target_faction():
     info = parse_info(GOOD_INFO)
-    # army: lawful, Very Bad 0.85, strength 1.75, hostile 1.0, Cordon 1.25
-    assert target_price(info).total == round(30_000 * 0.85 * 1.75 * 1.25)
+    # army on a Loner: lawful, Very Bad 0.85, strength 1.75, hated 0.8,
+    # Cordon 1.25
+    assert target_price(info).total == round(30_000 * 0.85 * 1.75 * 0.8 * 1.25)
     friendly = target_price(info, faction="ecolog")
     assert ("standing", 2.0) in friendly.breakdown
 

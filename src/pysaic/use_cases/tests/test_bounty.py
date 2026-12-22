@@ -11,11 +11,7 @@ from pysaic.use_cases.bounty import (
     remember_contract,
     sent_contracts,
 )
-from pysaic.use_cases.bounty_pricing import (
-    LocationMode,
-    Standing,
-    calculate_price,
-)
+from pysaic.use_cases.bounty_pricing import LocationMode, calculate_price
 
 
 @pytest.mark.parametrize(
@@ -135,7 +131,7 @@ def test_describe_price():
     price = calculate_price(
         rank=RankEnum.novice,
         reputation=ReputationEnum.st_reputation_bad,
-        standing=Standing.hostile,
+        target_faction="bandit",
         map_id="l01_escape",
         faction="stalker",
         tier="novice",
