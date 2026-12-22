@@ -21,11 +21,12 @@ sequenceDiagram
     PlayerA->>PlayerB: Send
     alt PlayerB's rules take it
         PlayerB-->>PlayerA: Contract accepted, PlayerA pays now
+        PlayerA->>PlayerB: Paid
         PlayerB->>Squad: Sends the squad when its turn comes
         alt PlayerB wipes out the whole squad
             Note over PlayerB: PlayerB gets the money PlayerA paid
         else The squad never finds PlayerB in time
-            PlayerB-->>PlayerA: Money back
+            PlayerB-->>PlayerA: Money back (sent again until PlayerA's game says it got it)
         end
     else PlayerB's rules refuse it
         PlayerB-->>PlayerA: "Nobody wants to take the contract"

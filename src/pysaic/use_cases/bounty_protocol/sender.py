@@ -39,7 +39,9 @@ from pysaic.use_cases.bounty_protocol.common import (
     flavour_line,
     known_map_id,
     resolve_map,
+    same_player,
     self_test_allowed,
+    sender_id,
 )
 from pysaic.use_cases.bounty_state import CONTRACT_ID_PATTERN
 
@@ -333,9 +335,13 @@ def _sender_accepted(
         _info("Bounty cancelled: your game wasn't running to pay it.")
         return
     bounty_book.paid[contract_id] = PaidContract(
-        target=request.target, price=request.price
+        target=request.target,
+        price=request.price,
+        target_user=sender_id(author),
     )
     bounty_book.save_paid()
+    # the target sends the squad only once my app says it paid
+    _send(state, request.target, Action.paid, contract_id)
     if request.target.lower() != state.nick.lower():
         watch_my_settings(config, request.settings_when_asked)
     _to_dialog(request, "Accepted", request.dialog_ask, request.price)
@@ -358,7 +364,7 @@ def _sender_status(author: IrcUser, fields_: list[str], state: State):
         paid is None
         or text is None
         or paid.finished
-        or author.nick.lower() != paid.target.lower()
+        or not same_player(author, paid.target, paid.target_user)
     ):
         return
     if fields_[1] != "spawned":
@@ -368,13 +374,19 @@ def _sender_status(author: IrcUser, fields_: list[str], state: State):
 
 
 def _sender_refund(author: IrcUser, fields_: list[str], state: State):
-    paid = book(state).paid.get(fields_[0]) if len(fields_) == 2 else None
-    if (
-        paid is None
-        or paid.finished
-        or author.nick.lower() != paid.target.lower()
-        or fields_[1] != str(paid.price)
+    if len(fields_) != 2 or not CONTRACT_ID_PATTERN.match(fields_[0]):
+        return
+    contract_id, price_text = fields_
+    paid = book(state).paid.get(contract_id)
+    if paid is not None and not same_player(
+        author, paid.target, paid.target_user
     ):
+        return
+    if paid is None or paid.finished:
+        # taken already (or never mine): just stop the target resending
+        _send(state, author.nick, Action.refunded, contract_id)
+        return
+    if price_text != str(paid.price):
         return
     paid.finished = True
     book(state).save_paid()
@@ -384,6 +396,7 @@ def _sender_refund(author: IrcUser, fields_: list[str], state: State):
         str(state.player.rank),
         str(paid.price),
     )
+    _send(state, author.nick, Action.refunded, contract_id)
     _info(
         f"Your bounty on {paid.target} was called off, "
         f"{paid.price:,} RU refunded."

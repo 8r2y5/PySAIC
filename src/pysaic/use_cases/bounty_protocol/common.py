@@ -33,6 +33,7 @@ from pysaic.use_cases.bounty_pricing import PRICE_CAP, LocationMode
 from pysaic.use_cases.bounty_rules import ContractFacts
 from pysaic.use_cases.bounty_state import (
     CONTRACT_ID_PATTERN,
+    MAX_USER_LENGTH,
     BountyContractStore,
 )
 
@@ -51,6 +52,11 @@ MAX_CTCP_LENGTH = 200
 QUOTE_SECONDS = 60
 # a request nobody answered (off, blocked, offline or flood) is given up
 NO_ANSWER_SECONDS = 15
+# the sender's app has this long after ACCEPTED to say it paid (PAID);
+# without it the contract is dropped and no squad comes
+PAY_SECONDS = 60
+# a refund is sent again this often until the sender says it got it
+REFUND_RETRY_SECONDS = 60
 # quote answers I send per minute, from everyone together: IRC sends one
 # line a second, so a flood of asks under any number of names can't hold
 # up my own chat
@@ -142,6 +148,8 @@ class Action(StrEnum):
     refund = "REFUND"
     mirror = "MIRROR"
     mirrored = "MIRRORED"
+    paid = "PAID"
+    refunded = "REFUNDED"
 
 
 @dataclass(frozen=True)
@@ -227,6 +235,8 @@ class PaidContract:
     target: str
     price: int
     finished: bool = False
+    # the target's IRC user: its refund and news count under a new nick
+    target_user: str = ""
 
 
 # contracts I paid for are kept on disk, so a refund or status the target
@@ -249,19 +259,30 @@ def load_paid(path: Path) -> dict[str, PaidContract]:
             isinstance(contract_id, str)
             and CONTRACT_ID_PATTERN.match(contract_id)
             and isinstance(data, dict)
-            and set(data) == {"target", "price"}
+            and {"target", "price"} <= set(data)
+            and set(data) <= {"target", "price", "target_user"}
             and isinstance(data["target"], str)
             and NICK_PATTERN.match(data["target"])
             and type(data["price"]) is int
             and 0 < data["price"] <= PRICE_CAP
+            and isinstance(data.get("target_user", ""), str)
+            and len(data.get("target_user", "")) <= MAX_USER_LENGTH
         ):
-            paid[contract_id] = PaidContract(data["target"], data["price"])
+            paid[contract_id] = PaidContract(
+                data["target"],
+                data["price"],
+                target_user=data.get("target_user", ""),
+            )
     return dict(list(paid.items())[-MAX_PAID:])
 
 
 def save_paid(path: Path, paid: dict[str, PaidContract]) -> None:
     waiting = {
-        contract_id: {"target": contract.target, "price": contract.price}
+        contract_id: {
+            "target": contract.target,
+            "price": contract.price,
+            "target_user": contract.target_user,
+        }
         for contract_id, contract in paid.items()
         if not contract.finished
     }
@@ -289,6 +310,8 @@ class BountyBook:
     mirrors: dict[str, PendingMirror] = field(default_factory=dict)
     mirror_ok: dict[tuple, float] = field(default_factory=dict)
     sent: Optional[SentRequest] = None
+    # contract id -> when its refund was last sent (until REFUNDED)
+    refund_sent_at: dict[str, float] = field(default_factory=dict)
     _paid: Optional[dict[str, PaidContract]] = None
     _store: Optional[BountyContractStore] = None
 
@@ -334,6 +357,13 @@ def self_test_allowed(config: Config) -> bool:
 def sender_id(author: IrcUser) -> str:
     """Per-sender limits count the IRC user (one per PC), not the nick."""
     return (author.user or author.host or author.nick or "").lower()
+
+
+def same_player(author: IrcUser, nick: str, user: str) -> bool:
+    """The IRC user (one per PC) if I know it, else the nick."""
+    if user:
+        return sender_id(author) == user
+    return author.nick.lower() == nick.lower()
 
 
 def _content(action: Action, *parts: object) -> str:

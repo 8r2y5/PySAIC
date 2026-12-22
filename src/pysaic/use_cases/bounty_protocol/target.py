@@ -31,9 +31,11 @@ from pysaic.use_cases.bounty_protocol.common import (
     MIRROR_SECONDS,
     NEXT_MAP_PRICE_ID,
     NO_MAP,
+    PAY_SECONDS,
     QUOTE_MIN_GAP_SECONDS,
     QUOTE_REPLIES_PER_MINUTE,
     QUOTE_SECONDS,
+    REFUND_RETRY_SECONDS,
     REQUEST_ID_PATTERN,
     Action,
     BountyBook,
@@ -579,7 +581,25 @@ def _target_confirm(
     if not bounty_book.store.add(contract):
         _send(state, author.nick, Action.no, contract_id)
         return
+    # the squad waits for PAID from the sender's app
     _send(state, author.nick, Action.accepted, contract_id, quote.price)
+
+
+def _target_paid(
+    author: IrcUser, fields_: list[str], state: State, config: Config
+):
+    """The sender's app paid: now the squad can go out."""
+    if len(fields_) != 1:
+        return
+    store = book(state).store
+    contract = store.get(fields_[0])
+    if (
+        contract is None
+        or contract.sender_user != sender_id(author)
+        or contract.status != ContractStatus.accepted
+        or not store.mark_paid(contract.contract_id)
+    ):
+        return
     dispatch_queued(state, config)
 
 
@@ -612,7 +632,7 @@ def dispatch_queued(state: State, config: Config) -> None:
         (
             contract
             for contract in store.open_contracts()
-            if contract.status == ContractStatus.accepted
+            if contract.status == ContractStatus.accepted and contract.paid
         ),
         key=lambda contract: contract.created_at,
     )
@@ -642,23 +662,54 @@ def _cancel_with_refund(state: State, contract: BountyContract):
     send_due_refunds(state)
 
 
+def _sender_nick_now(state: State, contract: BountyContract):
+    """The nick the sender uses now, found by their IRC user (one per
+    PC), or None while they're offline."""
+    if contract.sender_nick.lower() == state.nick.lower():
+        return state.nick
+    for user in list(state.chat_users.values()):
+        if user.irc_user is not None and (
+            sender_id(user.irc_user) == contract.sender_user
+        ):
+            return user.name
+    if contract.sender_nick in state.chat_users:
+        return contract.sender_nick  # not seen talking yet: try the nick
+    return None
+
+
 def send_due_refunds(state: State):
-    """Refunds go out when the sender is online; retried until then."""
-    store = book(state).store
-    for contract in store.refunds_due():
-        online = contract.sender_nick.lower() == state.nick.lower() or (
-            contract.sender_nick in state.chat_users
-        )
-        if not online:
+    """Refunds go out when the sender is online, and again every minute
+    until their app says it got it (REFUNDED)."""
+    bounty_book = book(state)
+    now = time.time()
+    for contract in bounty_book.store.refunds_due():
+        sent_at = bounty_book.refund_sent_at.get(contract.contract_id, 0)
+        if now - sent_at < REFUND_RETRY_SECONDS:
             continue
-        store.clear_refund(contract.contract_id)
+        nick = _sender_nick_now(state, contract)
+        if nick is None:
+            continue
+        bounty_book.refund_sent_at[contract.contract_id] = now
         _send(
             state,
-            contract.sender_nick,
+            nick,
             Action.refund,
             contract.contract_id,
             contract.price,
         )
+
+
+def _target_refunded(author: IrcUser, fields_: list[str], state: State):
+    """The sender's app got its refund: stop sending it. Only from the
+    IRC user who paid, so someone on their old nick can't stop it."""
+    if len(fields_) != 1:
+        return
+    bounty_book = book(state)
+    contract = bounty_book.store.get(fields_[0])
+    if contract is None or contract.sender_user != sender_id(author):
+        return
+    bounty_book.store.clear_refund(contract.contract_id)
+    bounty_book.refund_sent_at.pop(contract.contract_id, None)
 
 
 @inject.autoparams()
@@ -735,6 +786,14 @@ def expire_contracts(state: State, config: Config) -> None:
     store = book(state).store
     ended = last_squad_ended(store)
     for contract in list(store.open_contracts()):
+        if not contract.paid:
+            if now - contract.created_at > PAY_SECONDS:
+                # the sender's app never said it paid: no squad, no refund
+                logger.info("Bounty %s never paid", contract.contract_id)
+                store.set_status(
+                    contract.contract_id, ContractStatus.cancelled
+                )
+            continue
         if contract.follow:
             continue  # Follow never expires
         if now - max(contract.created_at, ended) <= (

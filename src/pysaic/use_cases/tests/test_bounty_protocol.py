@@ -42,7 +42,11 @@ from pysaic.use_cases.bounty_protocol.common import (
     BountyBook,
 )
 from pysaic.use_cases.bounty_protocol.sender import give_up_unanswered
-from pysaic.use_cases.bounty_state import ContractStatus, parse_info
+from pysaic.use_cases.bounty_state import (
+    BountyContract,
+    ContractStatus,
+    parse_info,
+)
 from pysaic.use_cases.tests.test_bounty_state import GOOD_INFO
 
 BREAKDOWN = "3.00,1.15,1.55,1.70,1.25,1.35,2.00,1.00,1.25"
@@ -588,6 +592,13 @@ def contract_from(network, nick, params):
     handle_incoming_ctcp(
         author,
         f"SAICBOUNTY.CONFIRM 1/{quote.contract_id}/{quote.price}",
+        state=network.target,
+        config=network.target.test_config,
+    )
+    # and pays
+    handle_incoming_ctcp(
+        author,
+        f"SAICBOUNTY.PAID 1/{quote.contract_id}",
         state=network.target,
         config=network.target.test_config,
     )
@@ -1471,3 +1482,170 @@ def test_broken_paid_file_is_dropped(tmp_path, content):
     path = tmp_path / "Wolf_paid.json"
     path.write_text(content, encoding="utf-8")
     assert BountyBook(store_path=tmp_path / "Wolf.json").paid == {}
+
+
+def _confirmed_but_not_paid(network):
+    """Wolf confirms; ACCEPTED reaches Wolf, but PAID never arrives."""
+    bounty(network, "Fox duty veteran")
+    handle_bounty_command(
+        "confirm", state=network.sender, config=network.sender.test_config
+    )
+    confirm = network.outgoing.pop(0)
+    handle_incoming_ctcp(
+        SENDER,
+        confirm.content.strip("\x01"),
+        state=network.target,
+        config=network.target.test_config,
+    )
+    network.outgoing.clear()
+    return only_contract(network)
+
+
+def test_no_squad_before_the_sender_says_it_paid(network, monkeypatch):
+    contract = _confirmed_but_not_paid(network)
+    assert not contract.paid
+    assert network.lines_to_game == []
+    # someone else saying PAID doesn't count
+    handle_incoming_ctcp(
+        IrcUser("Wolf", "otherpc", "4.4.4.4"),
+        f"SAICBOUNTY.PAID 1/{contract.contract_id}",
+        state=network.target,
+        config=network.target.test_config,
+    )
+    assert network.lines_to_game == []
+    later = contract.created_at + 61
+    monkeypatch.setattr(time, "time", lambda: later)
+    protocol.expire_contracts(
+        state=network.target, config=network.target.test_config
+    )
+    assert contract.status == ContractStatus.cancelled
+    assert not contract.refund_due  # never paid, nothing to give back
+    # a late PAID changes nothing
+    handle_incoming_ctcp(
+        SENDER,
+        f"SAICBOUNTY.PAID 1/{contract.contract_id}",
+        state=network.target,
+        config=network.target.test_config,
+    )
+    assert network.lines_to_game == []
+
+
+def test_paid_sends_the_squad(network):
+    contract = _confirmed_but_not_paid(network)
+    handle_incoming_ctcp(
+        SENDER,
+        f"SAICBOUNTY.PAID 1/{contract.contract_id}",
+        state=network.target,
+        config=network.target.test_config,
+    )
+    assert contract.paid
+    assert contract.status == ContractStatus.active
+    assert len(network.lines_to_game) == 1
+
+
+def test_contracts_saved_before_paid_existed_count_as_paid():
+    data = {
+        "contract_id": "abc123",
+        "sender_nick": "Wolf",
+        "sender_user": "wolfpc",
+        "faction": "dolg",
+        "tier": "veteran",
+        "size": 4,
+        "mode": "current",
+        "map_id": "l01_escape",
+        "price": 1000,
+        "status": "accepted",
+    }
+    assert BountyContract.from_json(data).paid
+    assert not BountyContract.from_json({**data, "paid": False}).paid
+
+
+def _failed(network):
+    bounty(network, "Fox duty veteran")
+    bounty(network, "confirm")
+    contract = only_contract(network)
+    handle_game_status(
+        f"Failed/{contract.contract_id}/create_failed",
+        state=network.target,
+        config=network.target.test_config,
+    )
+    return contract
+
+
+def test_refund_is_resent_until_the_sender_got_it(network, monkeypatch):
+    contract = _failed(network)
+    refund = network.outgoing.pop(0)  # lost on the way
+    assert "REFUND" in refund.content
+    assert contract.refund_due
+    protocol.send_due_refunds(network.target)
+    assert network.outgoing == []  # not again within a minute
+    later = time.time() + 61
+    monkeypatch.setattr(time, "time", lambda: later)
+    protocol.send_due_refunds(network.target)
+    network.deliver("Fox")
+    network.refund.assert_called_once()
+    assert not contract.refund_due
+    later += 61
+    protocol.send_due_refunds(network.target)
+    assert network.outgoing == []
+
+
+def test_refund_finds_the_sender_under_a_new_nick(network):
+    network.target.chat_users.pop("Wolf")
+    bounty(network, "Fox duty veteran")
+    bounty(network, "confirm")
+    contract = only_contract(network)
+    network.target.chat_users["Wolfie"] = ChatUser(
+        "Wolfie", irc_user=IrcUser("Wolfie", SENDER.user, SENDER.host)
+    )
+    handle_game_status(
+        f"Failed/{contract.contract_id}/create_failed",
+        state=network.target,
+        config=network.target.test_config,
+    )
+    (refund,) = network.outgoing
+    assert refund.target == "Wolfie"
+
+
+def test_refunded_from_someone_else_is_ignored(network):
+    contract = _failed(network)
+    network.outgoing.clear()
+    handle_incoming_ctcp(
+        IrcUser("Wolf", "otherpc", "4.4.4.4"),
+        f"SAICBOUNTY.REFUNDED 1/{contract.contract_id}",
+        state=network.target,
+        config=network.target.test_config,
+    )
+    assert contract.refund_due
+
+
+def test_target_under_a_new_nick_can_still_refund(network):
+    contract = _failed(network)
+    network.outgoing.clear()
+    handle_incoming_ctcp(
+        IrcUser("Foxy", TARGET.user, TARGET.host),
+        f"SAICBOUNTY.REFUND 1/{contract.contract_id}/{contract.price}",
+        state=network.sender,
+        config=network.sender.test_config,
+    )
+    network.refund.assert_called_once()
+    # someone else on the old nick gets nothing
+    handle_incoming_ctcp(
+        IrcUser("Fox", "otherpc", "4.4.4.4"),
+        f"SAICBOUNTY.REFUND 1/{contract.contract_id}/{contract.price}",
+        state=network.sender,
+        config=network.sender.test_config,
+    )
+    network.refund.assert_called_once()
+
+
+def test_unknown_refund_is_answered_but_pays_nothing(network):
+    handle_incoming_ctcp(
+        TARGET,
+        "SAICBOUNTY.REFUND 1/abc123/5000",
+        state=network.sender,
+        config=network.sender.test_config,
+    )
+    network.refund.assert_not_called()
+    (answer,) = network.outgoing
+    assert "REFUNDED 1/abc123" in answer.content

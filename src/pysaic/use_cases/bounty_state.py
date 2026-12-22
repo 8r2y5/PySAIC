@@ -175,6 +175,8 @@ class BountyContract:
     next_squad_seconds: int = 60
     ttl_minutes: int = 60
     wave_size: int = 4
+    # the sender's app said it paid (PAID): only then the squad goes out
+    paid: bool = False
 
     @property
     def is_open(self) -> bool:
@@ -188,6 +190,8 @@ class BountyContract:
         """None for anything malformed (the file may have been edited)."""
         if not isinstance(data, dict):
             return None
+        # saved before PAID existed: those were paid at ACCEPTED
+        data = {"paid": True, **data}
         names = {field.name for field in fields(cls)}
         required = {
             field.name
@@ -231,6 +235,7 @@ class BountyContract:
             and isinstance(self.map_rules, str)
             and bool(MAP_RULES_PATTERN.match(self.map_rules))
             and isinstance(self.all_at_once, bool)
+            and isinstance(self.paid, bool)
             and all(
                 type(getattr(self, name)) is int
                 and low <= getattr(self, name) <= high
@@ -320,6 +325,15 @@ class BountyContractStore:
             return False
         contract.status = status
         contract.refund_due = refund_due
+        contract.updated_at = time.time()
+        self.save()
+        return True
+
+    def mark_paid(self, contract_id: str) -> bool:
+        contract = self._contracts.get(contract_id)
+        if contract is None or not contract.is_open or contract.paid:
+            return False
+        contract.paid = True
         contract.updated_at = time.time()
         self.save()
         return True

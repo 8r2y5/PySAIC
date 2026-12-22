@@ -12,9 +12,11 @@ SAICBOUNTY.<ACTION> <version>/<fields...> CTCPs (PRIVMSG):
   target -> sender  NO       1/<request id or contract id>
   sender -> target  CONFIRM  1/<contract id>/<price>
   target -> sender  ACCEPTED 1/<contract id>/<price>
+  sender -> target  PAID     1/<contract id>        (paid: send the squad)
   sender -> target  CANCEL   1/<contract id>        (sender couldn't pay)
   target -> sender  STATUS   1/<contract id>/<spawned|wiped|despawned>
   target -> sender  REFUND   1/<contract id>/<price>
+  sender -> target  REFUNDED 1/<contract id>        (got it, stop resending)
   target -> sender  MIRROR   1/<mirror id>/<faction>/<tier>/<size>/<follow>
   sender -> target  MIRRORED 1/<mirror id>/<1|0>
 
@@ -26,6 +28,12 @@ app answers only while it is asking that target for that squad. After
 sending a squad, the sender's own opt-in, rules and prices are watched for
 15 minutes: change them and until then the sender takes any squad with
 the Default rules and prices, opt-in or not (bounty_penalty.py).
+
+Payment and refunds are confirmed: the target sends the squad to its game
+only after PAID (none within 60 s: dropped, no squad), and resends a REFUND
+every minute, to whatever nick the sender's IRC user has now, until that
+IRC user answers REFUNDED. The sender knows the target by its IRC user
+too, so a nick change on either side loses nothing.
 
 Zero trust both ways: the TARGET's app prices every contract from its own
 game's info and decides everything; the sender only pays (once per contract
@@ -75,7 +83,9 @@ from pysaic.use_cases.bounty_protocol.target import (
     _target_cancel,
     _target_confirm,
     _target_mirrored,
+    _target_paid,
     _target_quote,
+    _target_refunded,
     bounty_sweep_task,
     dispatch_queued,
     expire_contracts,
@@ -141,3 +151,7 @@ def handle_incoming_ctcp(
             _sender_status(author, fields_, state)
         case Action.refund:
             _sender_refund(author, fields_, state)
+        case Action.paid:
+            _target_paid(author, fields_, state, config)
+        case Action.refunded:
+            _target_refunded(author, fields_, state)
