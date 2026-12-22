@@ -37,11 +37,8 @@ local HIDDEN_CHAT_TAB_BUTTON = [[
 --- @return boolean true when this "tab" node has our button
 local function tab_has_chat_button(xml_obj, tab)
     for _, kid in ipairs(tab.kids or {}) do
-        if kid.el == "button" then
-            local attributes = kid.attr or xml_obj:getElementAttr(kid)
-            if attributes and attributes.id == NODE_ID then
-                return true
-            end
+        if xml_obj:getElementName(kid) == "button" and xml_obj:getElementAttr(kid).id == NODE_ID then
+            return true
         end
     end
     return false
