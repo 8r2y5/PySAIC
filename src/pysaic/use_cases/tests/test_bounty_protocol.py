@@ -30,6 +30,11 @@ from pysaic.use_cases.bounty_protocol import (
     handle_game_status,
     handle_incoming_ctcp,
 )
+from pysaic.use_cases.bounty_protocol.common import (
+    NO_ANSWER_SECONDS,
+    QUOTE_REPLIES_PER_MINUTE,
+)
+from pysaic.use_cases.bounty_protocol.sender import give_up_unanswered
 from pysaic.use_cases.bounty_state import ContractStatus, parse_info
 from pysaic.use_cases.tests.test_bounty_state import GOOD_INFO
 
@@ -192,11 +197,42 @@ def test_full_contract(network):
     assert network.sender.bounty.paid[contract.contract_id].finished
 
 
-def test_refused_when_bounties_are_off(network):
+def nobody_answers(net):
+    """The target stayed silent; the sender's sweep gives up on it."""
+    assert net.sender.bounty.sent.contract_id is None  # no OFFER came
+    net.sender.bounty.sent.sent_at -= NO_ANSWER_SECONDS + 1
+    give_up_unanswered(net.sender)
+
+
+def test_no_answer_when_bounties_are_off(network):
     network.target.test_config.bounty_enabled = False
     bounty(network, "Fox duty veteran")
+    nobody_answers(network)
     assert network.notices[-1] in protocol.REFUSALS
     assert network.sender.bounty.sent is None
+
+
+def test_an_answered_request_is_not_given_up(network):
+    bounty(network, "Fox duty veteran")
+    network.sender.bounty.sent.sent_at -= NO_ANSWER_SECONDS + 1
+    give_up_unanswered(network.sender)
+    assert network.sender.bounty.sent is not None
+
+
+def test_quote_answers_are_capped_for_everyone_together(network):
+    for number in range(QUOTE_REPLIES_PER_MINUTE + 5):
+        asker = IrcUser(f"Spam{number}", f"spam{number}", "6.6.6.6")
+        handle_incoming_ctcp(
+            asker,
+            f"SAICBOUNTY.QUOTE 1/r{number}/dolg/veteran/4/current/-/0",
+            state=network.target,
+            config=network.target.test_config,
+        )
+    assert len(network.outgoing) == QUOTE_REPLIES_PER_MINUTE
+    # each asker is forgotten once its 3 s gap is over
+    assert len(network.target.bounty.last_quote_request) <= (
+        QUOTE_REPLIES_PER_MINUTE + 5
+    )
 
 
 def test_refused_while_target_info_is_stale(network):
@@ -754,7 +790,9 @@ def test_dialog_contract(network):
 def test_dialog_refusal_goes_to_the_dialog(network):
     network.target.test_config.bounty_enabled = False
     dialog(network, "Ask/3/Fox/dolg/veteran/8/next/-/1")
-    assert network.lines_to_game[-1] == "Bounty/Refused/3"
+    # no answer: the dialog gives up by itself, nothing in the chat
+    assert network.lines_to_game == []
+    nobody_answers(network)
     assert not set(protocol.REFUSALS) & set(network.notices)
     assert network.sender.bounty.sent is None
 
@@ -1118,6 +1156,7 @@ def test_blocked_player_is_refused_and_their_address_kept(network):
     }
     config.bounty_rule_profile = "Mine"
     bounty(network, "Fox duty veteran")
+    nobody_answers(network)
     assert network.notices[-1] in protocol.REFUSALS
     assert network.sender.bounty.sent is None
     assert config.bounty_rule_profiles["Mine"]["blocked"] == {
@@ -1139,6 +1178,7 @@ def test_who_can_attack(network):
     }
     config.bounty_rule_profile = "Mine"
     bounty(network, "Fox duty veteran")
+    nobody_answers(network)
     assert network.notices[-1] in protocol.REFUSALS
     network.target.bounty.last_quote_request.clear()
     config.bounty_rule_profiles["Mine"]["allowed"] = {"Wolf": []}

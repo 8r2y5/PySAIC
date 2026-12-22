@@ -18,6 +18,7 @@ from pysaic.use_cases.bounty_pricing import MAX_SIZE, PRICE_CAP, LocationMode
 from pysaic.use_cases.bounty_protocol.common import (
     BREAKDOWN_PATTERN,
     NICK_PATTERN,
+    NO_ANSWER_SECONDS,
     NO_MAP,
     QUOTE_SECONDS,
     REFUSALS,
@@ -56,6 +57,22 @@ def handle_bounty_command(
             _open_dialog(words[0], state, config)
         case _:
             _request_quote(words, state, config)
+
+
+def give_up_unanswered(state: State):
+    """My request got no OFFER or NO in time: the target is off, offline,
+    blocked me or was flooded. The dialog says so itself."""
+    bounty_book = book(state)
+    request = bounty_book.sent
+    if (
+        request is None
+        or request.contract_id is not None
+        or time.time() - request.sent_at <= NO_ANSWER_SECONDS
+    ):
+        return
+    bounty_book.sent = None
+    if request.dialog_ask is None:
+        _info(random.choice(REFUSALS))
 
 
 def _drop_request(state: State) -> bool:

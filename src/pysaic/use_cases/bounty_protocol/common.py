@@ -46,6 +46,12 @@ MAX_CTCP_LENGTH = 200
 
 
 QUOTE_SECONDS = 60
+# a request nobody answered (off, blocked, offline or flood) is given up
+NO_ANSWER_SECONDS = 15
+# quote answers I send per minute, from everyone together: IRC sends one
+# line a second, so a flood of asks under any number of names can't hold
+# up my own chat
+QUOTE_REPLIES_PER_MINUTE = 20
 
 
 # a sender may ask this often (per user id); faster requests are dropped
@@ -198,6 +204,8 @@ class BountyBook:
     store_path: object = None
     quotes: dict[str, Quote] = field(default_factory=dict)
     last_quote_request: dict[str, float] = field(default_factory=dict)
+    # when I answered quotes in the last minute (QUOTE_REPLIES_PER_MINUTE)
+    quote_replies: list[float] = field(default_factory=list)
     sent: Optional[SentRequest] = None
     paid: dict[str, PaidContract] = field(default_factory=dict)
     _store: Optional[BountyContractStore] = None

@@ -21,9 +21,11 @@ from pysaic.use_cases.bounty_protocol.common import (
     NEXT_MAP_PRICE_ID,
     NO_MAP,
     QUOTE_MIN_GAP_SECONDS,
+    QUOTE_REPLIES_PER_MINUTE,
     QUOTE_SECONDS,
     REQUEST_ID_PATTERN,
     Action,
+    BountyBook,
     Quote,
     QuoteAsk,
     _info,
@@ -34,6 +36,7 @@ from pysaic.use_cases.bounty_protocol.common import (
     self_test_allowed,
     sender_id,
 )
+from pysaic.use_cases.bounty_protocol.sender import give_up_unanswered
 from pysaic.use_cases.bounty_rules import (
     ContractFacts,
     Profile,
@@ -222,6 +225,20 @@ def _price(ask: QuoteAsk, state: State, base_price: int):
     )
 
 
+def _reply_allowed(bounty_book: BountyBook, now: float) -> bool:
+    """At most QUOTE_REPLIES_PER_MINUTE quote answers in all."""
+    bounty_book.quote_replies = [
+        answered_at
+        for answered_at in bounty_book.quote_replies
+        if now - answered_at < 60
+    ]
+    if len(bounty_book.quote_replies) >= QUOTE_REPLIES_PER_MINUTE:
+        logger.info("Bounty quote dropped: too many asks this minute")
+        return False
+    bounty_book.quote_replies.append(now)
+    return True
+
+
 def _target_quote(
     author: IrcUser, fields_: list[str], state: State, config: Config
 ):
@@ -234,20 +251,27 @@ def _target_quote(
     ):
         logger.info("Bounty quote flood from %s dropped", author.nick)
         return
+    # forget old askers: a new IRC user per request can't grow this forever
+    for asker, asked_at in list(bounty_book.last_quote_request.items()):
+        if now - asked_at >= QUOTE_MIN_GAP_SECONDS:
+            del bounty_book.last_quote_request[asker]
     bounty_book.last_quote_request[user] = now
     request_id = fields_[0] if fields_ else ""
     if not REQUEST_ID_PATTERN.match(request_id):
         return
+    # no answer at all when it's broken, bounties are off or the asker is
+    # blocked or not on "Who can attack": nothing to reply means nothing
+    # to flood my chat with, and it looks the same as being offline
     ask = _parse_quote(fields_, state)
-    if (
-        ask is None
-        or not _bounties_on(config, author, state)
-        or not state.is_game_running
-    ):
-        _send(state, author.nick, Action.no, request_id)
+    if ask is None or not _bounties_on(config, author, state):
         return
     profile = _profile_for(author, config)
-    settings = None if profile is None else decide(profile, ask.facts)
+    if profile is None or not _reply_allowed(bounty_book, now):
+        return
+    if not state.is_game_running:
+        _send(state, author.nick, Action.no, request_id)
+        return
+    settings = decide(profile, ask.facts)
     if settings is None or not _can_take(
         bounty_book.store, settings, now, _is_myself(author, state)
     ):
@@ -530,6 +554,7 @@ async def bounty_sweep_task():
         try:
             state = inject.instance(State)
             expire_contracts()
+            give_up_unanswered(state)
             send_due_refunds(state)
             dispatch_queued()
         except Exception:
