@@ -10,8 +10,9 @@ squads at once, all at once or one after another, the pause after a squad
 is gone and when an unspawned squad is refunded.
 
 "Default" is built in and read-only: one rule, Refuse when Map is Rostok,
-and Everything else accepted with the default settings. Players make their own profiles (stored in
-config.bounty_rule_profiles; the chosen one is config.bounty_rule_profile).
+and Everything else accepted with the default settings. Players make their own profiles
+(config.bounty_rule_profiles, stored in bounty_rules.yml so they can be
+shared; the chosen one is config.bounty_rule_profile).
 Everything read from the config is validated here: a broken entry is
 dropped, never trusted.
 
@@ -22,8 +23,6 @@ rules or profiles later never touches it.
 
 import dataclasses
 import logging
-import math
-import time
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Iterable, Optional
@@ -550,16 +549,6 @@ def learn_address(
     ][: MAX_ADDRESSES - len(addresses)]
     addresses.extend(new)
     return bool(new)
-
-
-def locked_seconds(config, now: Optional[float] = None) -> int:
-    """How long my own bounty settings (opt-in, rules, prices) are still
-    locked after I sent a squad; 0 when they can be changed."""
-    until = getattr(config, "bounty_locked_until", 0)
-    if isinstance(until, bool) or not isinstance(until, (int, float)):
-        return 0
-    left = until - (time.time() if now is None else now)
-    return max(0, math.ceil(left))
 
 
 def active_name(config, profiles: dict[str, Profile]) -> str:

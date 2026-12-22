@@ -22,6 +22,12 @@ from pysaic.entities import (
 from pysaic.enums import LocationEnum, RankEnum, ReputationEnum
 from pysaic.state import State
 from pysaic.use_cases import bounty_protocol as protocol
+from pysaic.use_cases.bounty_penalty import (
+    punished,
+    settings_fingerprint,
+    watch_my_settings,
+    watched_seconds,
+)
 from pysaic.use_cases.bounty_protocol import (
     BountyBook,
     common,
@@ -35,7 +41,6 @@ from pysaic.use_cases.bounty_protocol.common import (
     QUOTE_REPLIES_PER_MINUTE,
 )
 from pysaic.use_cases.bounty_protocol.sender import give_up_unanswered
-from pysaic.use_cases.bounty_rules import locked_seconds
 from pysaic.use_cases.bounty_state import ContractStatus, parse_info
 from pysaic.use_cases.tests.test_bounty_state import GOOD_INFO
 
@@ -1343,12 +1348,59 @@ def test_mirrored_from_someone_else_is_ignored(network):
     assert mirror_id in network.target.bounty.mirrors
 
 
-def test_sending_a_squad_locks_my_settings(network):
+def test_sending_a_squad_watches_my_settings(network):
     before = time.time()
     bounty(network, "Fox duty veteran")
     bounty(network, "confirm")
     network.pay.assert_called_once()
-    locked_until = network.sender.test_config.bounty_locked_until
-    assert before + 15 * 60 <= locked_until <= time.time() + 15 * 60
-    assert locked_seconds(network.sender.test_config) > 14 * 60
-    assert not getattr(network.target.test_config, "bounty_locked_until", 0)
+    config = network.sender.test_config
+    assert before + 15 * 60 <= config.bounty_watch_until
+    assert config.bounty_watch_until <= time.time() + 15 * 60
+    assert watched_seconds(config) > 14 * 60
+    assert config.bounty_settings_when_sent == settings_fingerprint(config)
+    assert not punished(config)
+    assert not getattr(network.target.test_config, "bounty_watch_until", 0)
+
+
+def _hide_after_sending(config, **changes):
+    """I sent a squad, then changed my settings."""
+    watch_my_settings(config)
+    for name, value in changes.items():
+        setattr(config, name, value)
+
+
+def test_hiding_after_sending_takes_any_squad(network):
+    target = network.target.test_config
+    _hide_after_sending(target, bounty_enabled=False)
+    target.bounty_rule_profiles["Open"]["blocked"] = {"Wo*": []}
+    assert punished(target)
+    bounty(network, "Fox duty veteran")
+    assert network.sender.bounty.sent.price  # offered anyway
+    bounty(network, "confirm")
+    network.pay.assert_called_once()
+
+
+def test_settings_changed_back_count_as_usual(network):
+    target = network.target.test_config
+    target.bounty_rule_profiles["Open"]["blocked"] = {"Wo*": []}
+    _hide_after_sending(target, bounty_enabled=False)
+    target.bounty_enabled = True
+    assert not punished(target)
+    bounty(network, "Fox duty veteran")
+    assert network.sender.bounty.sent.price is None
+
+
+def test_no_punishment_once_the_time_is_up(network):
+    target = network.target.test_config
+    _hide_after_sending(target, bounty_enabled=False)
+    target.bounty_watch_until = time.time() - 1
+    assert watched_seconds(target) == 0
+    assert not punished(target)
+
+
+def test_learned_addresses_are_no_change(network):
+    target = network.target.test_config
+    target.bounty_rule_profiles["Open"]["blocked"] = {"Bear": []}
+    watch_my_settings(target)
+    target.bounty_rule_profiles["Open"]["blocked"] = {"Bear": ["u:bear"]}
+    assert not punished(target)

@@ -1,6 +1,7 @@
 import logging
 from dataclasses import asdict, dataclass, field
 from enum import Enum, StrEnum, auto
+from pathlib import Path
 from typing import Any, Callable, Optional, Self, Type
 
 import yaml
@@ -19,7 +20,12 @@ from pysaic.history.types import (
     clamp_initial_messages,
     clamp_retention_days,
 )
-from pysaic.settings import PROJECT_PATH, THEMES_PATH, WORKDIR
+from pysaic.settings import (
+    BOUNTY_RULES_PATH,
+    PROJECT_PATH,
+    THEMES_PATH,
+    WORKDIR,
+)
 from pysaic.use_cases.avatar import (
     calculate_icon_based_on_faction_and_name,
     is_icon_valid,
@@ -285,6 +291,91 @@ class NestedFileField(ConfigField):
         obj = getattr(instance, self.name)
         obj.save_config()
 
+    def config_data(self, instance) -> dict:
+        """What of it still goes to config.yml."""
+        return {}
+
+
+# the player's own lists inside bounty rule profiles: private (nicks, IRC
+# users, IPs), so they stay in config.yml, out of the shared rules file
+PLAYER_LISTS = ("blocked", "allowed")
+MAX_BOUNTY_RULES_FILE = 256_000
+
+
+class BountyRulesField(NestedFileField):
+    """Bounty rule profiles ({name: profile dict}, checked when used in
+    use_cases/bounty_rules.py). On the Config object like any setting,
+    but stored in their own file (settings.BOUNTY_RULES_PATH) so they can
+    be shared or shipped by a mod pack without the player's config; only
+    the blocked/allowed lists stay in config.yml, under bounty_players."""
+
+    def __init__(self, path: Path = BOUNTY_RULES_PATH):
+        ConfigField.__init__(self, default_factory=dict)
+        self.path = path
+
+    def load_value(self, raw_data: dict) -> dict:
+        profiles = self._read_file()
+        if profiles is None:
+            # kept in config.yml before: moved to the file on next save
+            old = raw_data.get(self.name)
+            profiles = old if isinstance(old, dict) else {}
+        players = raw_data.get("bounty_players")
+        if not isinstance(players, dict):
+            players = {}
+        loaded = {}
+        for name, profile in profiles.items():
+            if not isinstance(profile, dict):
+                continue
+            profile = dict(profile)
+            lists = players.get(name)
+            for kind in PLAYER_LISTS:
+                if isinstance(lists, dict):
+                    profile[kind] = lists.get(kind)
+                elif players:
+                    profile.pop(kind, None)
+            loaded[name] = profile
+        return loaded
+
+    def _read_file(self) -> Optional[dict]:
+        try:
+            if self.path.stat().st_size > MAX_BOUNTY_RULES_FILE:
+                logger.warning("%s is too big, not read", self.path)
+                return {}
+            with open(self.path, encoding="utf-8") as file:
+                data = yaml.safe_load(file)
+        except FileNotFoundError:
+            return None
+        except Exception:
+            logger.exception("Error loading %s", self.path)
+            return {}
+        profiles = data.get("profiles") if isinstance(data, dict) else None
+        return profiles if isinstance(profiles, dict) else {}
+
+    def save_value(self, instance) -> None:
+        profiles = getattr(instance, self.name) or {}
+        shared = {
+            name: {
+                key: value
+                for key, value in profile.items()
+                if key not in PLAYER_LISTS
+            }
+            for name, profile in profiles.items()
+            if isinstance(profile, dict)
+        }
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with open(self.path, "w", encoding="utf-8") as file:
+            yaml.dump({"profiles": shared}, file, allow_unicode=True)
+
+    def config_data(self, instance) -> dict:
+        profiles = getattr(instance, self.name) or {}
+        return {
+            "bounty_players": {
+                name: {kind: profile.get(kind) or {} for kind in PLAYER_LISTS}
+                for name, profile in profiles.items()
+                if isinstance(profile, dict)
+            }
+        }
+
 
 class NestedObjectFiled(ConfigField):
     def __init__(self, klass: Type):
@@ -490,15 +581,18 @@ class Config:
     # dev only, not in Options: /bounty on yourself (ignored in the exe)
     bounty_self_test: bool = BoolField(default=False)
     # my own bounty profiles: settings (how many squads, pauses...) and
-    # rules, validated when read (use_cases/bounty_rules.py)
-    bounty_rule_profiles: dict = ConfigField(default_factory=dict)
+    # rules, validated when read (use_cases/bounty_rules.py); stored in
+    # bounty_rules.yml, only their blocked/allowed lists stay here
+    bounty_rule_profiles: dict = BountyRulesField()
     # the profile in use, "" = the built-in Default
     bounty_rule_profile: str = ConfigField(default="")
     # the price profile in use (a file in bounty_prices), "" = Default
     bounty_price_profile: str = ConfigField(default="")
-    # after I send a squad my own bounty settings stay as they are until
-    # then (time.time()), so I can't send one and hide right away
-    bounty_locked_until: float = ConfigField(default=0.0)
+    # after I send a squad my own bounty settings are watched until then
+    # (time.time()); changing them meanwhile = Default rules and prices
+    # for any squad sent after me (use_cases/bounty_penalty.py)
+    bounty_watch_until: float = ConfigField(default=0.0)
+    bounty_settings_when_sent: str = ConfigField(default="")
 
     @classmethod
     def load_config(cls):
@@ -550,6 +644,7 @@ class Config:
 
             if isinstance(attr, NestedFileField):
                 separate_save.append(attr)
+                data.update(attr.config_data(self))
                 continue
 
             if name == "colors":

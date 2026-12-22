@@ -14,8 +14,14 @@ from pysaic.controllers import game as game_controller
 from pysaic.entities import IrcUser
 from pysaic.state import State
 from pysaic.use_cases.bounty import FACTION_NAMES, TIERS
+from pysaic.use_cases.bounty_penalty import punished
 from pysaic.use_cases.bounty_price_profiles import active_tables
-from pysaic.use_cases.bounty_pricing import MAX_SIZE, LocationMode, PriceTables
+from pysaic.use_cases.bounty_pricing import (
+    DEFAULT_TABLES,
+    MAX_SIZE,
+    LocationMode,
+    PriceTables,
+)
 from pysaic.use_cases.bounty_protocol.common import (
     GAME_MAX_CONTRACTS,
     MAX_AGE_SECONDS,
@@ -51,6 +57,7 @@ from pysaic.use_cases.bounty_rules import (
     allowing_entry,
     blocking_entry,
     decide,
+    default_profile,
     learn_address,
     load_profiles,
     map_rules_for_game,
@@ -73,7 +80,12 @@ def _is_myself(author: IrcUser, state: State) -> bool:
 def _bounties_on(config: Config, author: IrcUser, state: State) -> bool:
     if _is_myself(author, state):
         return self_test_allowed(config)
-    return bool(config.bounty_enabled)
+    return bool(config.bounty_enabled) or punished(config)
+
+
+def _tables(config: Config) -> PriceTables:
+    """My prices; Default while punished for changing my settings."""
+    return DEFAULT_TABLES if punished(config) else active_tables(config)
 
 
 def max_contracts(settings: ProfileSettings) -> int:
@@ -133,7 +145,14 @@ def _can_take(
 def _profile_for(author: IrcUser, config: Config) -> Optional[Profile]:
     """The profile in use, or None when the asker is blocked in it (by
     nick, IRC user or host) or not on its "Who can attack" list. A
-    blocked nick's address is remembered, so a new nick doesn't help."""
+    blocked nick's address is remembered, so a new nick doesn't help.
+    I sent a squad and changed my settings since: Default, nobody blocked.
+    """
+    if punished(config):
+        logger.info(
+            "Bounty from %s: my settings changed, Default", author.nick
+        )
+        return default_profile()
     profiles = load_profiles(config)
     name = active_name(config, profiles)
     profile = profiles[name]
@@ -284,7 +303,7 @@ def _target_quote(
     ):
         _send(state, author.nick, Action.no, request_id)
         return
-    price = _price(ask, state, settings.base_price, active_tables(config))
+    price = _price(ask, state, settings.base_price, _tables(config))
     if price is None:
         _send(state, author.nick, Action.no, request_id)
         return
@@ -475,7 +494,7 @@ def would_take(
         mode=LocationMode.current_map,
         follow=follow,
         base_price=settings.base_price,
-        tables=active_tables(config),
+        tables=_tables(config),
     )
     return price is not None
 

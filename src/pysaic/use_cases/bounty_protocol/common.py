@@ -70,10 +70,6 @@ MIRROR_OK_SECONDS = 120
 MAX_MIRRORS = 20
 
 
-# after sending a squad, my own opt-in, rules and prices stay as they are
-LOCK_SECONDS = 15 * 60
-
-
 # the next map isn't known yet: priced as an ordinary (wild) map
 NEXT_MAP_PRICE_ID = ""
 

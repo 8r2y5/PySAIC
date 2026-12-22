@@ -14,10 +14,10 @@ from pysaic.entities import IrcUser
 from pysaic.enums import LocationEnum
 from pysaic.state import State
 from pysaic.use_cases.bounty import FACTION_ALIASES, TIERS
+from pysaic.use_cases.bounty_penalty import watch_my_settings
 from pysaic.use_cases.bounty_pricing import MAX_SIZE, PRICE_CAP, LocationMode
 from pysaic.use_cases.bounty_protocol.common import (
     BREAKDOWN_PATTERN,
-    LOCK_SECONDS,
     NICK_PATTERN,
     NO_ANSWER_SECONDS,
     NO_MAP,
@@ -332,20 +332,11 @@ def _sender_accepted(
         target=request.target, price=request.price
     )
     if request.target.lower() != state.nick.lower():
-        _lock_my_settings(config)
+        watch_my_settings(config)
     _to_dialog(request, "Accepted", request.dialog_ask, request.price)
     _info(f"Contract on {request.target} accepted, {request.price:,} RU paid.")
     if line := flavour_line(request.faction, request.target, request.map_id):
         _info(line)
-
-
-def _lock_my_settings(config: Config):
-    """I sent a squad: my own opt-in, rules and prices stay as they are
-    for a while, so I can't send one and hide right away."""
-    config.bounty_locked_until = time.time() + LOCK_SECONDS
-    save = getattr(config, "save_config", None)
-    if callable(save):
-        save()
 
 
 STATUS_TEXT = {

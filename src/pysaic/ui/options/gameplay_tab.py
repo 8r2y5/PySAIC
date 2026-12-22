@@ -17,7 +17,6 @@ from pysaic.history.types import (
     clamp_initial_messages,
 )
 from pysaic.ui.options.base_tab import OptionsTab, read_int
-from pysaic.use_cases.bounty_rules import locked_seconds
 
 logger = logging.getLogger(__name__)
 
@@ -223,9 +222,6 @@ class PlayersTab(OptionsTab):
             "them too)",
             self.bounty_enabled_var,
         )
-        # I sent a squad lately: I can't hide from them right away
-        if self.config.bounty_enabled and locked_seconds(self.config):
-            self.bounty_enabled_check.configure(state=DISABLED)
         # how many, how they come and what I refuse live in rule profiles
         self.bounty_rules_button = self.button(
             self,
@@ -248,8 +244,6 @@ class PlayersTab(OptionsTab):
 
         @self.options.add_save_callback
         def save_bounty_squads():
-            if self.config.bounty_enabled and locked_seconds(self.config):
-                return
             self.config.bounty_enabled = self.bounty_enabled_var.get()
             logger.debug("bounty_enabled: %r", self.config.bounty_enabled)
 

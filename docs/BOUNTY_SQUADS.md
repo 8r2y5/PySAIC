@@ -44,7 +44,7 @@ sequenceDiagram
 
 The price is worked out from these, see [The price](#the-price) below. PlayerA never learns why a contract was refused, or anything about PlayerB's rules.
 
-**Fair play.** Before PlayerB's game names a price, it quietly asks PlayerA's game whether PlayerA would take the same squad from PlayerB, there and then. If PlayerA has bounties off, refuses that squad in their rules or blocked PlayerB, the contract is refused. And once PlayerA has sent a squad, their own tick, **Bounty rules** and **Bounty prices** are locked for 15 minutes, so nobody can send a squad and hide right away. Only the two players ever see this check: nobody else learns who has bounties on.
+**Fair play.** Before PlayerB's game names a price, it quietly asks PlayerA's game whether PlayerA would take the same squad from PlayerB, there and then. If PlayerA has bounties off, refuses that squad in their rules or blocked PlayerB, the contract is refused. And once PlayerA has sent a squad, their own tick, **Bounty rules** and **Bounty prices** are watched for 15 minutes. If PlayerA changes any of them in that time (turns bounties off, blocks someone, picks cheaper prices), then until the 15 minutes are up PlayerA takes every squad sent after them, with the Default rules and prices. Restarting the app doesn't reset the timer. Leave the settings as they were and nothing happens. Only the two players ever see this check: nobody else learns who has bounties on.
 
 ## After the contract is accepted
 
@@ -159,6 +159,8 @@ Press **Bounty rules** next to the tick. The built-in **Default** profile keeps 
 - The first true rule decides. If none is, **Everything else** decides.
 - **Blocked players** never get a squad through. **Who can attack**, if not empty, lets only those players send squads. Both pick players from your chat history and match their nick, user and IP.
 
+Your rule profiles are kept in `bounty_rules.yml`, not in your own settings, so you can share the file or a mod pack can ship one. Your **Blocked players** and **Who can attack** lists are never in it: they stay in your own settings.
+
 ### Settings of each Accept rule
 
 | Setting | Default | What it does |
@@ -177,7 +179,9 @@ Press **Bounty prices** under the tick, or **Price preview** next to a base pric
 
 Below it are all the multipliers from [The price](#the-price) and the price cap. **Default** can't be changed; press **New** for your own copy. Each multiplier can be x0.10 to x10 (rank up to x100) and the cap can only be lowered. They only set what squads sent after *you* cost: PlayerA always sees the full price before paying.
 
-Each profile is a small file in the `bounty_prices` folder next to your PySAIC settings, named after the profile. It holds only numbers, so you can share it, or a mod pack can ship its own. Drop a file there and pick it in the window.
+Each profile is a small file in the `bounty_prices` folder, named after the profile. It holds only numbers, so you can share it, or a mod pack can ship its own. Drop a file there and pick it in the window.
+
+**Where these files are:** PySAIC looks for `bounty_rules.yml` and the `bounty_prices` folder next to `pysaic.exe` first, then in the folder above it, then in `%appdata%\PySAIC` (where it makes them if there are none). So a mod pack can put its own next to the app without touching your settings. To use files somewhere else, set `PYSAIC_BOUNTY_RULES` to the file or `PYSAIC_BOUNTY_PRICES` to the folder.
 
 ## How squads behave
 

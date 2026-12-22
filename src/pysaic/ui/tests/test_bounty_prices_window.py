@@ -182,26 +182,24 @@ def test_price_preview_from_a_rule(root):
     open_prices.assert_called_once_with(45_000)
 
 
-def test_locked_after_sending_a_squad(root, tmp_path):
+def test_warned_after_sending_a_squad(root, tmp_path):
     config = _config()
     window = _window(root, tmp_path, config)
     window.new_profile()
     window.name_var.set("Gamma")
     window.confirm_edit()
-    config.bounty_locked_until = time.time() + 600
+    config.bounty_watch_until = time.time() + 600
     window.refresh()
-    assert window.read_only
-    assert window.new_button.cget("state") == "disabled"
-    assert window.profile_menu.cget("state") == "disabled"
-    assert all(box.cget("state") == "disabled" for box, _ in window.boxes)
+    assert not window.read_only  # changing is allowed, it just costs
+    assert window.new_button.cget("state") == "normal"
+    hints = [
+        widget.cget("text")
+        for widget in window.body.winfo_children()
+        if getattr(widget, "is_hint", False)
+    ]
+    assert any("next 10 min" in hint for hint in hints)
     window.choose(DEFAULT_PROFILE)
-    assert window.active == "Gamma"
-    window.new_profile()
-    assert not window.editing
-    assert config.bounty_price_profile == "Gamma"
-    rules = BountyRulesWindow(root, config)
-    assert rules.read_only
-    assert rules.new_button.cget("state") == "disabled"
+    assert config.bounty_price_profile == ""
 
 
 def test_game_relations(root, tmp_path):

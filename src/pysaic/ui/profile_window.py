@@ -29,7 +29,7 @@ from tkinter import (
 )
 from tkinter.ttk import Scrollbar
 
-from pysaic.use_cases.bounty_rules import locked_seconds
+from pysaic.use_cases.bounty_penalty import watched_seconds
 
 DEFAULT_PROFILE = "Default"
 WINDOW_SIZE = "600x500"
@@ -73,12 +73,7 @@ class ProfileWindow:
 
     @property
     def read_only(self) -> bool:
-        return self.active == DEFAULT_PROFILE or self.locked
-
-    @property
-    def locked(self) -> bool:
-        """I sent a squad lately: my own bounty settings can't change."""
-        return locked_seconds(self.pysaic_config) > 0
+        return self.active == DEFAULT_PROFILE
 
     def _refresh_bar(self):
         """The profile list and which buttons work."""
@@ -92,20 +87,18 @@ class ProfileWindow:
         state = DISABLED if self.read_only else NORMAL
         self.rename_button.configure(state=state)
         self.delete_button.configure(state=state)
-        locked = DISABLED if self.locked else NORMAL
-        self.new_button.configure(state=locked)
-        self.profile_menu.configure(state=locked)
 
     def _top_hints(self, default_hint: str):
-        """Why nothing can be changed, at the top of the column."""
-        if self.locked:
-            minutes = -(-locked_seconds(self.pysaic_config) // 60)
+        """What to know before changing anything, at the top."""
+        if seconds := watched_seconds(self.pysaic_config):
+            minutes = -(-seconds // 60)
             self._hint(
                 self.body,
-                f"Locked for {minutes} more min: you sent a squad, so your "
-                "own bounty settings stay as they are until then.",
+                f"You sent a squad: change your bounty settings in the next "
+                f"{minutes} min and until then you take any squad sent "
+                "after you, with Default rules and prices.",
             ).pack(anchor="w", fill="x")
-        elif self.active == DEFAULT_PROFILE:
+        if self.active == DEFAULT_PROFILE:
             self._hint(self.body, default_hint).pack(anchor="w", fill="x")
 
     def _build(self):
@@ -323,7 +316,7 @@ class ProfileWindow:
         )
 
     def choose(self, name: str):
-        if name in self.profiles and not self.locked:
+        if name in self.profiles:
             self.active = name
             self._save(f"Using {name}.")
             self.refresh()
@@ -385,8 +378,6 @@ class ProfileWindow:
         self.refresh()
 
     def new_profile(self):
-        if self.locked:
-            return
         if len(self.profiles) - 1 >= self.max_profiles:  # Default not counted
             self.show_status(
                 f"Up to {self.max_profiles} profiles.", warning=True

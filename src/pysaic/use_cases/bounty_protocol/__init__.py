@@ -23,8 +23,9 @@ OFFER for a squad, the target asks the sender's app whether it would take
 the same squad from the target, here and now (opt-in, rules, blocked
 players, prices; not room or the pause). No yes, no offer. The sender's
 app answers only while it is asking that target for that squad. After
-sending a squad, the sender's own opt-in, rules and prices are locked for
-15 minutes, so it can't send one and hide right away.
+sending a squad, the sender's own opt-in, rules and prices are watched for
+15 minutes: change them and until then the sender takes any squad with
+the Default rules and prices, opt-in or not (bounty_penalty.py).
 
 Zero trust both ways: the TARGET's app prices every contract from its own
 game's info and decides everything; the sender only pays (once per contract

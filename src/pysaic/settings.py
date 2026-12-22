@@ -124,8 +124,24 @@ if RES_PATH.exists():
 LOCATIONS_FOR_ENUM_PATH = RES_PATH / "locations.yml"
 FACTIONS_FOR_ENUM_PATH = RES_PATH / "factions.yml"
 THEMES_PATH = PROJECT_PATH / "themes"
+
+
+def find_shared_path(name: str, environment_variable: str) -> Path:
+    """Files players and mod packs share (bounty rules and prices), never
+    in config.yml: the environment variable if set, else next to the app,
+    the folder above it, then AppData."""
+    if chosen := os.environ.get(environment_variable, "").strip():
+        return Path(chosen)
+    for folder in (WORKDIR, WORKDIR.parent):
+        if (folder / name).exists():
+            return folder / name
+    return PROJECT_PATH / name
+
+
+# bounty rule profiles (the player lists in them stay in config.yml)
+BOUNTY_RULES_PATH = find_shared_path("bounty_rules.yml", "PYSAIC_BOUNTY_RULES")
 # one file per bounty price profile, easy to share
-BOUNTY_PRICES_PATH = PROJECT_PATH / "bounty_prices"
+BOUNTY_PRICES_PATH = find_shared_path("bounty_prices", "PYSAIC_BOUNTY_PRICES")
 # local chat history (messages and who sent them)
 HISTORY_DB_PATH = PROJECT_PATH / "history.db"
 
