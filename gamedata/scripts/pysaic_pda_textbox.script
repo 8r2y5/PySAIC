@@ -375,7 +375,7 @@ function CRCTextbox:__handle_edit(key)
     end
 
     --- convert DIK code to the key character
-    local char = crc_dik.to_char(key, self.capital_mode, self.cyrillic_mode)
+    local char = pysaic_pda_dik.to_char(key, self.capital_mode, self.cyrillic_mode)
     printf("textbox char: %s", char)
 
     if char then

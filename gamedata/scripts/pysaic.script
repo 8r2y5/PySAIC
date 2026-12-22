@@ -27,7 +27,7 @@ local function redraw_user_lists()
 	if chatBox then
 		chatBox:UpdateUsers()
 	end
-	local pda_ui = crc_pda.get_ui()
+	local pda_ui = pysaic_pda.get_ui()
 	if pda_ui and pda_ui:is_open() then
 		pda_ui:update_users()
 	end
@@ -68,7 +68,7 @@ end
 -- go to the chat); direct messages, money and notices always show
 local function addMessage(icon, title, text, reputation, rank, author, time, can_mute)
 	add_message_to_history(icon, title, text, reputation, rank, author, time)
-	local pda_ui = crc_pda.get_ui()
+	local pda_ui = pysaic_pda.get_ui()
 	local pda_open = pda_ui and pda_ui:is_open()
 	if can_mute and not pda_open and not chatBox and pysaic_mute.is_muted() then
 		pysaic_mute.count_missed()
@@ -380,7 +380,7 @@ function parseChannels(value)
 	if chatBox then
 		chatBox:UpdateChannels()
 	end
-    local pda_ui = crc_pda.get_ui()
+    local pda_ui = pysaic_pda.get_ui()
     if pda_ui then
         pda_ui:UpdateChannels()
     end
@@ -466,7 +466,7 @@ function parseUsers(body)
 	if chatBox then
 		chatBox:UpdateUsers()
 	end
-    local pda_ui = crc_pda.get_ui()
+    local pda_ui = pysaic_pda.get_ui()
     if pda_ui and pda_ui:is_open() then
         pda_ui:update_users()
     end
@@ -503,7 +503,7 @@ function parse_single_user(body)
 		if chatBox then
 			chatBox:UpdateUsers()
 		end
-		local pda_ui = crc_pda.get_ui()
+		local pda_ui = pysaic_pda.get_ui()
 		if pda_ui and pda_ui:is_open() then
 			pda_ui:update_users()
 		end
@@ -527,7 +527,7 @@ function parseUserRemove(body)
 		if chatBox then
 			chatBox:UpdateUsers()
 		end
-		local pda_ui = crc_pda.get_ui()
+		local pda_ui = pysaic_pda.get_ui()
 		if pda_ui and pda_ui:is_open() then
 			pda_ui:update_users()
 		end
@@ -816,7 +816,7 @@ local function update()
 
     parsePendingLines()
 
-    local pda_ui = crc_pda.get_ui()
+    local pda_ui = pysaic_pda.get_ui()
     pysaic_mute.update(chatBox ~= nil or (pda_ui ~= nil and pda_ui:is_open()))
 end
 
@@ -955,7 +955,7 @@ local function onKeyPress(dik)
 		end
 
 		if pysaic_state.USE_PDA then
-            crc_shortcut.on_key_release(dik)
+            pysaic_pda_shortcut.on_key_release(dik)
 		else
 			if not chatBox then
 				showChatBox = true

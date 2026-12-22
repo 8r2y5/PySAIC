@@ -121,12 +121,12 @@ local function layout_name(layouts, index)
 	return layout[2]
 end
 
---- latin keyboard layout name (crc_dik_latin.layout key)
+--- latin keyboard layout name (pysaic_pda_dik_latin.layout key)
 function get_keyboard_layout()
 	return layout_name(keyboard_layouts, keyboard_layout)
 end
 
---- cyrillic keyboard layout name (crc_dik_cyrillic.layout key)
+--- cyrillic keyboard layout name (pysaic_pda_dik_cyrillic.layout key)
 function get_keyboard_layout_cyrillic()
 	return layout_name(keyboard_layouts_cyrillic, keyboard_layout_cyrillic)
 end

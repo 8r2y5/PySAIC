@@ -1,7 +1,7 @@
 function on_game_start()
-    if crc_pda then
+    if pysaic_pda then
         local function pysaic_ui_start()
-            local pysaic_ui = crc_pda.get_ui()
+            local pysaic_ui = pysaic_pda.get_ui()
             if pysaic_ui then
                 pysaic_ui:update_ui()
             end

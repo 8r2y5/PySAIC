@@ -5,13 +5,13 @@
 --- Returns DIK to char conversion table selected in MCM.
 --- @return {true: string, false: string}[]
 local function load_layout_from_mcm()
-    return crc_dik_latin.layout[pysaic_mcm.get_keyboard_layout()]
+    return pysaic_pda_dik_latin.layout[pysaic_mcm.get_keyboard_layout()]
 end
 
 --- Returns DIK to char conversion table selected in MCM.
 --- @return {true: string, false: string}[]
 local function load_cyrillic_layout_from_mcm()
-    return crc_dik_cyrillic.layout[pysaic_mcm.get_keyboard_layout_cyrillic()]
+    return pysaic_pda_dik_cyrillic.layout[pysaic_mcm.get_keyboard_layout_cyrillic()]
 end
 
 --- replaces DIK key number with coresponding character.

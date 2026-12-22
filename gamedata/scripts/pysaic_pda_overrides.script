@@ -10,7 +10,7 @@ function create_overrides()
     --- @param section string
     pda.set_active_subdialog = function (section)
         if pysaic_state.USE_PDA and section == NODE_ID then
-            local our_pda = crc_pda.get_ui()
+            local our_pda = pysaic_pda.get_ui()
             if our_pda then
                 our_pda:update_ui()
             end

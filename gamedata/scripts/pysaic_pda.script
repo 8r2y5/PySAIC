@@ -36,11 +36,9 @@ end
 --- saves information to the save file
 function save_state(m_data)
 	if SINGLETON then
-		m_data.prevChannel = SINGLETON.channel
 		m_data.sort_by_date = SINGLETON.sort_by_date:GetCheck()
 		m_data.use_cyrillic = SINGLETON.use_cyrillic:GetCheck()
 	else
-		m_data.prevChannel = data_from_save.start_channel
 		m_data.sort_by_date = data_from_save.sort_by_date
 		m_data.use_cyrillic = data_from_save.use_cyrillic
 	end
@@ -80,7 +78,7 @@ function CRCPda:init_controls()
 	xml:InitFrame("frame3", self)
 
 	--- @type CRCList
-	self.list_channel = crc_list.CRCList(xml, 'list_channel', self)
+	self.list_channel = pysaic_pda_list.CRCList(xml, 'list_channel', self)
 	self.list_channel.on_select = function(id) self:on_select_channel(id) end
     self:__init_channel_list()
 
@@ -94,7 +92,7 @@ function CRCPda:init_controls()
 	self.user_list = xml:InitScrollView("users", self)
 	self.user_rows = {}
 
-	self.edit_box = crc_textbox.CRCTextbox(xml, 'edit_box', self)
+	self.edit_box = pysaic_pda_textbox.CRCTextbox(xml, 'edit_box', self)
 	self.edit_box.on_key_press = function(key) return self:handle_edit_key_press(key) end
 	self:update_input_mode()
 
@@ -124,7 +122,7 @@ function CRCPda:init_user_menu()
 	local menu_xml = CScriptXmlInit()
 	menu_xml:ParseFile("pysaic_user_menu.xml")
 	-- made without a parent and attached by hand: DetachChild on a window that was given its parent
-	-- at init crashes the game (see crc_list), and open_user_menu detaches it to draw it on top
+	-- at init crashes the game (see pysaic_pda_list), and open_user_menu detaches it to draw it on top
 	self.user_menu = menu_xml:InitStatic("form", nil)
 	self:AttachChild(self.user_menu)
 	menu_xml:InitStatic("form:background", self.user_menu)
@@ -293,7 +291,7 @@ function CRCPda:handle_edit_key_press(key)
 		self.edit_box:clear()
 		self.edit_box:set_selector_pos(0)
 		self:update_input_mode()
-		return crc_textbox.KEY_CONSUMED
+		return pysaic_pda_textbox.KEY_CONSUMED
 	end
 
 	return false
