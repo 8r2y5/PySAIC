@@ -17,6 +17,7 @@ from pysaic.history.types import (
     clamp_initial_messages,
 )
 from pysaic.ui.options.base_tab import OptionsTab, read_int
+from pysaic.use_cases.bounty_rules import locked_seconds
 
 logger = logging.getLogger(__name__)
 
@@ -217,10 +218,14 @@ class PlayersTab(OptionsTab):
 
     def _create_bounty_squads(self):
         self.bounty_enabled_var = BooleanVar(value=self.config.bounty_enabled)
-        self.add_check(
-            "Let other players send bounty squads after me",
+        self.bounty_enabled_check = self.add_check(
+            "Let other players send bounty squads after me (needed to send "
+            "them too)",
             self.bounty_enabled_var,
         )
+        # I sent a squad lately: I can't hide from them right away
+        if self.config.bounty_enabled and locked_seconds(self.config):
+            self.bounty_enabled_check.configure(state=DISABLED)
         # how many, how they come and what I refuse live in rule profiles
         self.bounty_rules_button = self.button(
             self,
@@ -231,9 +236,20 @@ class PlayersTab(OptionsTab):
             "Squads, pauses and what I refuse (profiles)",
             self.bounty_rules_button,
         )
+        self.bounty_prices_button = self.button(
+            self,
+            "Bounty prices",
+            lambda: self.options.main_window.open_bounty_prices(),
+        )
+        self.add_row(
+            "What squads sent after me cost (profiles)",
+            self.bounty_prices_button,
+        )
 
         @self.options.add_save_callback
         def save_bounty_squads():
+            if self.config.bounty_enabled and locked_seconds(self.config):
+                return
             self.config.bounty_enabled = self.bounty_enabled_var.get()
             logger.debug("bounty_enabled: %r", self.config.bounty_enabled)
 

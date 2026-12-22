@@ -17,6 +17,7 @@ from pysaic.use_cases.bounty import FACTION_ALIASES, TIERS
 from pysaic.use_cases.bounty_pricing import MAX_SIZE, PRICE_CAP, LocationMode
 from pysaic.use_cases.bounty_protocol.common import (
     BREAKDOWN_PATTERN,
+    LOCK_SECONDS,
     NICK_PATTERN,
     NO_ANSWER_SECONDS,
     NO_MAP,
@@ -96,6 +97,12 @@ def _resolve_target(target: str, state: State, config: Config):
         if self_test_allowed(config):
             return state.nick
         _info("You can't place a bounty on yourself.")
+        return None
+    if not config.bounty_enabled:
+        _info(
+            "Only players who can be hunted can send squads: tick Let other "
+            "players send bounty squads after me in Options, Players."
+        )
         return None
     user = state.chat_users.get(target)
     if user is None or not user.in_game or not NICK_PATTERN.match(user.name):
@@ -298,7 +305,9 @@ def _sender_refused(author: IrcUser, fields_: list[str], state: State):
         _info(random.choice(REFUSALS))
 
 
-def _sender_accepted(author: IrcUser, fields_: list[str], state: State):
+def _sender_accepted(
+    author: IrcUser, fields_: list[str], state: State, config: Config
+):
     bounty_book = book(state)
     request = bounty_book.sent
     if len(fields_) != 2 or not _from_target(author, request):
@@ -322,10 +331,21 @@ def _sender_accepted(author: IrcUser, fields_: list[str], state: State):
     bounty_book.paid[contract_id] = PaidContract(
         target=request.target, price=request.price
     )
+    if request.target.lower() != state.nick.lower():
+        _lock_my_settings(config)
     _to_dialog(request, "Accepted", request.dialog_ask, request.price)
     _info(f"Contract on {request.target} accepted, {request.price:,} RU paid.")
     if line := flavour_line(request.faction, request.target, request.map_id):
         _info(line)
+
+
+def _lock_my_settings(config: Config):
+    """I sent a squad: my own opt-in, rules and prices stay as they are
+    for a while, so I can't send one and hide right away."""
+    config.bounty_locked_until = time.time() + LOCK_SECONDS
+    save = getattr(config, "save_config", None)
+    if callable(save):
+        save()
 
 
 STATUS_TEXT = {

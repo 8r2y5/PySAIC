@@ -13,11 +13,16 @@ from pysaic.config import Config
 from pysaic.controllers import game as game_controller
 from pysaic.entities import IrcUser
 from pysaic.state import State
-from pysaic.use_cases.bounty_pricing import LocationMode
+from pysaic.use_cases.bounty import FACTION_NAMES, TIERS
+from pysaic.use_cases.bounty_price_profiles import active_tables
+from pysaic.use_cases.bounty_pricing import MAX_SIZE, LocationMode, PriceTables
 from pysaic.use_cases.bounty_protocol.common import (
     GAME_MAX_CONTRACTS,
     MAX_AGE_SECONDS,
+    MAX_MIRRORS,
     MAX_QUOTES,
+    MIRROR_OK_SECONDS,
+    MIRROR_SECONDS,
     NEXT_MAP_PRICE_ID,
     NO_MAP,
     QUOTE_MIN_GAP_SECONDS,
@@ -26,6 +31,7 @@ from pysaic.use_cases.bounty_protocol.common import (
     REQUEST_ID_PATTERN,
     Action,
     BountyBook,
+    PendingMirror,
     Quote,
     QuoteAsk,
     _info,
@@ -208,9 +214,9 @@ def _parse_quote(fields_: list[str], state: State) -> Optional[QuoteAsk]:
     )
 
 
-def _price(ask: QuoteAsk, state: State, base_price: int):
-    """The price with the deciding rule's base, None if it can't be
-    offered (stale info, unknown faction, squad or map)."""
+def _price(ask: QuoteAsk, state: State, base_price: int, tables: PriceTables):
+    """The price with the deciding rule's base and my price profile, None
+    if it can't be offered (stale info, unknown faction, squad or map)."""
     return price_for_target(
         state.bounty_info,
         rank=state.player.rank,
@@ -222,6 +228,7 @@ def _price(ask: QuoteAsk, state: State, base_price: int):
         mode=ask.mode,
         follow=ask.follow,
         base_price=base_price,
+        tables=tables,
     )
 
 
@@ -277,16 +284,10 @@ def _target_quote(
     ):
         _send(state, author.nick, Action.no, request_id)
         return
-    price = _price(ask, state, settings.base_price)
+    price = _price(ask, state, settings.base_price, active_tables(config))
     if price is None:
         _send(state, author.nick, Action.no, request_id)
         return
-    # a new request replaces the asker's old offer; old offers expire
-    for contract_id, quote in list(bounty_book.quotes.items()):
-        if quote.sender_user == user or quote.expires_at <= now:
-            del bounty_book.quotes[contract_id]
-    while len(bounty_book.quotes) >= MAX_QUOTES:
-        del bounty_book.quotes[next(iter(bounty_book.quotes))]
     quote = Quote(
         contract_id=uuid.uuid4().hex[:12],
         sender_nick=author.nick,
@@ -302,17 +303,208 @@ def _target_quote(
         info_received_at=state.bounty_info.received_at,
         expires_at=now + QUOTE_SECONDS,
     )
-    bounty_book.quotes[quote.contract_id] = quote
-    _send(
-        state,
-        author.nick,
-        Action.offer,
-        request_id,
+    offer = (
         quote.contract_id,
         quote.price,
         ",".join(f"{value:.2f}" for _, value in price.breakdown),
         settings.base_price,
     )
+    squad = (ask.faction, ask.tier, ask.size, ask.follow)
+    if (
+        _is_myself(author, state)
+        or bounty_book.mirror_ok.get((user, squad), 0) > now
+    ):
+        _offer(state, bounty_book, quote, request_id, offer, now)
+        return
+    _ask_mirror(
+        state,
+        bounty_book,
+        PendingMirror(
+            sender_nick=author.nick,
+            sender_user=user,
+            squad=squad,
+            quote=quote,
+            offer=offer,
+            request_id=request_id,
+            expires_at=now + MIRROR_SECONDS,
+        ),
+        now,
+    )
+
+
+def _offer(
+    state: State,
+    bounty_book: BountyBook,
+    quote: Quote,
+    request_id: str,
+    offer: tuple,
+    now: float,
+):
+    # a new request replaces the asker's old offer; old offers expire
+    for contract_id, old in list(bounty_book.quotes.items()):
+        if old.sender_user == quote.sender_user or old.expires_at <= now:
+            del bounty_book.quotes[contract_id]
+    while len(bounty_book.quotes) >= MAX_QUOTES:
+        del bounty_book.quotes[next(iter(bounty_book.quotes))]
+    bounty_book.quotes[quote.contract_id] = quote
+    _send(state, quote.sender_nick, Action.offer, request_id, *offer)
+
+
+def _ask_mirror(
+    state: State, bounty_book: BountyBook, pending: PendingMirror, now: float
+):
+    """Hold the offer and ask the sender's app whether it would take the
+    same squad from me. No answer in time: the offer is dropped and the
+    sender gives up as if nobody answered."""
+    for mirror_id, old in list(bounty_book.mirrors.items()):
+        if old.sender_user == pending.sender_user or old.expires_at <= now:
+            del bounty_book.mirrors[mirror_id]
+    while len(bounty_book.mirrors) >= MAX_MIRRORS:
+        del bounty_book.mirrors[next(iter(bounty_book.mirrors))]
+    mirror_id = uuid.uuid4().hex[:12]
+    bounty_book.mirrors[mirror_id] = pending
+    faction, tier, size, follow = pending.squad
+    _send(
+        state,
+        pending.sender_nick,
+        Action.mirror,
+        mirror_id,
+        faction,
+        tier,
+        size,
+        int(follow),
+    )
+
+
+def _target_mirrored(author: IrcUser, fields_: list[str], state: State):
+    """The sender's app says whether it would take the same squad."""
+    bounty_book = book(state)
+    now = time.time()
+    if len(fields_) != 2 or fields_[1] not in ("0", "1"):
+        return
+    mirror_id, answer = fields_
+    pending = bounty_book.mirrors.get(mirror_id)
+    if (
+        pending is None
+        or author.nick.lower() != pending.sender_nick.lower()
+        or sender_id(author) != pending.sender_user
+    ):
+        return
+    del bounty_book.mirrors[mirror_id]
+    if pending.expires_at <= now:
+        return
+    if answer != "1":
+        logger.info(
+            "Bounty from %s refused: they wouldn't take that squad",
+            author.nick,
+        )
+        _send(state, author.nick, Action.no, pending.request_id)
+        return
+    for key, until in list(bounty_book.mirror_ok.items()):
+        if until <= now:
+            del bounty_book.mirror_ok[key]
+    if len(bounty_book.mirror_ok) < MAX_MIRRORS:
+        bounty_book.mirror_ok[(pending.sender_user, pending.squad)] = (
+            now + MIRROR_OK_SECONDS
+        )
+    info = state.bounty_info
+    if info is None or info.received_at != pending.quote.info_received_at:
+        # my game reloaded meanwhile: the price may be stale
+        _send(state, author.nick, Action.no, pending.request_id)
+        return
+    _offer(
+        state,
+        bounty_book,
+        pending.quote,
+        pending.request_id,
+        pending.offer,
+        now,
+    )
+
+
+def _parse_mirror(fields_: list[str]) -> Optional[tuple]:
+    if len(fields_) != 5:
+        return None
+    mirror_id, faction, tier, size_text, follow_text = fields_
+    if (
+        not REQUEST_ID_PATTERN.match(mirror_id)
+        or faction not in FACTION_NAMES
+        or tier not in TIERS
+        or not size_text.isdigit()
+        or len(size_text) > 2
+        or not 1 <= int(size_text) <= MAX_SIZE
+        or follow_text not in ("0", "1")
+    ):
+        return None
+    return mirror_id, faction, tier, int(size_text), follow_text == "1"
+
+
+def would_take(
+    author: IrcUser, squad: tuple, state: State, config: Config
+) -> bool:
+    """Would my app take this squad from them, here and now? Room and
+    the pause after a squad don't count: someone hunted can hunt back."""
+    faction, tier, size, follow = squad
+    if not state.is_game_running or not _bounties_on(config, author, state):
+        return False
+    profile = _profile_for(author, config)
+    if profile is None:
+        return False
+    player = state.player
+    map_id = player.location.name
+    facts = ContractFacts(
+        map_id=map_id,
+        squad=tier,
+        faction=faction,
+        size=size,
+        follow=follow,
+        my_rank=player.rank,
+        my_reputation=player.reputation,
+    )
+    settings = decide(profile, facts)
+    if settings is None:
+        return False
+    price = price_for_target(
+        state.bounty_info,
+        rank=player.rank,
+        reputation=player.reputation,
+        map_id=map_id,
+        faction=faction,
+        tier=tier,
+        size=size,
+        mode=LocationMode.current_map,
+        follow=follow,
+        base_price=settings.base_price,
+        tables=active_tables(config),
+    )
+    return price is not None
+
+
+def _sender_mirror(
+    author: IrcUser, fields_: list[str], state: State, config: Config
+):
+    """The player I'm asking checks I'd take the same squad. Answered
+    only while I'm asking them for that squad, so nobody else can probe
+    my rules."""
+    request = book(state).sent
+    parsed = _parse_mirror(fields_)
+    if (
+        parsed is None
+        or request is None
+        or request.contract_id is not None
+        or author.nick.lower() != request.target.lower()
+    ):
+        return
+    mirror_id, *squad = parsed
+    if tuple(squad) != (
+        request.faction,
+        request.tier,
+        request.size,
+        request.follow,
+    ):
+        return
+    answer = would_take(author, tuple(squad), state, config)
+    _send(state, author.nick, Action.mirrored, mirror_id, int(answer))
 
 
 def _target_confirm(

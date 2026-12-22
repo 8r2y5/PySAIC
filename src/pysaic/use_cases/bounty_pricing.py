@@ -6,7 +6,7 @@ a sender's claimed price is only compared with this one.
 """
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Optional
 
@@ -135,7 +135,6 @@ UNDERGROUND_MAPS = frozenset(
         "labx8",
     }
 )
-UNDERGROUND_MULTIPLIER = 0.70
 POPULATED_MAPS = frozenset(
     {
         "l01_escape",
@@ -150,28 +149,52 @@ POPULATED_MAPS = frozenset(
         "l05_bar",  # Rostok: refused by the default rule, players may drop it
     }
 )
-POPULATED_MAP_MULTIPLIER = 1.25
-WILD_MAP_MULTIPLIERS = {
-    "l12_stancia": 0.75,
-    "l12_stancia_2": 0.75,
-    "l06_rostok": 0.90,
-    "zaton": 0.90,
+
+
+class MapGroup(StrEnum):
+    populated = "populated"
+    underground = "underground"
+    power_plant = "power_plant"
+    quiet = "quiet"  # Zaton and Wild Territory
+    other = "other"  # any other map, modded ones too; Next map too
+
+
+QUIET_MAPS = {
+    "l12_stancia": MapGroup.power_plant,
+    "l12_stancia_2": MapGroup.power_plant,
+    "l06_rostok": MapGroup.quiet,
+    "zaton": MapGroup.quiet,
 }
-# any other map, modded ones too
-WILD_MAP_MULTIPLIER = 0.85
+MAP_MULTIPLIERS = {
+    MapGroup.populated: 1.25,
+    MapGroup.underground: 0.70,
+    MapGroup.power_plant: 0.75,
+    MapGroup.quiet: 0.90,
+    MapGroup.other: 0.85,
+}
 
 
 # how the hired faction feels about the target's real (not disguised)
 # faction, from the factions' ideas, not the game's live relations, so the
 # price is the same with every mod pack
-HATED = 0.80  # happy to do it
-ENEMY = 1.00
-UNEASY = 1.10  # leave each other alone unless provoked
-NEUTRAL = 1.35
-ALLIED = 1.50  # same goals, not the same source
-FRIEND = 2.00  # "every faction has bad apples": allowed, but costly
-OWN = 2.00
-CLOSE_KNIT = 3.50  # ISG: a few dozen men who never turn on each other
+HATED = "hated"  # happy to do it
+ENEMY = "enemy"
+UNEASY = "uneasy"  # leave each other alone unless provoked
+NEUTRAL = "neutral"
+ALLIED = "allied"  # same goals, not the same source
+FRIEND = "friend"  # "every faction has bad apples": allowed, but costly
+OWN = "own"
+CLOSE_KNIT = "close_knit"  # ISG: a few dozen who never turn on each other
+FEELING_MULTIPLIERS = {
+    HATED: 0.80,
+    ENEMY: 1.00,
+    UNEASY: 1.10,
+    NEUTRAL: 1.35,
+    ALLIED: 1.50,
+    FRIEND: 2.00,
+    OWN: 2.00,
+    CLOSE_KNIT: 3.50,
+}
 TARGET_ORDER = (
     "stalker",
     "dolg",
@@ -186,7 +209,7 @@ TARGET_ORDER = (
     "greh",
     "isg",
 )
-# hired faction -> multipliers for each faction in TARGET_ORDER
+# hired faction -> how it feels about each faction in TARGET_ORDER
 # fmt: off
 FEELING_ROWS = {
     "stalker": (OWN, NEUTRAL, NEUTRAL, NEUTRAL, FRIEND, ENEMY, ENEMY,
@@ -217,6 +240,34 @@ FEELING_ROWS = {
 # fmt: on
 
 
+# a price profile can change every multiplier, within these limits
+MULTIPLIER_LIMITS = (0.10, 10.0)
+# rank carries the game's progression (Legend x74.1), so it goes higher
+RANK_LIMITS = (0.10, 100.0)
+CAP_LIMITS = (1_000, PRICE_CAP)
+
+
+@dataclass(frozen=True)
+class PriceTables:
+    """Every multiplier of a price profile; the defaults are the tables
+    above. Values from a file are checked by bounty_price_profiles."""
+
+    rank: dict = field(default_factory=lambda: dict(RANK_MULTIPLIERS))
+    reputation: dict = field(
+        default_factory=lambda: dict(REPUTATION_MULTIPLIERS)
+    )
+    faction: dict = field(default_factory=lambda: dict(FACTION_MULTIPLIERS))
+    tier: dict = field(default_factory=lambda: dict(TIER_MULTIPLIERS))
+    overkill: tuple = OVERKILL_MULTIPLIERS
+    maps: dict = field(default_factory=lambda: dict(MAP_MULTIPLIERS))
+    feelings: dict = field(default_factory=lambda: dict(FEELING_MULTIPLIERS))
+    follow: float = FOLLOW_MULTIPLIER
+    cap: int = PRICE_CAP
+
+
+DEFAULT_TABLES = PriceTables()
+
+
 @dataclass(frozen=True)
 class BountyPrice:
     total: int
@@ -225,37 +276,47 @@ class BountyPrice:
     capped: bool
 
 
-def map_multiplier(map_id: str) -> float:
+def map_group(map_id: str) -> MapGroup:
     if map_id in UNDERGROUND_MAPS:
-        return UNDERGROUND_MULTIPLIER
+        return MapGroup.underground
     if map_id in POPULATED_MAPS:
-        return POPULATED_MAP_MULTIPLIER
-    return WILD_MAP_MULTIPLIERS.get(map_id, WILD_MAP_MULTIPLIER)
+        return MapGroup.populated
+    return QUIET_MAPS.get(map_id, MapGroup.other)
+
+
+def map_multiplier(map_id: str, tables: PriceTables = DEFAULT_TABLES) -> float:
+    return tables.maps[map_group(map_id)]
 
 
 def reputation_multiplier(
-    reputation: ReputationEnum, faction: str
+    reputation: ReputationEnum,
+    faction: str,
+    tables: PriceTables = DEFAULT_TABLES,
 ) -> Optional[float]:
-    row = REPUTATION_MULTIPLIERS.get(reputation)
+    row = tables.reputation.get(reputation)
     attitude = FACTION_ATTITUDES.get(faction)
     if row is None or attitude is None:
         return None
     return row[ATTITUDE_COLUMNS[attitude]]
 
 
-def feeling_multiplier(faction: str, target_faction: str) -> Optional[float]:
+def feeling_multiplier(
+    faction: str, target_faction: str, tables: PriceTables = DEFAULT_TABLES
+) -> Optional[float]:
     row = FEELING_ROWS.get(faction)
     if row is None or target_faction not in TARGET_ORDER:
         return None
-    return row[TARGET_ORDER.index(target_faction)]
+    return tables.feelings[row[TARGET_ORDER.index(target_faction)]]
 
 
-def overkill_multiplier(rank: RankEnum, tier: str) -> Optional[float]:
+def overkill_multiplier(
+    rank: RankEnum, tier: str, tables: PriceTables = DEFAULT_TABLES
+) -> Optional[float]:
     matching = MATCHING_TIER.get(rank)
     if matching is None or tier not in TIERS_IN_ORDER:
         return None
     above = TIERS_IN_ORDER.index(tier) - TIERS_IN_ORDER.index(matching)
-    return OVERKILL_MULTIPLIERS[max(above, 0)]
+    return tables.overkill[max(above, 0)]
 
 
 def calculate_price(
@@ -270,26 +331,27 @@ def calculate_price(
     mode: LocationMode,
     follow: bool = False,
     base_price: int = BASE_PRICE,
+    tables: PriceTables = DEFAULT_TABLES,
 ) -> Optional[BountyPrice]:
     """
     The price of one contract, or None when it can't be offered
     (unknown value, excluded map, size out of range). The target's rules
-    can set their own base price.
+    can set their own base price, its price profile every multiplier.
     """
     if not isinstance(size, int) or not 1 <= size <= MAX_SIZE:
         return None
     if not isinstance(mode, LocationMode) or not isinstance(follow, bool):
         return None
     multipliers = (
-        ("rank", RANK_MULTIPLIERS.get(rank)),
-        ("reputation", reputation_multiplier(reputation, faction)),
-        ("faction", FACTION_MULTIPLIERS.get(faction)),
-        ("tier", TIER_MULTIPLIERS.get(tier)),
-        ("map", map_multiplier(map_id)),
-        ("standing", feeling_multiplier(faction, target_faction)),
+        ("rank", tables.rank.get(rank)),
+        ("reputation", reputation_multiplier(reputation, faction, tables)),
+        ("faction", tables.faction.get(faction)),
+        ("tier", tables.tier.get(tier)),
+        ("map", map_multiplier(map_id, tables)),
+        ("standing", feeling_multiplier(faction, target_faction, tables)),
         ("size", size / GROUP_SIZE),
-        ("follow", FOLLOW_MULTIPLIER if follow else 1.0),
-        ("overkill", overkill_multiplier(rank, tier)),
+        ("follow", tables.follow if follow else 1.0),
+        ("overkill", overkill_multiplier(rank, tier, tables)),
     )
     missing = [what for what, value in multipliers if value is None]
     if missing:
@@ -299,8 +361,9 @@ def calculate_price(
     for _, value in multipliers:
         total *= value
     rounded = round(total)
+    cap = min(tables.cap, PRICE_CAP)
     return BountyPrice(
-        total=min(rounded, PRICE_CAP),
+        total=min(rounded, cap),
         breakdown=multipliers,
-        capped=rounded > PRICE_CAP,
+        capped=rounded > cap,
     )

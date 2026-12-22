@@ -7,11 +7,9 @@ brings its own settings (how many squads, one after another, pauses,
 refund), shown in the box. The built-in Default profile is read-only; New
 copies the profile on screen.
 
-The window never grows with its content: the rules are stacked in one
-narrow column that scrolls, between a fixed profile bar at the top and
-a fixed status line with Close at the bottom. It opens smaller than the
-main window and can't be shrunk past the point where its buttons fit.
-Everything is checked by use_cases/bounty_rules before it is saved.
+The frame (profile bar, scrolling column, status, Close) comes from
+ProfileWindow. Everything is checked by use_cases/bounty_rules before it
+is saved.
 """
 
 from dataclasses import dataclass, field
@@ -20,7 +18,6 @@ from tkinter import (
     END,
     NORMAL,
     Button,
-    Canvas,
     Entry,
     Frame,
     Label,
@@ -28,7 +25,6 @@ from tkinter import (
     OptionMenu,
     Spinbox,
     StringVar,
-    Toplevel,
 )
 from tkinter.ttk import Scrollbar
 from typing import Callable, Optional
@@ -36,9 +32,9 @@ from typing import Callable, Optional
 from pysaic.enums import LocationEnum, ReputationEnum
 from pysaic.history.types import AuthorSuggestion
 from pysaic.ui.history.author_autocomplete import AuthorAutocomplete
+from pysaic.ui.profile_window import WRAP, ProfileWindow
 from pysaic.use_cases.bounty import FACTION_NAMES
 from pysaic.use_cases.bounty_rules import (
-    DEFAULT_PROFILE,
     FIELDS,
     MAX_ADDRESSES,
     MAX_BLOCKED,
@@ -64,9 +60,6 @@ from pysaic.use_cases.bounty_rules import (
     valid_profile_name,
 )
 
-WINDOW_SIZE = "600x500"
-MIN_WIDTH, MIN_HEIGHT = 430, 330
-WRAP = 380  # labels in the scrolling column
 LIST_ROWS = 5
 
 FIELD_NAMES = {
@@ -219,7 +212,10 @@ class DraftRule:
         return Rule(tuple(conditions), self.action, self.settings)
 
 
-class BountyRulesWindow:
+class BountyRulesWindow(ProfileWindow):
+    max_profiles = MAX_PROFILES
+    name_rule = f"up to {MAX_PROFILE_NAME} characters"
+
     def __init__(
         self,
         parent,
@@ -231,141 +227,26 @@ class BountyRulesWindow:
         suggest_nicks: Optional[
             Callable[[str, int], list[AuthorSuggestion]]
         ] = None,
+        # opens the bounty prices with a base price (Price preview)
+        open_prices: Callable[[int], None] = lambda _base_price: None,
     ):
         self.pysaic_config = pysaic_config
         self.save_config = save_config
         # players from the chat history: (nick, user, host, hits)
         self.known_identities = known_identities
         self.suggest_nicks = suggest_nicks or (lambda _prefix, _limit: [])
+        self.open_prices = open_prices
         self.profiles: dict[str, Profile] = load_profiles(pysaic_config)
         self.active = active_name(pysaic_config, self.profiles)
         self.drafts: list[DraftRule] = []
-        self.editing = ""  # "new", "rename", "delete" or "" when hidden
         # "blocked" / "allowed" -> (its list or None, the typed nick)
         self.player_lists: dict[str, tuple[Listbox | None, StringVar]] = {}
-
-        self.window = Toplevel(parent)
-        self.window.title("Bounty rules")
-        self.window.transient(parent)
-        self.window.geometry(WINDOW_SIZE)
-        self.window.minsize(MIN_WIDTH, MIN_HEIGHT)
-        self.window.bind("<Escape>", lambda _event: self.close())
-        self._build()
+        self._open(parent, "Bounty rules")
         self.refresh()
 
     @property
     def profile(self) -> Profile:
         return self.profiles[self.active]
-
-    @property
-    def read_only(self) -> bool:
-        return self.active == DEFAULT_PROFILE
-
-    # fixed frame: profile bar, scrolling column, status and Close
-
-    def _build(self):
-        self.profile_var = StringVar(value=self.active)
-        self.top = Frame(self.window, padx=8, pady=6)
-        self.top.pack(side="top", fill="x")
-        self.top_label = Label(self.top, text="Profile")
-        self.top_label.pack(side="left")
-        self.profile_menu = OptionMenu(self.top, self.profile_var, "")
-        self.profile_menu.configure(width=14)
-        self.profile_menu.pack(side="left", padx=4)
-        self.new_button = Button(
-            self.top, text="New", command=self.new_profile
-        )
-        self.rename_button = Button(
-            self.top, text="Rename", command=self.rename_profile
-        )
-        self.delete_button = Button(
-            self.top, text="Delete", command=self.delete_profile
-        )
-        for button in (
-            self.new_button,
-            self.rename_button,
-            self.delete_button,
-        ):
-            button.pack(side="left", padx=2)
-        self._build_profile_editor()
-
-        self.bottom = Frame(self.window, padx=8, pady=6)
-        self.bottom.pack(side="bottom", fill="x")
-        self.close_button = Button(
-            self.bottom, text="Close", command=self.close
-        )
-        self.close_button.pack(side="right")
-        self.status = Label(
-            self.bottom, text="", anchor="w", justify="left", wraplength=440
-        )
-        self.status.pack(side="left", fill="x", expand=True)
-
-        middle = Frame(self.window)
-        middle.pack(side="top", fill="both", expand=True)
-        self.middle = middle
-        self.canvas = Canvas(middle, highlightthickness=0)
-        self.scrollbar = Scrollbar(
-            middle, orient="vertical", command=self.canvas.yview
-        )
-        self.canvas.configure(yscrollcommand=self.scrollbar.set)
-        self.scrollbar.pack(side="right", fill="y")
-        self.canvas.pack(side="left", fill="both", expand=True)
-        self.body = Frame(self.canvas, padx=8, pady=4)
-        self.body_item = self.canvas.create_window(
-            (0, 0), window=self.body, anchor="nw"
-        )
-        self.body.bind("<Configure>", lambda _event: self._fit_scroll())
-        self.canvas.bind("<Configure>", self._canvas_resized)
-        self.window.bind("<MouseWheel>", self._wheel)
-        self.window.bind("<Button-4>", lambda _event: self._scroll(-1))
-        self.window.bind("<Button-5>", lambda _event: self._scroll(1))
-
-    def _build_profile_editor(self):
-        """New / Rename / Delete ask here, in the window's own colours."""
-        self.profile_editor = Frame(self.window, padx=8)
-        self.editor_label = Label(self.profile_editor, text="")
-        self.editor_label.pack(side="top", anchor="w")
-        self.name_var = StringVar()
-        self.name_entry = Entry(
-            self.profile_editor, textvariable=self.name_var, width=30
-        )
-        self.name_entry.bind("<Return>", lambda _event: self.confirm_edit())
-        self.name_entry.bind("<Escape>", lambda _event: self.cancel_edit())
-        self.cancel_button = Button(
-            self.profile_editor, text="Cancel", command=self.cancel_edit
-        )
-        self.confirm_button = Button(
-            self.profile_editor, text="OK", command=self.confirm_edit
-        )
-        self.cancel_button.pack(side="right", padx=2)
-        self.confirm_button.pack(side="right", padx=2)
-
-    def _canvas_resized(self, event):
-        self.canvas.itemconfigure(self.body_item, width=event.width)
-        self._fit_scroll()
-
-    def _content_fits(self) -> bool:
-        return self.body.winfo_reqheight() <= self.canvas.winfo_height()
-
-    def _fit_scroll(self):
-        """Scroll only as far as the content goes: when it all fits there
-        is nothing to scroll, and never empty space above or below it."""
-        height = max(self.body.winfo_reqheight(), self.canvas.winfo_height())
-        self.canvas.configure(
-            scrollregion=(0, 0, self.canvas.winfo_width(), height)
-        )
-        if self._content_fits():
-            self.canvas.yview_moveto(0.0)
-
-    def _wheel(self, event):
-        # a list under the mouse scrolls itself
-        if isinstance(event.widget, Listbox):
-            return
-        self._scroll(-1 if event.delta > 0 else 1)
-
-    def _scroll(self, units: int):
-        if not self._content_fits():
-            self.canvas.yview_scroll(units, "units")
 
     # the scrolling column, rebuilt from the profile
 
@@ -373,16 +254,7 @@ class BountyRulesWindow:
         """Rebuild the column; keep_place keeps the scroll position and the
         rules being edited (else they are read from the profile)."""
         position = self.canvas.yview()[0] if keep_place else 0.0
-        menu = self.profile_menu["menu"]
-        menu.delete(0, END)
-        for name in self.profiles:
-            menu.add_command(
-                label=name, command=lambda name=name: self.choose(name)
-            )
-        self.profile_var.set(self.active)
-        state = DISABLED if self.read_only else NORMAL
-        self.rename_button.configure(state=state)
-        self.delete_button.configure(state=state)
+        self._refresh_bar()
         # one per settings block: (rule or None for Everything else,
         # its spinboxes, its "How they come" variable); emptied first so
         # the old boxes losing focus don't write anywhere
@@ -398,8 +270,7 @@ class BountyRulesWindow:
             self.drafts = [
                 DraftRule.from_rule(rule) for rule in self.profile.rules
             ]
-        if self.read_only:
-            self._hint(self.body, DEFAULT_HINT).pack(anchor="w", fill="x")
+        self._top_hints(DEFAULT_HINT)
         self._build_rules()
         self._build_otherwise()
         self.apply_styles()
@@ -407,16 +278,6 @@ class BountyRulesWindow:
         self._fit_scroll()
         if not self._content_fits():
             self.canvas.yview_moveto(position)
-
-    def _heading(self, text: str):
-        Label(self.body, text=text, anchor="w").pack(anchor="w", pady=(8, 2))
-
-    def _hint(self, parent, text: str) -> Label:
-        hint = Label(
-            parent, text=text, anchor="w", justify="left", wraplength=WRAP
-        )
-        hint.is_hint = True
-        return hint
 
     def _build_settings(self, box, draft: DraftRule | None):
         """The settings an accepted squad comes with, inside its box."""
@@ -462,6 +323,12 @@ class BountyRulesWindow:
                 spinboxes[name] = widget
                 widget.configure(state=state)
             widget.pack(anchor="w", padx=(16, 0), pady=(0, 4))
+            if name == "base_price":
+                Button(
+                    holder,
+                    text="Price preview",
+                    command=lambda box=widget: self.preview_prices(box),
+                ).pack(anchor="w", padx=(16, 0), pady=(0, 4))
         if settings.all_at_once:
             spinboxes["next_squad_seconds"].configure(state=DISABLED)
         self.setting_blocks.append((draft, spinboxes, how_var))
@@ -700,111 +567,12 @@ class BountyRulesWindow:
             value_menu.configure(width=14, state=state)
             value_menu.pack(anchor="w")
 
-    def apply_styles(self):
-        config = self.pysaic_config
-        colors = config.colors
-        font = (config.font.name, max(config.font.size - 1, 8))
-        small = (config.font.name, max(config.font.size - 2, 8))
-        app_bg = colors.background.app
-        content_bg = colors.background.content
-        text = colors.content.text
-        active = dict(
-            activebackground=colors.background.active_background,
-            activeforeground=colors.background.active_foreground,
-        )
-        for widget in (self.window, self.canvas):
-            widget.configure(background=app_bg)
-        self.status.configure(background=app_bg, font=small)
-        stack = [
-            self.top,
-            self.bottom,
-            self.middle,
-            self.profile_editor,
-            self.body,
-        ]
-        while stack:
-            widget = stack.pop()
-            stack.extend(widget.winfo_children())
-            match widget:
-                case OptionMenu():
-                    widget.configure(
-                        background=content_bg,
-                        foreground=text,
-                        disabledforeground=colors.content.time,
-                        highlightthickness=0,
-                        font=font,
-                        **active,
-                    )
-                    widget["menu"].configure(
-                        background=content_bg,
-                        foreground=text,
-                        font=font,
-                        **active,
-                    )
-                case Button():
-                    widget.configure(
-                        background=app_bg,
-                        foreground=text,
-                        disabledforeground=colors.content.time,
-                        font=font,
-                        **active,
-                    )
-                case Label() if widget is not self.status:
-                    hint = getattr(widget, "is_hint", False)
-                    widget.configure(
-                        background=app_bg,
-                        foreground=colors.content.time if hint else text,
-                        font=small if hint else font,
-                    )
-                case Listbox():
-                    widget.configure(
-                        background=content_bg,
-                        foreground=text,
-                        selectbackground=colors.background.active_background,
-                        selectforeground=colors.background.active_foreground,
-                        disabledforeground=colors.content.time,
-                        font=font,
-                    )
-                case Spinbox():
-                    widget.configure(
-                        background=content_bg,
-                        foreground=text,
-                        insertbackground=text,
-                        buttonbackground=app_bg,
-                        disabledbackground=app_bg,
-                        disabledforeground=colors.content.time,
-                        font=font,
-                    )
-                case Entry():
-                    widget.configure(
-                        background=content_bg,
-                        foreground=text,
-                        insertbackground=text,
-                        font=font,
-                    )
-                case Frame():
-                    widget.configure(background=app_bg)
-                    if getattr(widget, "is_box", False):
-                        widget.configure(
-                            highlightbackground=colors.content.time,
-                            highlightcolor=colors.content.time,
-                        )
-
     # saving
 
     def _save(self, message: str = ""):
         save_profiles(self.pysaic_config, self.profiles, self.active)
         self.save_config()
         self.show_status(message)
-
-    def show_status(self, message: str, warning: bool = False):
-        colors = self.pysaic_config.colors
-        self.status.configure(
-            text=message,
-            foreground=(
-                colors.content.warning if warning else colors.content.text
-            ),
-        )
 
     def _rules_changed(self, rebuild: bool = True):
         """Keep the finished rules; a rule with an empty list waits."""
@@ -1007,84 +775,22 @@ class BountyRulesWindow:
 
     # profiles
 
-    def choose(self, name: str):
-        if name in self.profiles:
-            self.active = name
-            self._save(f"Using {name}.")
-            self.refresh()
+    def preview_prices(self, base_box: Spinbox):
+        """The bounty prices window, showing what squads would cost with
+        this base price."""
+        self.settings_changed()
+        try:
+            base_price = int(base_box.get())
+        except ValueError:
+            base_price = None
+        self.open_prices(base_price)
 
-    def _open_editor(self, mode: str, question: str, initial: str = ""):
-        self.editing = mode
-        self.editor_label.configure(text=question)
-        self.name_var.set(initial)
-        if mode == "delete":
-            self.name_entry.pack_forget()
-        else:
-            self.name_entry.pack(side="left", fill="x", expand=True)
-        self.confirm_button.configure(
-            text="Delete" if mode == "delete" else "OK"
-        )
-        self.profile_editor.pack(side="top", fill="x", after=self.top)
-        self.apply_styles()
-        if mode == "delete":
-            self.cancel_button.focus_set()
-        else:
-            self.name_entry.focus_set()
-            self.name_entry.select_range(0, END)
+    def _copy_profile(self) -> Profile:
+        return self.profile.copy()
 
-    def cancel_edit(self):
-        self.editing = ""
-        self.profile_editor.pack_forget()
-
-    def confirm_edit(self):
-        mode = self.editing
-        if mode == "delete":
-            self.cancel_edit()
-            del self.profiles[self.active]
-            self.active = DEFAULT_PROFILE
-            self._save("Profile deleted. Using Default.")
-            self.refresh()
-            return
-        name = self.name_var.get().strip()
-        initial = self.active if mode == "rename" else ""
-        if not valid_profile_name(name):
-            self.show_status("That name can't be used.", warning=True)
-            return
-        if name in self.profiles and name != initial:
-            self.show_status(f"{name} already exists.", warning=True)
-            return
-        self.cancel_edit()
-        if mode == "new":
-            self.profiles[name] = self.profile.copy()
-            self.active = name
-            self._save(f"{name} made from a copy. You can change it now.")
-        elif mode == "rename" and name != self.active:
-            self.profiles = {
-                (name if old == self.active else old): profile
-                for old, profile in self.profiles.items()
-            }
-            self.active = name
-            self._save(f"Renamed to {name}.")
-        self.refresh()
-
-    def new_profile(self):
-        if len(self.profiles) - 1 >= MAX_PROFILES:  # Default not counted
-            self.show_status(f"Up to {MAX_PROFILES} profiles.", warning=True)
-            return
-        self._open_editor(
-            "new",
-            f"Name for a copy of {self.active} "
-            f"(up to {MAX_PROFILE_NAME} characters)",
-        )
-
-    def rename_profile(self):
-        if not self.read_only:
-            self._open_editor("rename", "New name", self.active)
-
-    def delete_profile(self):
-        if not self.read_only:
-            self._open_editor("delete", f"Delete {self.active}?")
+    def valid_name(self, name) -> bool:
+        return valid_profile_name(name)
 
     def close(self):
         self.settings_changed()  # a value typed but not confirmed yet
-        self.window.destroy()
+        super().close()

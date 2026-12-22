@@ -4,6 +4,8 @@ PlayerA pays rubles to send a hostile squad after PlayerB. PlayerB's game decide
 
 ## Sending a squad (PlayerA)
 
+Only players who can be hunted can hunt: PlayerA needs **Let other players send bounty squads after me** ticked too (see [Being hunted](#being-hunted-playerb)).
+
 ```mermaid
 sequenceDiagram
     actor PlayerA
@@ -12,6 +14,8 @@ sequenceDiagram
 
     PlayerA->>PlayerB: /bounty PlayerB (or right-click, Place bounty)
     Note over PlayerA: Picks where, faction, squad, size, follow
+    PlayerB-->>PlayerA: Would you take this squad yourself?
+    Note over PlayerA: PlayerA's game checks its own<br/>rules, blocked players and prices
     PlayerB-->>PlayerA: Price, and how it was worked out
     Note over PlayerA: The price is good for 1 minute
     PlayerA->>PlayerB: Send
@@ -40,6 +44,8 @@ sequenceDiagram
 
 The price is worked out from these, see [The price](#the-price) below. PlayerA never learns why a contract was refused, or anything about PlayerB's rules.
 
+**Fair play.** Before PlayerB's game names a price, it quietly asks PlayerA's game whether PlayerA would take the same squad from PlayerB, there and then. If PlayerA has bounties off, refuses that squad in their rules or blocked PlayerB, the contract is refused. And once PlayerA has sent a squad, their own tick, **Bounty rules** and **Bounty prices** are locked for 15 minutes, so nobody can send a squad and hide right away. Only the two players ever see this check: nobody else learns who has bounties on.
+
 ## After the contract is accepted
 
 ```mermaid
@@ -64,7 +70,7 @@ Follow squads never give up and are never refunded: they hunt until they are wip
 
 ## The price
 
-PlayerB's game works out the price by multiplying the **base price** (30,000 RU unless PlayerB set their own) by each of these. The Place Bounty window shows every step. The price is never more than 30,000,000 RU.
+PlayerB's game works out the price by multiplying the **base price** (30,000 RU unless PlayerB set their own) by each of these. The Place Bounty window shows every step. The price is never more than 30,000,000 RU. These are the **Default** numbers: PlayerB can change any of them for their own game in **Bounty prices** (see below).
 
 **PlayerB's rank:** tougher targets cost more.
 
@@ -161,7 +167,15 @@ Press **Bounty rules** next to the tick. The built-in **Default** profile keeps 
 | Pause after a squad is gone | 60 min | No new contracts for this long after a squad is wiped out or gives up. |
 | Refund after | 60 min | A squad that hasn't found you by then is called off and PlayerA gets the money back. |
 | Members per wave | 4 | The squad comes in waves this big (3 to 20). |
-| Base price | 30,000 RU | What the price starts from, before rank, faction, map and so on. |
+| Base price | 30,000 RU | What the price starts from, before rank, faction, map and so on. **Price preview** next to it shows what squads would cost. |
+
+### Bounty prices
+
+Press **Bounty prices** under the tick, or **Price preview** next to a base price. At the top a preview shows what a squad after you would cost: pick the squad, its size, the map and Follow, and see the price and every step. Your rank, reputation and faction come from your game.
+
+Below it are all the multipliers from [The price](#the-price) and the price cap. **Default** can't be changed; press **New** for your own copy. Each multiplier can be x0.10 to x10 (rank up to x100) and the cap can only be lowered. They only set what squads sent after *you* cost: PlayerA always sees the full price before paying.
+
+Each profile is a small file in the `bounty_prices` folder next to your PySAIC settings, named after the profile. It holds only numbers, so you can share it, or a mod pack can ship its own. Drop a file there and pick it in the window.
 
 ## How squads behave
 

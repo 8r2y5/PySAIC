@@ -15,6 +15,16 @@ SAICBOUNTY.<ACTION> <version>/<fields...> CTCPs (PRIVMSG):
   sender -> target  CANCEL   1/<contract id>        (sender couldn't pay)
   target -> sender  STATUS   1/<contract id>/<spawned|wiped|despawned>
   target -> sender  REFUND   1/<contract id>/<price>
+  target -> sender  MIRROR   1/<mirror id>/<faction>/<tier>/<size>/<follow>
+  sender -> target  MIRRORED 1/<mirror id>/<1|0>
+
+Mirror check: only players who can be hunted can hunt. Before its first
+OFFER for a squad, the target asks the sender's app whether it would take
+the same squad from the target, here and now (opt-in, rules, blocked
+players, prices; not room or the pause). No yes, no offer. The sender's
+app answers only while it is asking that target for that squad. After
+sending a squad, the sender's own opt-in, rules and prices are locked for
+15 minutes, so it can't send one and hide right away.
 
 Zero trust both ways: the TARGET's app prices every contract from its own
 game's info and decides everything; the sender only pays (once per contract
@@ -60,8 +70,10 @@ from pysaic.use_cases.bounty_protocol.sender import (
     handle_bounty_command,
 )
 from pysaic.use_cases.bounty_protocol.target import (
+    _sender_mirror,
     _target_cancel,
     _target_confirm,
+    _target_mirrored,
     _target_quote,
     bounty_sweep_task,
     dispatch_queued,
@@ -119,7 +131,11 @@ def handle_incoming_ctcp(
         case Action.no:
             _sender_refused(author, fields_, state)
         case Action.accepted:
-            _sender_accepted(author, fields_, state)
+            _sender_accepted(author, fields_, state, config)
+        case Action.mirror:
+            _sender_mirror(author, fields_, state, config)
+        case Action.mirrored:
+            _target_mirrored(author, fields_, state)
         case Action.status:
             _sender_status(author, fields_, state)
         case Action.refund:

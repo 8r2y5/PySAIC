@@ -22,6 +22,8 @@ rules or profiles later never touches it.
 
 import dataclasses
 import logging
+import math
+import time
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Iterable, Optional
@@ -548,6 +550,16 @@ def learn_address(
     ][: MAX_ADDRESSES - len(addresses)]
     addresses.extend(new)
     return bool(new)
+
+
+def locked_seconds(config, now: Optional[float] = None) -> int:
+    """How long my own bounty settings (opt-in, rules, prices) are still
+    locked after I sent a squad; 0 when they can be changed."""
+    until = getattr(config, "bounty_locked_until", 0)
+    if isinstance(until, bool) or not isinstance(until, (int, float)):
+        return 0
+    left = until - (time.time() if now is None else now)
+    return max(0, math.ceil(left))
 
 
 def active_name(config, profiles: dict[str, Profile]) -> str:

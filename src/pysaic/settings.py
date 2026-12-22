@@ -124,6 +124,8 @@ if RES_PATH.exists():
 LOCATIONS_FOR_ENUM_PATH = RES_PATH / "locations.yml"
 FACTIONS_FOR_ENUM_PATH = RES_PATH / "factions.yml"
 THEMES_PATH = PROJECT_PATH / "themes"
+# one file per bounty price profile, easy to share
+BOUNTY_PRICES_PATH = PROJECT_PATH / "bounty_prices"
 # local chat history (messages and who sent them)
 HISTORY_DB_PATH = PROJECT_PATH / "history.db"
 

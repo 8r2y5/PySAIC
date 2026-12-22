@@ -35,6 +35,7 @@ from pysaic.use_cases.bounty_protocol.common import (
     QUOTE_REPLIES_PER_MINUTE,
 )
 from pysaic.use_cases.bounty_protocol.sender import give_up_unanswered
+from pysaic.use_cases.bounty_rules import locked_seconds
 from pysaic.use_cases.bounty_state import ContractStatus, parse_info
 from pysaic.use_cases.tests.test_bounty_state import GOOD_INFO
 
@@ -563,6 +564,16 @@ def contract_from(network, nick, params):
         state=network.target,
         config=network.target.test_config,
     )
+    # their app says yes to the mirror check
+    for mirror_id, pending in list(network.target.bounty.mirrors.items()):
+        if pending.sender_nick == nick:
+            handle_incoming_ctcp(
+                author,
+                f"SAICBOUNTY.MIRRORED 1/{mirror_id}/1",
+                state=network.target,
+                config=network.target.test_config,
+            )
+    network.outgoing.clear()
     quote = next(
         quote
         for quote in network.target.bounty.quotes.values()
@@ -1188,3 +1199,156 @@ def test_who_can_attack(network):
     assert config.bounty_rule_profiles["Mine"]["allowed"] == {
         "Wolf": ["u:wolfpc", "h:1.1.1.1"]
     }
+
+
+# ---------------------------------------------------------------------------
+# mirror check and lock: only players who can be hunted can hunt
+# ---------------------------------------------------------------------------
+
+
+def sent_actions(network):
+    return [
+        ctcp.content.strip("\x01").split(" ")[0] for ctcp in network.outgoing
+    ]
+
+
+def test_sender_must_let_squads_come_after_them(network):
+    network.sender.test_config.bounty_enabled = False
+    bounty(network, "Fox duty veteran")
+    assert "Only players who can be hunted" in network.notices[-1]
+    assert network.outgoing == []
+    assert network.sender.bounty.sent is None
+
+
+def test_mirror_check_asks_the_sender_first(network):
+    handle_bounty_command(
+        "Fox duty veteran 8",
+        state=network.sender,
+        config=network.sender.test_config,
+    )
+    network.deliver("Wolf")  # QUOTE -> MIRROR -> MIRRORED -> OFFER
+    assert network.sender.bounty.sent.contract_id is not None
+    assert not network.target.bounty.mirrors
+    assert len(network.target.bounty.mirror_ok) == 1
+
+
+def test_mirror_refuses_a_sender_whose_rules_refuse_that_squad(network):
+    network.sender.test_config.bounty_rule_profiles["Open"]["rules"] = [
+        {
+            "action": "refuse",
+            "conditions": [
+                {"field": "faction", "operator": "is", "values": ["dolg"]}
+            ],
+        }
+    ]
+    bounty(network, "Fox duty veteran")
+    assert network.notices[-1] in protocol.REFUSALS
+    assert not network.target.bounty.quotes
+    assert network.sender.bounty.sent is None
+
+
+def test_mirror_refuses_a_sender_who_blocked_the_target(network):
+    network.sender.test_config.bounty_rule_profiles["Open"]["blocked"] = {
+        "Fox": []
+    }
+    bounty(network, "Fox duty veteran")
+    assert network.notices[-1] in protocol.REFUSALS
+    assert not network.target.bounty.quotes
+
+
+def test_no_mirror_answer_after_cancel(network):
+    bounty(network, "Fox duty veteran")
+    bounty(network, "cancel")
+    network.target.bounty.last_quote_request.clear()
+    network.target.bounty.mirror_ok.clear()
+    # turned off behind the app's back (a patched or edited config)
+    network.sender.test_config.bounty_enabled = False
+    handle_incoming_ctcp(
+        TARGET,
+        "SAICBOUNTY.MIRROR 1/m1/dolg/veteran/4/0",
+        state=network.sender,
+        config=network.sender.test_config,
+    )
+    assert network.outgoing == [], "not asking Fox now: no answer"
+
+
+def test_a_yes_is_trusted_for_that_squad_for_a_while(network):
+    bounty(network, "Fox duty veteran")
+    bounty(network, "cancel")
+    network.target.bounty.last_quote_request.clear()
+    handle_bounty_command(
+        "Fox duty veteran",
+        state=network.sender,
+        config=network.sender.test_config,
+    )
+    network.deliver("Wolf")
+    assert network.sender.bounty.sent.contract_id is not None
+    bounty(network, "cancel")
+    network.target.bounty.last_quote_request.clear()
+    handle_bounty_command(
+        "Fox duty alpha",
+        state=network.sender,
+        config=network.sender.test_config,
+    )
+    assert sent_actions(network) == ["SAICBOUNTY.QUOTE"]
+    network.deliver("Wolf")
+    assert network.target.bounty.mirror_ok, "a new squad is asked again"
+
+
+def test_mirror_is_answered_only_to_the_one_i_ask(network):
+    handle_bounty_command(
+        "Fox duty veteran",
+        state=network.sender,
+        config=network.sender.test_config,
+    )
+    network.outgoing.clear()
+    stranger = IrcUser("Bear", "bearpc", "3.3.3.3")
+    for author, squad in (
+        (stranger, "dolg/veteran/4/0"),
+        (TARGET, "dolg/alpha/4/0"),  # not the squad I asked for
+        (TARGET, "dolg/veteran/99/0"),
+        (TARGET, "zombied/veteran/4/0"),
+    ):
+        handle_incoming_ctcp(
+            author,
+            f"SAICBOUNTY.MIRROR 1/m1/{squad}",
+            state=network.sender,
+            config=network.sender.test_config,
+        )
+    assert network.outgoing == []
+
+
+def test_mirrored_from_someone_else_is_ignored(network):
+    handle_bounty_command(
+        "Fox duty veteran",
+        state=network.sender,
+        config=network.sender.test_config,
+    )
+    ctcp = network.outgoing.pop(0)
+    handle_incoming_ctcp(
+        SENDER,
+        ctcp.content.strip("\x01"),
+        state=network.target,
+        config=network.target.test_config,
+    )
+    (mirror_id,) = network.target.bounty.mirrors
+    network.outgoing.clear()
+    handle_incoming_ctcp(
+        IrcUser("Wolf", "otherpc", "4.4.4.4"),
+        f"SAICBOUNTY.MIRRORED 1/{mirror_id}/1",
+        state=network.target,
+        config=network.target.test_config,
+    )
+    assert network.outgoing == []
+    assert mirror_id in network.target.bounty.mirrors
+
+
+def test_sending_a_squad_locks_my_settings(network):
+    before = time.time()
+    bounty(network, "Fox duty veteran")
+    bounty(network, "confirm")
+    network.pay.assert_called_once()
+    locked_until = network.sender.test_config.bounty_locked_until
+    assert before + 15 * 60 <= locked_until <= time.time() + 15 * 60
+    assert locked_seconds(network.sender.test_config) > 14 * 60
+    assert not getattr(network.target.test_config, "bounty_locked_until", 0)

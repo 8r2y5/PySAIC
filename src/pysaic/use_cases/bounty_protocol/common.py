@@ -62,6 +62,18 @@ QUOTE_MIN_GAP_SECONDS = 3
 MAX_QUOTES = 20
 
 
+# mirror check: before offering, the target asks the sender's app whether
+# it would take the same squad itself; only players who can be hunted can
+# hunt. An answer is waited for this long, a yes is trusted this long.
+MIRROR_SECONDS = 10
+MIRROR_OK_SECONDS = 120
+MAX_MIRRORS = 20
+
+
+# after sending a squad, my own opt-in, rules and prices stay as they are
+LOCK_SECONDS = 15 * 60
+
+
 # the next map isn't known yet: priced as an ordinary (wild) map
 NEXT_MAP_PRICE_ID = ""
 
@@ -129,6 +141,8 @@ class Action(StrEnum):
     cancel = "CANCEL"
     status = "STATUS"
     refund = "REFUND"
+    mirror = "MIRROR"
+    mirrored = "MIRRORED"
 
 
 @dataclass(frozen=True)
@@ -165,6 +179,20 @@ class Quote:
     facts: ContractFacts
     # the cache it was priced from: a new full PUT voids it
     info_received_at: float
+    expires_at: float
+
+
+@dataclass
+class PendingMirror:
+    """An offer held back until the sender's app answers MIRROR."""
+
+    sender_nick: str
+    sender_user: str
+    squad: tuple
+    quote: Quote
+    # OFFER fields after the request id: contract id, price, breakdown, base
+    offer: tuple
+    request_id: str
     expires_at: float
 
 
@@ -206,6 +234,10 @@ class BountyBook:
     last_quote_request: dict[str, float] = field(default_factory=dict)
     # when I answered quotes in the last minute (QUOTE_REPLIES_PER_MINUTE)
     quote_replies: list[float] = field(default_factory=list)
+    # mirror id -> offer waiting for MIRRORED; (user, squad) -> trusted
+    # until (a yes from that sender for that squad)
+    mirrors: dict[str, PendingMirror] = field(default_factory=dict)
+    mirror_ok: dict[tuple, float] = field(default_factory=dict)
     sent: Optional[SentRequest] = None
     paid: dict[str, PaidContract] = field(default_factory=dict)
     _store: Optional[BountyContractStore] = None

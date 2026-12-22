@@ -30,6 +30,7 @@ from pysaic.history.types import HistoryRow, MessageType
 from pysaic.settings import APP_IDENTITY, DEBUG
 from pysaic.state import State
 from pysaic.ui.block_list_window import BlockListWindow
+from pysaic.ui.bounty_prices_window import BountyPricesWindow
 from pysaic.ui.bounty_rules_window import BountyRulesWindow
 from pysaic.ui.constants import WM_DELETE_WINDOW
 from pysaic.ui.history.export_window import (
@@ -341,6 +342,33 @@ class App(Tk):
             suggest_nicks=lambda prefix, limit: (
                 self.pysaic_state.history.author_suggestions(prefix, limit)
             ),
+            open_prices=self.open_bounty_prices,
+        )
+
+    def open_bounty_prices(self, base_price: int | None = None):
+        """Open the bounty prices (a new one, so a Price preview from a rule
+        shows that rule's base price)."""
+        if self._window_open(self.bounty_prices_window):
+            self.bounty_prices_window.close()
+        self.bounty_prices_window = BountyPricesWindow(
+            self,
+            self.pysaic_config,
+            save_config=self.pysaic_config.save_config,
+            player=self._bounty_player,
+            base_price=base_price,
+        )
+
+    def _bounty_player(self):
+        """My game's rank, reputation and real faction for the price
+        preview, None while the game is away."""
+        state = self.pysaic_state
+        if not state.is_game_running:
+            return None
+        info = state.bounty_info
+        return (
+            state.player.rank,
+            state.player.reputation,
+            info.base_faction if info is not None else None,
         )
 
     def refresh_block_list(self):
@@ -524,6 +552,7 @@ class App(Tk):
         self.export_window: ExportWindow | None = None
         self.block_list_window: BlockListWindow | None = None
         self.bounty_rules_window: BountyRulesWindow | None = None
+        self.bounty_prices_window: BountyPricesWindow | None = None
 
         channels_and_option_section = Frame(
             right_top_frame,
@@ -965,6 +994,8 @@ class App(Tk):
             self.block_list_window.apply_styles()
         if self._window_open(self.bounty_rules_window):
             self.bounty_rules_window.apply_styles()
+        if self._window_open(self.bounty_prices_window):
+            self.bounty_prices_window.apply_styles()
         if self._options_window:
             self._options_window.update_colors()
 

@@ -494,6 +494,11 @@ class Config:
     bounty_rule_profiles: dict = ConfigField(default_factory=dict)
     # the profile in use, "" = the built-in Default
     bounty_rule_profile: str = ConfigField(default="")
+    # the price profile in use (a file in bounty_prices), "" = Default
+    bounty_price_profile: str = ConfigField(default="")
+    # after I send a squad my own bounty settings stay as they are until
+    # then (time.time()), so I can't send one and hide right away
+    bounty_locked_until: float = ConfigField(default=0.0)
 
     @classmethod
     def load_config(cls):
