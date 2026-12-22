@@ -1,6 +1,7 @@
 import logging
 
 from pysaic.controllers.game import add_channel_message_to_game
+from pysaic.entities import ChatUser
 from pysaic.enums import FactionsEnum, HistoryMessageEnum
 from pysaic.history.types import MessageType
 from pysaic.settings import END_OF_ACTOR_CHARACTER, START_OF_ACTOR_CHARACTER
@@ -94,6 +95,8 @@ class AddMessageUseCase(UiUseCase):
             author, faction_actor, content = (
                 self._get_death_message_author_and_content()
             )
+            user = self._death_reporter(author, faction_actor)
+            faction_actor = get_faction_actor(user)
         else:
             author, content = self.event.author.nick, normalize_content(
                 self.event.content
@@ -103,13 +106,14 @@ class AddMessageUseCase(UiUseCase):
             except KeyError:
                 faction_actor = FactionsEnum.Anonymous.value
 
-        user = self.state.player.create_chat_user()
-        if author != self.state.nick:
-            user = self.chat_users.get(author, user)
-            user.name = author
-            user.avatar = calculate_icon_based_on_faction_and_name(
-                faction_actor, author
-            )
+            if author == self.state.nick:
+                user = self.state.player.create_chat_user()
+            else:
+                user = self.chat_users.get(author) or ChatUser(author)
+                user.name = author
+                user.avatar = calculate_icon_based_on_faction_and_name(
+                    faction_actor, author
+                )
 
         self.state.add_message(HistoryMessageEnum.channel, user, content)
 
@@ -120,11 +124,23 @@ class AddMessageUseCase(UiUseCase):
             reputation_author=user.reputation,
             rank_author=user.rank,
             highlight=str(self.state.nick in self.event.content),
-            user_type=parsed_mode_to_name(
-                user.irc_mode if not self._is_death_message else ""
-            ),
+            user_type=parsed_mode_to_name(user.irc_mode),
             content=content,
         )
+
+    @staticmethod
+    def _death_reporter(name: str, faction_actor: str) -> ChatUser:
+        """
+        The made-up stalker who reports a death. Must not be based on us or
+        on a real player: the message can be sent to the game again later
+        (history, missed messages) with everything this user carries.
+        """
+        try:
+            faction = FactionsEnum(faction_actor)
+        except ValueError:
+            # the text comes from other players, it can be anything
+            faction = FactionsEnum.Anonymous
+        return ChatUser(name, faction=faction)
 
     def _get_death_message_author_and_content(self):
         author = self.event.content.split(START_OF_ACTOR_CHARACTER, 1)[0]

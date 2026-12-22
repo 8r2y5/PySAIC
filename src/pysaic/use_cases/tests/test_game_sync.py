@@ -13,15 +13,28 @@ import pytest
 
 from pysaic.config import Config
 from pysaic.controllers.game import add_to_crc_input_file
-from pysaic.entities import ChatUser, IncomingQueue, OutgoingQueue
-from pysaic.enums import HistoryMessageEnum
+from pysaic.entities import (
+    ChatUser,
+    IncomingMessage,
+    IncomingQueue,
+    IrcUser,
+    OutgoingQueue,
+)
+from pysaic.enums import FactionsEnum, HistoryMessageEnum
 from pysaic.script_reader.entities import Handshake
 from pysaic.script_reader.handlers import _handle_away
-from pysaic.settings import MISSED_MESSAGES_POPUP_LIMIT
+from pysaic.settings import (
+    END_OF_ACTOR_CHARACTER,
+    MISSED_MESSAGES_POPUP_LIMIT,
+    START_OF_ACTOR_CHARACTER,
+)
 from pysaic.state import State
 from pysaic.ui.app import App
+from pysaic.use_cases.avatar import calculate_icon_based_on_faction_and_name
 from pysaic.use_cases.game import GameHandshakeUseCase
 from pysaic.use_cases.game_sync import send_history_to_game, sync_game
+from pysaic.use_cases.irc_mode_to_user_type import parsed_mode_to_name
+from pysaic.use_cases.ui.add_message import AddMessageUseCase
 
 
 @pytest.fixture
@@ -134,6 +147,52 @@ def test_other_peoples_messages_from_the_gap_are_shown_as_new(state):
     assert lines[3].startswith("Query/14:03/")
     assert "/ann/" in lines[3] and lines[3].endswith("/me/dm")
     assert state.game_away_since is None
+
+
+def _receive_death_report(state, faction_actor):
+    content = (
+        f"Seva Dynamite{START_OF_ACTOR_CHARACTER}{faction_actor}"
+        f"{END_OF_ACTOR_CHARACTER}me died in Dark Valley"
+    )
+    message = IncomingMessage(
+        author=IrcUser("me", None, None), target="#crcr", content=content
+    )
+    # only the part that talks to the game, no app window
+    AddMessageUseCase(
+        state, state.config, Mock(), message
+    )._add_channel_message_to_game()
+
+
+@pytest.mark.parametrize("missed", [False, True])
+def test_our_death_report_carries_nothing_of_us(state, missed):
+    # we are an operator from another faction than the made-up reporter
+    state.player.faction = FactionsEnum.Bandit
+    state.player.irc_mode = "@"
+    if missed:
+        state.game_away_since = datetime.now()
+
+    _receive_death_report(state, "actor_stalker")
+    if missed:
+        send_history_to_game(state)
+
+    (line,) = [line for line in _lines(state) if line.startswith("Message/")]
+    fields = line.split("/")
+    assert fields[2:5] == [
+        "actor_stalker",
+        "Seva Dynamite",
+        calculate_icon_based_on_faction_and_name(
+            "actor_stalker", "Seva Dynamite"
+        ),
+    ]
+    assert fields[5:7] == ["Unknown", "unknown"]
+    assert fields[8] == parsed_mode_to_name("")
+
+
+def test_death_report_with_a_made_up_faction_is_anonymous(state):
+    _receive_death_report(state, "actor_nonsense")
+
+    (line,) = _lines(state)
+    assert line.split("/")[2] == FactionsEnum.Anonymous.value
 
 
 def test_our_dm_history_line_carries_our_avatar(state):
