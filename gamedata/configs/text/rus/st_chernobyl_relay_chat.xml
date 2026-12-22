@@ -308,4 +308,37 @@
 	<string id="pysaic_bounty_cancel">
 		<text>Отмена</text>
 	</string>
+	<string id="pysaic_bounty_pda_title">
+		<text>Заказ</text>
+	</string>
+	<string id="pysaic_bounty_pda_price_1">
+		<text>Кто-то назначил цену за голову: %s. Заказчик ждёт результата.</text>
+	</string>
+	<string id="pysaic_bounty_pda_price_2">
+		<text>Новый заказ: %s. Половина сейчас, половина после дела.</text>
+	</string>
+	<string id="pysaic_bounty_pda_price_3">
+		<text>Цель: %s. Кто платит, не спрашивай, просто принеси доказательство.</text>
+	</string>
+	<string id="pysaic_bounty_pda_price_4">
+		<text>%s нажил себе не того врага. Нас послали рассчитаться.</text>
+	</string>
+	<string id="pysaic_bounty_pda_price_5">
+		<text>Цель: %s. Не торопись, но без результата не возвращайся.</text>
+	</string>
+	<string id="pysaic_bounty_pda_paid_1">
+		<text>%s заплатил за голову: %s. Не подведите.</text>
+	</string>
+	<string id="pysaic_bounty_pda_paid_2">
+		<text>Заказчик: %s. Цель: %s. Деньги уже переведены.</text>
+	</string>
+	<string id="pysaic_bounty_pda_paid_3">
+		<text>%s хочет смерти: %s. Заплатил щедро, доделайте работу.</text>
+	</string>
+	<string id="pysaic_bounty_pda_paid_4">
+		<text>Напоминание от %s: заказ на %s в силе. Без оправданий.</text>
+	</string>
+	<string id="pysaic_bounty_pda_paid_5">
+		<text>%s снова спрашивает про %s. Закончите, пока он не нашёл других.</text>
+	</string>
 </string_table>

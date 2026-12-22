@@ -11,9 +11,13 @@ import inject
 
 from pysaic.config import Config
 from pysaic.controllers import game as game_controller
+from pysaic.crc_strings.use_case import random_name_based_on_faction
 from pysaic.entities import IrcUser
+from pysaic.enums import RankEnum, ReputationEnum
 from pysaic.state import State
+from pysaic.use_cases.avatar import calculate_icon_based_on_faction_and_name
 from pysaic.use_cases.bounty import FACTION_NAMES, TIERS
+from pysaic.use_cases.bounty_notes import Order, write_notes
 from pysaic.use_cases.bounty_penalty import punished
 from pysaic.use_cases.bounty_price_profiles import active_tables
 from pysaic.use_cases.bounty_pricing import (
@@ -30,6 +34,7 @@ from pysaic.use_cases.bounty_protocol.common import (
     MIRROR_OK_SECONDS,
     MIRROR_SECONDS,
     NEXT_MAP_PRICE_ID,
+    NICK_PATTERN,
     NO_MAP,
     PAY_SECONDS,
     QUOTE_MIN_GAP_SECONDS,
@@ -42,7 +47,8 @@ from pysaic.use_cases.bounty_protocol.common import (
     PendingMirror,
     Quote,
     QuoteAsk,
-    _info,
+    _faction_name,
+    _map_name,
     _send,
     book,
     flavour_line,
@@ -649,6 +655,8 @@ def dispatch_queued(state: State, config: Config) -> None:
             f"{int(contract.follow)}/{contract.map_rules}/"
             f"{contract.wave_size}"
         )
+        if NICK_PATTERN.match(contract.sender_nick):
+            line += f"/{contract.sender_nick}"  # for the last hunter's PDA
         if game_controller.send_bounty_line_to_game(line) is False:
             return
         store.set_status(contract.contract_id, ContractStatus.active)
@@ -737,7 +745,11 @@ def handle_game_status(rest: str, state: State, config: Config) -> None:
                     contract.faction, state.nick, state.player.location.name
                 )
             ):
-                _info(line)
+                _later(
+                    ARRIVAL_NEWS_SECONDS, _squad_news, state, contract, line
+                )
+            if first_spawn:
+                _send_pda_notes(state, contract)
             if tail.split("/")[1:2] == ["1"]:  # first wave only
                 _send(
                     state,
@@ -761,6 +773,55 @@ def handle_game_status(rest: str, state: State, config: Config) -> None:
         case "Failed":
             _cancel_with_refund(state, contract)
             dispatch_queued(state, config)
+        case "Killed":
+            # the squad got me: now I may learn who paid for it
+            _squad_news(
+                state,
+                contract,
+                f"They got you. {contract.sender_nick} paid for that squad.",
+            )
+            _send(
+                state,
+                contract.sender_nick,
+                Action.status,
+                contract_id,
+                "killed",
+            )
+
+
+def _send_pda_notes(state: State, contract: BountyContract):
+    """The notes the game puts on the PDAs of hunters who die."""
+    info = state.bounty_info
+    standing = info.standings.get(contract.faction) if info else None
+    map_id = state.player.location.name
+    attacker = contract.sender_nick
+    order = Order(
+        faction=contract.faction,
+        relation=standing.name if standing else "neutral",
+        tier=contract.tier,
+        mode=str(contract.mode),
+        follow=contract.follow,
+        tags={
+            "$target": state.nick,
+            "$attacker": attacker,
+            "$map": _map_name(map_id) if known_map_id(map_id) else "the Zone",
+            "$faction": _faction_name(contract.faction),
+            "$target_faction": (
+                _faction_name(info.base_faction) if info else "stalker"
+            ),
+            "$size": str(contract.size),
+            "$price": f"{contract.price:,} RU",
+        },
+    )
+    hunter_notes, last_note = write_notes(order)
+    if not NICK_PATTERN.match(attacker):
+        last_note = None  # the game's own note then
+    for kind, text in [("hunter", note) for note in hunter_notes] + (
+        [("last", last_note)] if last_note else []
+    ):
+        game_controller.send_bounty_line_to_game(
+            f"Bounty/Note/{contract.contract_id}/{kind}/{text}"
+        )
 
 
 def _pay_bounty_reward(state: State, contract: BountyContract):
@@ -771,9 +832,51 @@ def _pay_bounty_reward(state: State, contract: BountyContract):
         str(state.player.rank),
         str(contract.price),
     )
-    _info(
-        f"You wiped out the squad {contract.sender_nick} sent: "
-        f"{contract.price:,} RU bounty is yours."
+    _squad_news(
+        state,
+        contract,
+        f"You wiped them out. {contract.sender_nick} paid for that squad: "
+        f"{contract.price:,} RU is yours.",
+    )
+    book(state).informants.pop(contract.contract_id, None)
+
+
+# the news that a squad is out comes a little after its first wave
+ARRIVAL_NEWS_SECONDS = 5
+
+
+def _later(seconds: float, callback, *args):
+    """Runs callback after a while on the app's event loop (right away
+    when there is none, e.g. in tests)."""
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        callback(*args)
+        return
+    loop.call_later(seconds, callback, *args)
+
+
+def _squad_news(state: State, contract: BountyContract, text: str):
+    """News about a squad on me, in my game only, like a death report: a
+    made-up stalker of the hired faction tells it, never PySAIC itself.
+    Who paid for the squad is only said at the end (wiped out or killed
+    me)."""
+    actor = f"actor_{contract.faction}"
+    informants = book(state).informants
+    if contract.contract_id not in informants:
+        while len(informants) >= MAX_QUOTES:
+            del informants[next(iter(informants))]
+        informants[contract.contract_id] = random_name_based_on_faction(actor)
+    author = informants[contract.contract_id]
+    game_controller.add_channel_message_to_game(
+        faction_actor=actor,
+        author=author,
+        icon_id=calculate_icon_based_on_faction_and_name(actor, author),
+        reputation_author=str(ReputationEnum.unknown),
+        rank_author=str(RankEnum.unknown),
+        highlight="True",
+        user_type="",
+        content=text,
     )
 
 

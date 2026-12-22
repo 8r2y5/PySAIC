@@ -36,6 +36,7 @@ from pysaic.use_cases.bounty_protocol import (
     handle_game_status,
     handle_incoming_ctcp,
 )
+from pysaic.use_cases.bounty_protocol import target as target_module
 from pysaic.use_cases.bounty_protocol.common import (
     NO_ANSWER_SECONDS,
     QUOTE_REPLIES_PER_MINUTE,
@@ -97,6 +98,7 @@ class Network:
         self.outgoing = []
         self.notices = []
         self.lines_to_game = []
+        self.game_news = []  # (author, text) shown in my game only
 
     def queue(self):
         queue = Mock()
@@ -145,6 +147,18 @@ def network(tmp_path):
         ),
         patch.object(game_controller, "remove_money_from_player") as pay,
         patch.object(game_controller, "add_money_to_user") as refund,
+        patch.object(
+            game_controller,
+            "add_channel_message_to_game",
+            side_effect=lambda **line: net.game_news.append(
+                (line["author"], line["content"])
+            ),
+        ),
+        patch.object(
+            target_module,
+            "random_name_based_on_faction",
+            side_effect=lambda actor: f"Petro of {actor}",
+        ),
     ):
         net.pay = pay
         net.refund = refund
@@ -181,7 +195,7 @@ def test_full_contract(network):
     assert contract.sender_user == "wolfpc"
     assert network.lines_to_game == [
         f"Bounty/Spawn/{contract.contract_id}/dolg/veteran/8/current/"
-        f"{contract.map_id}/0/3/0/-/4"
+        f"{contract.map_id}/0/3/0/-/4/Wolf"
     ]
     assert not any("put a bounty" in text for text in network.notices)
 
@@ -198,9 +212,9 @@ def test_full_contract(network):
         config=network.target.test_config,
     )
     network.deliver("Fox")
-    assert "the squad found them" in network.notices[-3]
+    assert "the squad found them" in network.notices[-2]
     # the target earns the price for wiping the squad out
-    assert "bounty is yours" in network.notices[-2]
+    assert "RU is yours" in network.game_news[-1][1]
     network.refund.assert_called_once_with(
         "Wolf", "Neutral", "experienced", str(price)
     )
@@ -269,7 +283,7 @@ def test_default_profile_keeps_squads_out_of_rostok_later(network):
     network.target.test_config.bounty_rule_profiles = {}
     bounty(network, "Fox duty veteran follow")
     bounty(network, "confirm")
-    assert network.lines_to_game[-1].endswith("/1/r&is:l05_bar/4")
+    assert network.lines_to_game[-1].endswith("/1/r&is:l05_bar/4/Wolf")
 
 
 def test_squad_size_rule(network):
@@ -625,7 +639,7 @@ def test_modes_reach_the_game(network, where, mode, map_id, follow):
     assert contract.follow == bool(follow)
     assert network.lines_to_game == [
         f"Bounty/Spawn/{contract.contract_id}/dolg/veteran/8/{mode}/"
-        f"{map_id}/0/3/{follow}/-/4"
+        f"{map_id}/0/3/{follow}/-/4/Wolf"
     ]
 
 
@@ -656,7 +670,7 @@ def test_every_contract_goes_to_the_game_at_once(network):
         for contract in contracts
     )
     assert all(
-        line.endswith(("/3/1/-/4", "/3/0/-/4"))
+        line.endswith(("/3/1/-/4/Wolf", "/3/1/-/4/Bear", "/3/0/-/4/Cat"))
         for line in network.lines_to_game
     )
     handle_game_status(
@@ -911,10 +925,11 @@ def test_flavour_for_both_sides(network):
                 state=network.target,
                 config=network.target.test_config,
             )
+    # the sender in the chat, the target in its game from a made-up stalker
     flavour = [text for text in network.notices if text.startswith("The ")]
-    assert flavour == [
-        "The Duty came for Fox in Yantar.",
-        "The Duty came for Fox in Cordon.",
+    assert flavour == ["The Duty came for Fox in Yantar."]
+    assert network.game_news == [
+        ("Petro of actor_dolg", "The Duty came for Fox in Cordon.")
     ]
 
 
@@ -987,7 +1002,7 @@ def test_map_rules_go_to_the_game_and_stay_locked(network):
     bounty(network, "confirm")
     contract = next(iter(network.target.bounty.store.open_contracts()))
     assert contract.map_rules == "r&is:l02_garbage"
-    assert network.lines_to_game[-1].endswith("/0/3/1/r&is:l02_garbage/4")
+    assert network.lines_to_game[-1].endswith("/0/3/1/r&is:l02_garbage/4/Wolf")
     # later changes don't touch an accepted contract
     set_rules(network.target, [("map", "is", ["zaton"])])
     network.target.test_config.bounty_enabled = False
@@ -1001,7 +1016,7 @@ def test_one_squad_after_another(network):
     )
     bounty(network, "Fox duty veteran")
     bounty(network, "confirm")
-    assert network.lines_to_game[-1].endswith("/0/1/0/-/4")
+    assert network.lines_to_game[-1].endswith("/0/1/0/-/4/Wolf")
 
 
 def test_next_squad_waits_for_the_gap(network, monkeypatch):
@@ -1196,7 +1211,7 @@ def test_wave_size_goes_to_the_game(network):
     use_settings(network.target.test_config, wave_size=10)
     bounty(network, "Fox duty veteran 20")
     bounty(network, "confirm")
-    assert network.lines_to_game[-1].endswith("/-/10")
+    assert network.lines_to_game[-1].endswith("/-/10/Wolf")
 
 
 def test_who_can_attack(network):
@@ -1649,3 +1664,90 @@ def test_unknown_refund_is_answered_but_pays_nothing(network):
     network.refund.assert_not_called()
     (answer,) = network.outgoing
     assert "REFUNDED 1/abc123" in answer.content
+
+
+def test_kill_is_news_for_the_sender_only(network):
+    bounty(network, "Fox duty veteran follow")
+    bounty(network, "confirm")
+    contract = only_contract(network)
+    network.notices.clear()
+    handle_game_status(
+        f"Killed/{contract.contract_id}",
+        state=network.target,
+        config=network.target.test_config,
+    )
+    assert network.notices == []  # nothing from PySAIC for the target
+    assert network.game_news[-1] == (
+        "Petro of actor_dolg",
+        "They got you. Wolf paid for that squad.",
+    )
+    network.deliver("Fox")
+    assert network.notices == ["Your bounty on Fox: the squad got them."]
+    # the squad keeps hunting: a later wipe still reaches the sender
+    handle_game_status(
+        f"Wiped/{contract.contract_id}",
+        state=network.target,
+        config=network.target.test_config,
+    )
+    network.notices.clear()
+    network.deliver("Fox")
+    assert network.notices == ["Your bounty on Fox: the squad was wiped out."]
+
+
+def test_the_target_learns_who_paid_only_at_the_end(network):
+    bounty(network, "Fox duty veteran")
+    bounty(network, "confirm")
+    contract = only_contract(network)
+    network.notices.clear()
+    handle_game_status(
+        f"Spawned/{contract.contract_id}/1/4",
+        state=network.target,
+        config=network.target.test_config,
+    )
+    handle_game_status(
+        f"Wiped/{contract.contract_id}",
+        state=network.target,
+        config=network.target.test_config,
+    )
+    assert network.notices == []
+    (arrival_author, arrival), (end_author, end) = network.game_news
+    assert arrival_author == end_author == "Petro of actor_dolg"
+    assert "Wolf" not in arrival
+    assert end == (
+        f"You wiped them out. Wolf paid for that squad: "
+        f"{contract.price:,} RU is yours."
+    )
+
+
+def test_pda_notes_go_to_the_game_when_the_squad_arrives(network):
+    bounty(network, "Fox duty veteran")
+    bounty(network, "confirm")
+    contract = only_contract(network)
+    network.lines_to_game.clear()
+    for _ in range(2):  # only on the first spawn
+        handle_game_status(
+            f"Spawned/{contract.contract_id}/1/4",
+            state=network.target,
+            config=network.target.test_config,
+        )
+    prefix = f"Bounty/Note/{contract.contract_id}/"
+    notes = [line for line in network.lines_to_game if line.startswith(prefix)]
+    hunters = [line for line in notes if line.startswith(prefix + "hunter/")]
+    (last,) = [line for line in notes if line.startswith(prefix + "last/")]
+    assert len(hunters) == 3
+    assert not any("Wolf" in line or "$" in line for line in hunters)
+    assert "Wolf" in last and "$" not in last
+
+
+def test_a_broken_sender_nick_is_left_off_the_spawn_line(network):
+    bounty(network, "Fox duty veteran")
+    bounty(network, "confirm")
+    contract = only_contract(network)
+    contract.status = ContractStatus.accepted  # as if not sent yet
+    contract.sender_nick = "Wo/lf"  # e.g. an edited contracts file
+    network.lines_to_game.clear()
+    protocol.dispatch_queued(
+        state=network.target, config=network.target.test_config
+    )
+    (line,) = network.lines_to_game
+    assert line.endswith("/-/4")

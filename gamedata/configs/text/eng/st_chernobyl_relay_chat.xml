@@ -430,4 +430,37 @@
 	<string id="pysaic_bounty_cancel">
 		<text>Cancel</text>
 	</string>
+	<string id="pysaic_bounty_pda_title">
+		<text>Contract</text>
+	</string>
+	<string id="pysaic_bounty_pda_price_1">
+		<text>Somebody put a price on %s's head. The client wants it done.</text>
+	</string>
+	<string id="pysaic_bounty_pda_price_2">
+		<text>New contract: %s. Half the money now, half when it's done.</text>
+	</string>
+	<string id="pysaic_bounty_pda_price_3">
+		<text>The job is %s. Don't ask who's paying, just bring proof.</text>
+	</string>
+	<string id="pysaic_bounty_pda_price_4">
+		<text>%s has made the wrong enemy. We're the ones sent to collect.</text>
+	</string>
+	<string id="pysaic_bounty_pda_price_5">
+		<text>Target: %s. Take your time, but don't come back empty-handed.</text>
+	</string>
+	<string id="pysaic_bounty_pda_paid_1">
+		<text>%s paid for %s's head. Don't let them down.</text>
+	</string>
+	<string id="pysaic_bounty_pda_paid_2">
+		<text>Client: %s. Target: %s. Money's already in the account.</text>
+	</string>
+	<string id="pysaic_bounty_pda_paid_3">
+		<text>%s wants %s dead and paid well for it. Finish the job.</text>
+	</string>
+	<string id="pysaic_bounty_pda_paid_4">
+		<text>Reminder from %s: the contract on %s still stands. No excuses.</text>
+	</string>
+	<string id="pysaic_bounty_pda_paid_5">
+		<text>%s is asking about %s again. Get it done before they find someone else.</text>
+	</string>
 </string_table>

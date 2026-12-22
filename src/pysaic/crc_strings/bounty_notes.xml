@@ -1,0 +1,173 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+	Contract notes found on the PDAs of dead bounty hunters.
+	PySAIC writes a few when the squad arrives; every hunter who dies drops a
+	PDA with one of them. Notes with $attacker name who paid, so they only go
+	on the last hunter alive (whose death wipes out the squad). The others
+	never name them.
+
+	Add your own in bounty_notes_custom.xml next to this file (same layout),
+	they are used together with these.
+
+	Limit a note with any of these (several values with commas, none = any):
+		faction   hired faction: stalker, bandit, csky, dolg, freedom, killer,
+		          army, ecolog, monolith, renegade, greh, isg
+		relation  how the hired faction sees the target in their game:
+		          own (same faction), friendly, neutral, hostile
+		tier      novice, advanced, veteran, alpha
+		mode      where the squad was told to wait: current (the target's
+		          map), next (the target's next map), map (a chosen map)
+		follow    yes (keeps chasing across maps) or no
+	Notes made for the order come up more often than general ones.
+
+	Tags:
+		$target          the hunted player
+		$attacker        who paid (only on the last hunter's note)
+		$map             the map the squad hunts on
+		$faction         the hired faction, like "Duty"
+		$target_faction  the target's faction, like "Loners"
+		$size            how many hunters were sent
+		$price           what the contract cost, like "120,000 RU"
+		$crime           one of the <crime> lines below, picked once per contract
+-->
+<root>
+	<eng>
+		<!-- what the target supposedly did -->
+		<crime>sold out a patrol to the bandits</crime>
+		<crime>shot a man in the back over an artifact</crime>
+		<crime>robbed a wounded stalker and left him for the dogs</crime>
+		<crime>led a group into an anomaly field and walked out alone</crime>
+		<crime>talked too much to the wrong people</crime>
+		<crime>owes money to everybody between Cordon and the Bar</crime>
+		<crime>sold fake maps of the anomalies</crime>
+		<crime>stole a stash that wasn't theirs</crime>
+		<crime>killed a trader's courier</crime>
+		<crime>ratted out a smuggling route to the military</crime>
+		<crime>took payment twice for the same job</crime>
+		<crime>left their own squad to die in an emission</crime>
+		<crime>sold watered vodka as medicine</crime>
+		<crime>looted a grave in Dead City</crime>
+		<crime>shot first at a peaceful camp</crime>
+
+		<!-- any hunter, any order -->
+		<note>Somebody put a price on $target's head. The client wants it done.</note>
+		<note>New contract: $target. Half the money now, half when it's done.</note>
+		<note>The job is $target. Don't ask who's paying, just bring proof.</note>
+		<note>$target made the wrong enemy. We're the ones sent to collect.</note>
+		<note>Target: $target. Take your time, but don't come back empty-handed.</note>
+		<note>$size of us for one stalker. If $target walks away from this, none of us drink at the Bar again.</note>
+		<note>$price for one head. Somebody really hates $target.</note>
+		<note>Word is $target $crime. Not our business why. Our business is the money.</note>
+		<note>Photo attached. Face is blurry, but $target walks like a tourist. You'll know.</note>
+		<note>Don't let $target talk. They always try to talk.</note>
+		<note>Remember: no trophies, no selfies. Just $target, dead, and we go home.</note>
+		<note>If you're reading this, I'm dead and $target is still breathing. Finish it.</note>
+		<note>Wife thinks I'm on a scientific expedition. If I don't come back, tell her it was the anomalies, not $target.</note>
+		<note>Rumour says $target $crime. Rumour also pays well.</note>
+		<note>Contract on $target is clean. No family, no friends who'd come asking. Make it quick.</note>
+
+		<!-- the last hunter: names who paid -->
+		<note>$attacker paid for $target's head. Don't let them down.</note>
+		<note>Client: $attacker. Target: $target. Money's already in the account.</note>
+		<note>$attacker wants $target dead and paid well for it. Finish the job.</note>
+		<note>Reminder from $attacker: the contract on $target still stands. No excuses.</note>
+		<note>$attacker is asking about $target again. Get it done before they find someone else.</note>
+		<note>I got info from $attacker: $target $crime. That's all we need to know.</note>
+		<note>$attacker paid $price for this. If we fail, they'll put a price on us next.</note>
+		<note>Message from $attacker: "Make it slow." Ignore that part. Just make it happen.</note>
+		<note>Between us: $attacker paid too much for $target. Personal grudge. Those are the best clients.</note>
+		<note>If this PDA gets back to $target, then it's too late anyway. Yes, it was $attacker. Enjoy.</note>
+
+		<!-- where the squad was told to wait -->
+		<note mode="current" follow="no">$target is in $map right now. Get them there, and don't follow them out if they run.</note>
+		<note mode="current" follow="no">Hit $target in $map. Don't blow the disguise and don't chase them across the Zone, that's not what we're paid for.</note>
+		<note mode="current" follow="no">$map only. If $target makes it to the next map, they won. Don't make me explain that to the client.</note>
+		<note mode="current" follow="no">I got info from $attacker: $target is heading through $map. Get them there and don't blow the disguise. Don't follow them.</note>
+		<note mode="current" follow="yes">$target is in $map. If they run, chase them. Every map, every hole, until it's done.</note>
+		<note mode="current" follow="yes">No borders on this one. $target runs, we run faster.</note>
+		<note mode="current" follow="yes">I got info from $attacker: $target is in $map. Chase them, don't let them out of sight. They paid for the long version.</note>
+		<note mode="next">HQ says $target is moving on. Wait at the entrance of $map and greet them when they arrive.</note>
+		<note mode="next">$target will turn up in $map soon. Find cover near the way in and wait. Patience pays.</note>
+		<note mode="next">HQ got information from $attacker: $target will be in $map. Head out there and wait for the arrival.</note>
+		<note mode="next" follow="yes">Catch $target as they come into $map. If they slip past, follow them. All the way.</note>
+		<note mode="map">$target has some business in $map. Set up an ambush and don't smoke, they'll smell it.</note>
+		<note mode="map">We wait in $map as long as it takes. $target always comes back here sooner or later.</note>
+		<note mode="map">$target has some business in $map according to $attacker. Prepare an ambush.</note>
+		<note mode="map" follow="yes">Trap is in $map. If $target gets out of it, chase them. Don't come back without them.</note>
+
+		<!-- squad tier -->
+		<note tier="novice">First contract for most of you. Shoot at $target, not at each other.</note>
+		<note tier="novice">Don't freeze up. $target bleeds like anybody else. Probably.</note>
+		<note tier="novice">They gave us old rifles and a photo of $target. I think they expect us to die. Prove them wrong.</note>
+		<note tier="novice">Boss says it's easy money. Boss isn't here. Stay together and watch for $target.</note>
+		<note tier="advanced">Standard job. $target, $map, proof of kill. Nobody plays hero.</note>
+		<note tier="advanced">We've done harder jobs than $target. Don't get sloppy.</note>
+		<note tier="veteran">$target is not a rookie. Neither are we. Flank, cover, finish.</note>
+		<note tier="veteran">Seen a hundred like $target. They all think they're special until the last mag.</note>
+		<note tier="veteran">Quiet and clean. If $target hears us before they see us, we did it wrong.</note>
+		<note tier="alpha">They sent the best for $target. Not an honour for them.</note>
+		<note tier="alpha">No mistakes, no prisoners, no talking. $target doesn't see the sunrise.</note>
+		<note tier="alpha">Overkill? Maybe. $attacker paid for certainty, and certainty is what we are.</note>
+
+		<!-- the hired faction hunting one of their own -->
+		<note relation="own">It is what it is. We need to kill one of our own. Keep it quiet at the base.</note>
+		<note relation="own">$target used to drink with us. That changes nothing. Orders are orders.</note>
+		<note relation="own">Bad apples rot the barrel. $target is a bad apple.</note>
+		<note relation="own">It is what it is, we need to kill one of our own. $attacker gave proof that $target $crime.</note>
+		<note relation="own">Nobody wanted this job. $attacker showed us what $target did, and now nobody can refuse it.</note>
+		<!-- friends of the target -->
+		<note relation="friendly">$target has friends among us. Not on this squad. Not anymore.</note>
+		<note relation="friendly">Yes, the $target_faction are allies. No, that doesn't cover $target. Money talks.</note>
+		<note relation="friendly">Officially we're on good terms with the $target_faction. Unofficially, $target dies today.</note>
+		<!-- enemies of the target -->
+		<note relation="hostile">One less of the $target_faction. Would've done it for free, but the money's nice.</note>
+		<note relation="hostile">$target is $target_faction scum. Shoot on sight, loot later.</note>
+		<note relation="hostile">Finally someone pays us to do what we wanted anyway. $target, you're ours.</note>
+		<note relation="hostile">$attacker paid us to kill a $target_faction dog. Best deal this year.</note>
+
+		<!-- factions -->
+		<note faction="stalker">A favour for a friend. $target, sorry, nothing personal. Well, a little personal.</note>
+		<note faction="stalker">Loners don't do hits. Loners also need to eat. $target, it's the hunger.</note>
+		<note faction="stalker">Sidorovich didn't hear about this one. Keep it that way. Target: $target.</note>
+		<note faction="stalker">$attacker bought a round for the whole camp. Then asked about $target. Nobody refused.</note>
+		<note faction="bandit">Listen up, boys. $target is walking around with our money. Bring it back. And their boots.</note>
+		<note faction="bandit">Easy cash. Rough up $target, take everything, drop the body in a ditch.</note>
+		<note faction="bandit">Boss says whoever gets $target gets their stash. Whoever runs gets a knife.</note>
+		<note faction="bandit">$attacker came to the boss with a fat wad and a name: $target. Don't screw this up, brother.</note>
+		<note faction="csky">Clear Sky does not do contracts. This one is a "preventive measure". $target is a threat to the research.</note>
+		<note faction="csky">Lebedev doesn't need to know. $target, $map, quick and quiet.</note>
+		<note faction="csky">Funding is short. $attacker's money keeps the lights on. Deal with $target.</note>
+		<note faction="dolg">Order of the day: $target is an enemy of humanity. Eliminate.</note>
+		<note faction="dolg">General's orders. $target is to be detained. Lethal force is authorised, and expected.</note>
+		<note faction="dolg">Duty protects the world from the Zone. Today the Zone is called $target.</note>
+		<note faction="dolg">Intelligence from $attacker confirms $target $crime. Sentence: death. Carry it out.</note>
+		<note faction="freedom">Man, I hate this. $target seemed chill. But the money is really chill too.</note>
+		<note faction="freedom">Freedom means freedom to take contracts. Lukash didn't say no. $target, nothing personal.</note>
+		<note faction="freedom">Smoke after the job, not before. Last time we missed the target. Target is $target. Focus.</note>
+		<note faction="freedom">$attacker brought good stuff and bad news about $target. We kept the stuff. Now the news.</note>
+		<note faction="killer">Contract signed. Mercs never ask why, only where: $map.</note>
+		<note faction="killer">Professional job. $target, one shot, no mess. We bill extra for mess.</note>
+		<note faction="killer">The client is always right. The client says $target is dead. Make the client right.</note>
+		<note faction="killer">Client $attacker, payment received, $price. Target $target. Standard terms.</note>
+		<note faction="army">Classified. Subject: $target. Status after operation: deceased.</note>
+		<note faction="army">Command says $target is a deserter and a smuggler. Command doesn't care if it's true.</note>
+		<note faction="army">Operation authorised. Shoot first, the paperwork can wait.</note>
+		<note faction="army">Source $attacker reports $target $crime. Command approved termination.</note>
+		<note faction="ecolog">Security memo: $target is a hazard to staff. Neutralise with minimum fuss.</note>
+		<note faction="ecolog">The professor says it's for science. We say it's for the bonus. $target, either way.</note>
+		<note faction="ecolog">A donor named $attacker funded the new equipment. In return: $target. Science has a price.</note>
+		<note faction="monolith">The Monolith has spoken. $target walks against its will.</note>
+		<note faction="monolith">Brother, the light showed us $target. Bring them to the Monolith. Their body is enough.</note>
+		<note faction="monolith">The unbeliever $target will be cleansed in $map. Glory to the Monolith.</note>
+		<note faction="monolith">The voice repeated a name: $attacker. And a target: $target. The voice is never wrong.</note>
+		<note faction="renegade">Clear Sky kicked us out. $target looks just like them. Good enough.</note>
+		<note faction="renegade">Shoot $target, take the gear, split it even. Whoever cheats gets left in the swamp.</note>
+		<note faction="renegade">$attacker paid in advance. First time anyone trusted us. Don't waste it, get $target.</note>
+		<note faction="greh">The Sin does not hate $target. The Sin simply finishes what the Zone started.</note>
+		<note faction="greh">Chernobog sees $target. Chernobog doesn't forgive.</note>
+		<note faction="greh">A sinner named $attacker offered a sinner named $target. We accepted both.</note>
+		<note faction="isg">Mission parameters: locate $target, terminate, exfil. No comms.</note>
+		<note faction="isg">This unit does not exist. Neither will $target, after today.</note>
+		<note faction="isg">Asset $attacker provided coordinates. Subject $target. Weapons free.</note>
+	</eng>
+</root>

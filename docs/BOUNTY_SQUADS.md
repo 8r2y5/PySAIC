@@ -191,5 +191,7 @@ Each profile is a small file in the `bounty_prices` folder, named after the prof
 - Squads never come during an emission or psy storm; they wait until it's over. Members killed by the storm itself are replaced.
 - A squad that hasn't got you after 30 minutes gives up (Follow squads never do).
 - Each faction has its own short line about the contract: PlayerA sees it when the contract is accepted, PlayerB when the squad arrives.
+- PlayerB hears about the squad in game from a stalker of the hired faction, never from PySAIC, and only learns who paid for it at the end: when the squad is wiped out or gets PlayerB. When it gets PlayerB, PlayerA is told so too. Nobody gets money for that, it's just for fun.
+- Every hunter carries a PDA about the contract ("Somebody put a price on PlayerB's head"). Only the last one alive, whose death wipes out the squad, names who paid. The notes fit the hired faction, how it feels about PlayerB, the squad's tier and the order (wait on this map, the next one or a chosen one, follow or not). Write your own in `bounty_notes_custom.xml` in PySAIC's `res` folder (`%APPDATA%\PySAIC\res`), laid out like `bounty_notes.xml` next to it.
 - Killing bounty squad members doesn't change your goodwill or reputation.
 - **Wipe out the whole squad and the bounty is yours.**

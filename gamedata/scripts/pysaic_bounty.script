@@ -1,7 +1,7 @@
 --| PySAIC bounty squads, phase 1: game-side spawn core.
 --|
 --| From PySAIC:
---|   Bounty/Spawn/<contract>/<faction>/<tier>/<size>/<mode>/<map>/<age s, unused>/<hunting limit>/<follow 0|1>/<map rules>/<members per wave>
+--|   Bounty/Spawn/<contract>/<faction>/<tier>/<size>/<mode>/<map>/<age s, unused>/<hunting limit>/<follow 0|1>/<map rules>/<members per wave>/<who paid>
 --|     mode: current (the map the target is on when it spawns, no following),
 --|     next (90 s after the next map change), map (waits for <map>)
 --|     follow: after the spawn the squad follows the target to every map
@@ -9,13 +9,18 @@
 --|       each rule "r" (refuse) or "a" (accept) + "&is:<map>,<map>&not:<map>";
 --|       the first rule that holds on a map decides (the default rule closes Rostok)
 --|     members per wave: 3-20 (4 if left out); the squad comes in waves this big
+--|     who paid: the sender's nick, named only on the last hunter's PDA (may be left out)
 --|   Bounty/Cancel/<contract>
+--|   Bounty/Note/<contract>/<hunter|last>/<text>
+--|     sent when the squad arrives: the note a dead hunter's PDA carries
+--|     (hunter: one picked at random; last: the last hunter alive, names who paid)
 --|   Bounty/Dialog|Offer|Refused|Accepted/...  (Place Bounty dialog, pysaic_bounty_dialog)
 --| To PySAIC:
 --|   Bounty/Spawned/<contract>/<group>/<members>
 --|   Bounty/Alive/<contract>/<alive>/<size>
 --|   Bounty/StormLoss/<contract>/<count>
 --|   Bounty/Died/<contract>/<npc id>/<npc section>/<killer>/<cause>
+--|   Bounty/Killed/<contract>             (a squad member killed the player)
 --|   Bounty/Wiped/<contract>
 --|   Bounty/Despawned/<contract>
 --|   Bounty/Moved/<contract>/<size>       (Follow: respawning on the new map)
@@ -76,6 +81,8 @@ local last_time_global = nil
 local next_tick_ms = 0
 local sleeping = false
 local member_contract = {}   -- npc id -> contract id (online members, rebuilt on tick)
+local last_bounty_hit = nil  -- {contract, time}: the last bounty member that hurt the player
+local KILL_CREDIT_MS = 60000 -- bleeding out after their hit still counts
 local hostile_done = {}      -- npc id -> true once goodwill was forced
 local hit_snapshots = {}     -- npc id -> snapshot of actor relations
 local last_hit_log = {}   -- npc id -> time_global of the last hit written to the log
@@ -750,9 +757,82 @@ local function on_npc_before_hit(npc, shit, bone_id, flags)
 	end
 end
 
+-- Every hunter carries a PDA about the contract, like the game's own PDAs on
+-- dead stalkers. Only the last one alive names who paid.
+local PDA_SECTION = "device_pda_1"
+local MAX_NOTES = 4                       -- hunter notes kept per contract
+local MAX_NOTE_LENGTH = 600               -- bytes
+
+-- a random one of <id>_1, <id>_2, ... (as many as the text files have)
+local function random_text(id)
+	local texts = {}
+	for index = 1, 20 do
+		local key = id .. "_" .. index
+		local text = game.translate_string(key)
+		if text == key then break end
+		texts[#texts + 1] = text
+	end
+	return #texts > 0 and texts[math.random(#texts)] or game.translate_string(id)
+end
+
+local function others_alive(contract, victim_id)
+	for _, group in ipairs(contract.groups) do
+		if not group.spawned then return true end
+		local squad = group.squad_id and alife_object(group.squad_id)
+		if squad and squad:section_name() == group.section then
+			for member in squad:squad_members() do
+				local se_member = member.id ~= victim_id and alife_object(member.id)
+				if se_member and se_member.alive and se_member:alive() then return true end
+			end
+		end
+	end
+	return (contract.storm_lost or 0) > 0
+end
+
+local function give_contract_pda(victim, contract)
+	if not ini_sys:section_exist(PDA_SECTION) then return end
+	local se_pda = alife_create_item(PDA_SECTION, victim)
+	if not se_pda then return end
+	local target = db.actor and db.actor:character_name() or ""
+	local last = contract.sender and not others_alive(contract, victim:id())
+	local text, from
+	-- PySAIC's notes when it sent them, else the game's own texts
+	local notes = contract.notes or {}
+	if last then
+		text = contract.last_note or string.format(random_text("pysaic_bounty_pda_paid"), contract.sender, target)
+		from = contract.sender
+	else
+		text = #notes > 0 and notes[math.random(#notes)] or string.format(random_text("pysaic_bounty_pda_price"), target)
+		from = game.translate_string("st_dyn_news_unknown_contact")
+	end
+	local ok_date, msg_date = pcall(ui_pda_npc_tab.generate_date, false)
+	se_save_var(se_pda.id, nil, "info", {
+		state = "default",
+		contact = {
+			name = victim:character_name(),
+			comm = victim:character_community(),
+			icon = victim:character_icon(),
+			rank = ranks.get_obj_rank_name(victim),
+			repu = victim:character_reputation(),
+		},
+		msg = { {
+			msg_date = ok_date and msg_date or "",
+			topic_title = "pysaic_bounty_pda_title",
+			topic = { text },
+			c1_fname = from,
+			c1_lname = "",
+		} },
+	})
+end
+
 local function on_npc_death(victim, killer)
 	local victim_id = victim:id()
 	if not member_contract[victim_id] then return end
+	local contract = contracts[member_contract[victim_id]]
+	if contract then
+		local ok, err = pcall(give_contract_pda, victim, contract)
+		if not ok then printf("[PySAIC Bounty] no contract PDA: %s", tostring(err)) end
+	end
 	local snapshot = hit_snapshots[victim_id]
 	hit_snapshots[victim_id] = nil
 	hostile_done[victim_id] = nil
@@ -773,6 +853,26 @@ local function describe_killer(se_npc, se_killer)
 		return community .. ":" .. section
 	end
 	return section
+end
+
+local function on_actor_hit(obj, amount, local_direction, who, bone_index)
+	local contract_id = who and member_contract[who:id()]
+	if contract_id then
+		last_bounty_hit = { contract = contract_id, time = time_global() }
+	end
+end
+
+-- the squad got the player: only the sender hears about it
+local function on_actor_death(who_id)
+	local contract_id = who_id and member_contract[who_id]
+	if not contract_id and last_bounty_hit and time_global() - last_bounty_hit.time <= KILL_CREDIT_MS then
+		contract_id = last_bounty_hit.contract
+	end
+	last_bounty_hit = nil
+	if contract_id and contracts[contract_id] then
+		printf("[PySAIC Bounty] %s killed the player", contract_id)
+		send("Bounty/Killed/%s", contract_id)
+	end
 end
 
 -- online and offline deaths; storm kills come with the victim (or nobody) as killer
@@ -800,7 +900,11 @@ end
 -------------------------------------------------------------------------------
 
 local function handle_spawn(rest)
-	local contract_id, faction, tier, size_text, mode, map, age_text, limit_text, follow_text, map_rules, wave_text = rest:match("^([%w_%-]+)/([%w_]+)/([%w_]+)/(%d+)/(%a+)/([%w_]+)/(%d+)/(%d+)/([01])/([%w_,:;&%-]+)/(%d+)$")
+	-- with who paid (shown only on the last hunter's PDA)
+	local contract_id, faction, tier, size_text, mode, map, age_text, limit_text, follow_text, map_rules, wave_text, sender = rest:match("^([%w_%-]+)/([%w_]+)/([%w_]+)/(%d+)/(%a+)/([%w_]+)/(%d+)/(%d+)/([01])/([%w_,:;&%-]+)/(%d+)/([^/%c ]+)$")
+	if not contract_id then
+		contract_id, faction, tier, size_text, mode, map, age_text, limit_text, follow_text, map_rules, wave_text = rest:match("^([%w_%-]+)/([%w_]+)/([%w_]+)/(%d+)/(%a+)/([%w_]+)/(%d+)/(%d+)/([01])/([%w_,:;&%-]+)/(%d+)$")
+	end
 	if not contract_id then
 		-- without members per wave
 		contract_id, faction, tier, size_text, mode, map, age_text, limit_text, follow_text, map_rules = rest:match("^([%w_%-]+)/([%w_]+)/([%w_]+)/(%d+)/(%a+)/([%w_]+)/(%d+)/(%d+)/([01])/([%w_,:;&%-]+)$")
@@ -848,6 +952,7 @@ local function handle_spawn(rest)
 		limit = limit,
 		follow = follow_text == "1",
 		map_rules = map_rules,
+		sender = sender and #sender <= 32 and sender or nil,
 	}
 	if mode == "next" then contracts[contract_id].map = level.name() end
 	printf("[PySAIC Bounty] contract %s: %s %s x%s, %s %s, follow=%s", contract_id, faction, tier, size, mode, map, follow_text)
@@ -863,12 +968,26 @@ local function handle_cancel(rest)
 	end
 end
 
+local function handle_note(rest)
+	local contract_id, kind, text = rest:match("^([%w_%-]+)/(%a+)/(.+)$")
+	local contract = contract_id and contracts[contract_id]
+	if not contract or #text > MAX_NOTE_LENGTH or text:find("%c") then return end
+	if kind == "last" then
+		contract.last_note = text
+	elseif kind == "hunter" then
+		contract.notes = contract.notes or {}
+		if #contract.notes < MAX_NOTES then table.insert(contract.notes, text) end
+	end
+end
+
 function handle_command(body)
 	local action, rest = body:match("^([^/]+)/(.*)$")
 	if action == "Spawn" then
 		handle_spawn(rest)
 	elseif action == "Cancel" then
 		handle_cancel(rest)
+	elseif action == "Note" then
+		handle_note(rest)
 	elseif action == "Dialog" or action == "Offer" or action == "Refused" or action == "Accepted" then
 		pysaic_bounty_dialog.handle(action, rest)
 	else
@@ -931,6 +1050,8 @@ function on_game_start()
 	RegisterScriptCallback("on_enemy_eval", on_enemy_eval)
 	RegisterScriptCallback("npc_on_death_callback", on_npc_death)
 	RegisterScriptCallback("squad_on_npc_death", on_squad_npc_death)
+	RegisterScriptCallback("actor_on_hit_callback", on_actor_hit)
+	RegisterScriptCallback("actor_on_before_death", on_actor_death)
 	RegisterScriptCallback("GUI_on_show", on_gui_show)
 	RegisterScriptCallback("GUI_on_hide", on_gui_hide)
 	RegisterScriptCallback("save_state", save_state)
