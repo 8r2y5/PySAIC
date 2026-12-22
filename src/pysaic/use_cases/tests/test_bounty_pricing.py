@@ -26,14 +26,18 @@ CHEAPEST = dict(
 )
 
 
+# CHEAPEST in Cordon
+CORDON = 33_750
+
+
 def price(**changes):
     return calculate_price(**{**CHEAPEST, **changes})
 
 
 def test_base_price():
-    # 30,000 x 1 x 1 (neutral faction, Very Bad) x 1 x 1 x 1.25 (Cordon)
+    # 30,000 x 1 x 0.9 (neutral faction, Very Bad) x 1 x 1 x 1.25 (Cordon)
     result = price()
-    assert result.total == 37_500
+    assert result.total == CORDON
     assert not result.capped
     assert [what for what, _ in result.breakdown] == [
         "rank",
@@ -51,18 +55,19 @@ def test_base_price():
 @pytest.mark.parametrize(
     "changes, expected",
     [
-        ({"rank": RankEnum.legend}, 37_500 * 74.1),
-        ({"size": 20}, 37_500 * 5),
-        ({"size": 1}, 37_500 / 4),
-        ({"follow": True}, 37_500 * 2.5),
-        ({"mode": LocationMode.specific_map}, 37_500),
-        ({"tier": "alpha"}, 37_500 * 2.6 * 2),  # overkill on a Novice
-        ({"faction": "isg"}, 37_500 * 3.5),
-        ({"standing": Standing.neutral}, 37_500 * 1.35),
-        ({"standing": Standing.own}, 37_500 * 2),
-        ({"map_id": "l04u_labx18"}, 30_000 * 0.7),
-        ({"map_id": "l12_stancia"}, 30_000 * 0.75),
-        ({"map_id": "zaton"}, 30_000 * 0.9),
+        ({"rank": RankEnum.legend}, CORDON * 74.1),
+        ({"size": 20}, CORDON * 5),
+        ({"size": 1}, CORDON / 4),
+        ({"follow": True}, CORDON * 2.5),
+        ({"mode": LocationMode.specific_map}, CORDON),
+        ({"tier": "alpha"}, CORDON * 2.6 * 2),  # overkill on a Novice
+        # Unknown Faction is criminal: x0.95 for Very Bad, not x0.9
+        ({"faction": "isg"}, CORDON / 0.9 * 0.95 * 3.5),
+        ({"standing": Standing.neutral}, CORDON * 1.35),
+        ({"standing": Standing.own}, CORDON * 2),
+        ({"map_id": "l04u_labx18"}, 30_000 * 0.9 * 0.7),
+        ({"map_id": "l12_stancia"}, 30_000 * 0.9 * 0.75),
+        ({"map_id": "zaton"}, 30_000 * 0.9 * 0.9),
     ],
 )
 def test_single_multiplier(changes, expected):
@@ -93,7 +98,7 @@ def test_reputation_depends_on_hired_faction():
     assert reputation_multiplier(excellent, "freedom") == 2.00
     assert reputation_multiplier(excellent, "monolith") == 1.25
     terrible = ReputationEnum.st_reputation_terrible
-    assert reputation_multiplier(terrible, "army") == 0.70
+    assert reputation_multiplier(terrible, "army") == 0.75
 
 
 def test_cap():

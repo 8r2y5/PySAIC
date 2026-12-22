@@ -38,7 +38,7 @@ sequenceDiagram
 | **Squad** | Novice, Advanced, Veteran or Alpha. A squad far above PlayerB's rank costs extra (up to double). |
 | **Size** | 1 to 20 men. |
 
-The price is a base price (30,000 RU unless PlayerB changed it) times PlayerB's rank and reputation, the faction, the squad, the map, the size, Follow, and the extra for overkill. PlayerA never learns why a contract was refused, or anything about PlayerB's rules.
+The price is worked out from these, see [The price](#the-price) below. PlayerA never learns why a contract was refused, or anything about PlayerB's rules.
 
 ## After the contract is accepted
 
@@ -61,6 +61,51 @@ flowchart TD
 ```
 
 Follow squads never give up and are never refunded: they hunt until they are wiped out. During an emission or psy storm nothing spawns; the squad waits until it's over.
+
+## The price
+
+PlayerB's game works out the price by multiplying the **base price** (30,000 RU unless PlayerB set their own) by each of these. The Place Bounty window shows every step. The price is never more than 30,000,000 RU.
+
+**PlayerB's rank:** tougher targets cost more.
+
+| Novice, Trainee | Experienced, Professional | Veteran | Expert | Master | Legend |
+|---|---|---|---|---|---|
+| x1 | x3 | x9 | x18 | x36 | x74.1 |
+
+**PlayerB's reputation:** how much the hired faction cares depends on the faction. Lawful factions want more to go after a decent stalker and less for a scumbag; criminals hardly care.
+
+| Reputation | Lawful: Duty, Clear Sky, Military | Neutral: Loners, Ecologists, Freedom, Mercenaries | Criminal: Bandits, Renegades, Monolith, Sin, Unknown Faction |
+|---|---|---|---|
+| Terrible | x0.75 | x0.80 | x0.90 |
+| Dreary | x0.80 | x0.85 | x0.90 |
+| Awful | x0.85 | x0.90 | x0.95 |
+| Bad | x0.90 | x0.95 | x0.95 |
+| Neutral | x1.15 | x1.15 | x1.05 |
+| Good | x1.50 | x1.35 | x1.10 |
+| Great | x1.80 | x1.55 | x1.15 |
+| Brilliant | x2.20 | x1.80 | x1.20 |
+| Excellent | x2.60 | x2.00 | x1.25 |
+
+**The faction you hire:**
+
+| Bandits | Loners, Clear Sky | Ecologists | Renegades, Freedom | Mercenaries | Duty | Military | Monolith | Sin | Unknown Faction |
+|---|---|---|---|---|---|---|---|---|---|
+| x0.80 | x1 | x1.10 | x1.15 | x1.35 | x1.55 | x1.75 | x2.40 | x2.50 | x3.50 |
+
+**How that faction feels about PlayerB's faction:** enemies x1, neutral x1.35, friends or PlayerB's own faction x2 ("every faction has bad apples", but they want paying for it).
+
+**The squad:** Novice x1, Advanced x1.3, Veteran x1.7, Alpha x2.6.
+
+**Overkill:** a squad above PlayerB's rank costs extra. The squad that matches is Novice for Novice and Trainee, Advanced for Experienced and Professional, Veteran for Veteran and Expert, and Alpha for Master and Legend. One step above is x1.25, two steps x1.5, three steps (Alpha on a Novice) x2. A squad at or below PlayerB's level adds nothing.
+
+**The map:** busy maps (Cordon, Garbage, Agroprom, Dark Valley, Army Warehouses, Yantar, Dead City, Jupiter, Pripyat, Rostok) x1.25, Wild Territory and Zaton x0.90, any other map x0.85, the Chernobyl NPP x0.75, underground x0.70. *Next map* is always priced at x0.85.
+
+**Size:** men divided by 4, so 4 men x1, 8 men x2, 20 men x5.
+
+**Follow:** x2.5.
+
+**Example:** PlayerB is an Experienced Loner with a Neutral reputation in Cordon, and Duty is neutral towards Loners. PlayerA hires 8 Duty Veterans:
+30,000 x 3 (rank) x 1.15 (reputation) x 1.55 (Duty) x 1.35 (neutral) x 1.7 (Veteran) x 1.25 (overkill, one step up) x 1.25 (Cordon) x 2 (8 men) = **1,150,548 RU**.
 
 ## Being hunted (PlayerB)
 

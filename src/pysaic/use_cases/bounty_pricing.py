@@ -41,7 +41,7 @@ class Attitude(StrEnum):
 
 FACTION_ATTITUDES = {
     "dolg": Attitude.lawful,
-    "ecolog": Attitude.lawful,
+    "ecolog": Attitude.neutral,
     "csky": Attitude.lawful,
     "army": Attitude.lawful,
     "stalker": Attitude.neutral,
@@ -54,12 +54,13 @@ FACTION_ATTITUDES = {
     "isg": Attitude.criminal,
 }
 
-# reputation -> (lawful, neutral, criminal)
+# reputation -> (lawful, neutral, criminal); every bad reputation is
+# cheaper, criminals care least
 REPUTATION_MULTIPLIERS = {
-    ReputationEnum.st_reputation_terrible: (0.70, 0.90, 0.95),
-    ReputationEnum.st_reputation_really_bad: (0.75, 0.95, 0.95),
-    ReputationEnum.st_reputation_very_bad: (0.85, 1.00, 1.00),
-    ReputationEnum.st_reputation_bad: (0.95, 1.05, 1.00),
+    ReputationEnum.st_reputation_terrible: (0.75, 0.80, 0.90),
+    ReputationEnum.st_reputation_really_bad: (0.80, 0.85, 0.90),
+    ReputationEnum.st_reputation_very_bad: (0.85, 0.90, 0.95),
+    ReputationEnum.st_reputation_bad: (0.90, 0.95, 0.95),
     ReputationEnum.st_reputation_neutral: (1.15, 1.15, 1.05),
     ReputationEnum.st_reputation_good: (1.50, 1.35, 1.10),
     ReputationEnum.st_reputation_very_good: (1.80, 1.55, 1.15),
@@ -73,10 +74,10 @@ ATTITUDE_COLUMNS = {
 }
 
 FACTION_MULTIPLIERS = {
-    "ecolog": 0.80,
+    "bandit": 0.80,
     "stalker": 1.00,
     "csky": 1.00,
-    "bandit": 1.00,
+    "ecolog": 1.10,
     "renegade": 1.15,
     "freedom": 1.15,
     "killer": 1.35,
