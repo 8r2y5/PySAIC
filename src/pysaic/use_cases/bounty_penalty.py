@@ -40,11 +40,21 @@ def settings_fingerprint(config) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-def watch_my_settings(config, now: Optional[float] = None):
-    """I sent a squad: my settings as they are now are what counts."""
+def watch_my_settings(
+    config, fingerprint: Optional[str] = None, now: Optional[float] = None
+):
+    """I sent a squad: my settings when I asked for it (fingerprint) are
+    what counts. Already watched: the settings of my first squad still
+    count, so sending another one doesn't wipe out a punishment."""
     now = time.time() if now is None else now
+    already = watched_seconds(config, now) and getattr(
+        config, "bounty_settings_when_sent", ""
+    )
+    if not already:
+        config.bounty_settings_when_sent = fingerprint or settings_fingerprint(
+            config
+        )
     config.bounty_watch_until = now + WATCH_SECONDS
-    config.bounty_settings_when_sent = settings_fingerprint(config)
     save = getattr(config, "save_config", None)
     if callable(save):
         save()

@@ -1,13 +1,16 @@
 """Bounty CTCPs: constants, the book of quotes and contracts, and helpers
 shared by the sender, the target and the Place Bounty dialog."""
 
+import json
 import logging
+import os
 import random
 import re
 import sys
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from enum import StrEnum
+from pathlib import Path
 from typing import Optional
 
 import inject
@@ -26,7 +29,7 @@ from pysaic.enums import IrcEvents, LocationEnum
 from pysaic.settings import DEBUG, PROJECT_PATH
 from pysaic.state import State
 from pysaic.use_cases.bounty import FACTION_NAMES
-from pysaic.use_cases.bounty_pricing import LocationMode
+from pysaic.use_cases.bounty_pricing import PRICE_CAP, LocationMode
 from pysaic.use_cases.bounty_rules import ContractFacts
 from pysaic.use_cases.bounty_state import (
     CONTRACT_ID_PATTERN,
@@ -212,6 +215,9 @@ class SentRequest:
     breakdown: str = ""
     # set when the in-game dialog asked: answers go back to the game
     dialog_ask: Optional[str] = None
+    # my own bounty settings when I asked (bounty_penalty): changing them
+    # before the target accepts doesn't escape the watch
+    settings_when_asked: str = ""
 
 
 @dataclass
@@ -221,6 +227,54 @@ class PaidContract:
     target: str
     price: int
     finished: bool = False
+
+
+# contracts I paid for are kept on disk, so a refund or status the target
+# sends after I restarted the app still counts; finished ones are dropped
+MAX_PAID = 200
+
+
+def load_paid(path: Path) -> dict[str, PaidContract]:
+    """Anything malformed (the file may have been edited) is dropped."""
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError):
+        logger.exception("Could not read paid bounties")
+        return {}
+    paid = {}
+    for contract_id, data in (raw if isinstance(raw, dict) else {}).items():
+        if (
+            isinstance(contract_id, str)
+            and CONTRACT_ID_PATTERN.match(contract_id)
+            and isinstance(data, dict)
+            and set(data) == {"target", "price"}
+            and isinstance(data["target"], str)
+            and NICK_PATTERN.match(data["target"])
+            and type(data["price"]) is int
+            and 0 < data["price"] <= PRICE_CAP
+        ):
+            paid[contract_id] = PaidContract(data["target"], data["price"])
+    return dict(list(paid.items())[-MAX_PAID:])
+
+
+def save_paid(path: Path, paid: dict[str, PaidContract]) -> None:
+    waiting = {
+        contract_id: {"target": contract.target, "price": contract.price}
+        for contract_id, contract in paid.items()
+        if not contract.finished
+    }
+    try:
+        temporary = path.with_suffix(".tmp")
+        temporary.parent.mkdir(parents=True, exist_ok=True)
+        temporary.write_text(
+            json.dumps(dict(list(waiting.items())[-MAX_PAID:]), indent=1),
+            encoding="utf-8",
+        )
+        os.replace(temporary, path)
+    except OSError:
+        logger.exception("Could not save paid bounties")
 
 
 @dataclass
@@ -235,8 +289,25 @@ class BountyBook:
     mirrors: dict[str, PendingMirror] = field(default_factory=dict)
     mirror_ok: dict[tuple, float] = field(default_factory=dict)
     sent: Optional[SentRequest] = None
-    paid: dict[str, PaidContract] = field(default_factory=dict)
+    _paid: Optional[dict[str, PaidContract]] = None
     _store: Optional[BountyContractStore] = None
+
+    @property
+    def paid_path(self) -> Path:
+        if self.store_path is None:
+            return PROJECT_PATH / "bounty_paid.json"
+        store_path = Path(self.store_path)
+        return store_path.with_name(f"{store_path.stem}_paid.json")
+
+    @property
+    def paid(self) -> dict[str, PaidContract]:
+        """Contracts I paid for, waiting for their end or a refund."""
+        if self._paid is None:
+            self._paid = load_paid(self.paid_path)
+        return self._paid
+
+    def save_paid(self) -> None:
+        save_paid(self.paid_path, self.paid)
 
     @property
     def store(self) -> BountyContractStore:

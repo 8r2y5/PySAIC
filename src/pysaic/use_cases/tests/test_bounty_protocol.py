@@ -39,6 +39,7 @@ from pysaic.use_cases.bounty_protocol import (
 from pysaic.use_cases.bounty_protocol.common import (
     NO_ANSWER_SECONDS,
     QUOTE_REPLIES_PER_MINUTE,
+    BountyBook,
 )
 from pysaic.use_cases.bounty_protocol.sender import give_up_unanswered
 from pysaic.use_cases.bounty_state import ContractStatus, parse_info
@@ -1404,3 +1405,69 @@ def test_learned_addresses_are_no_change(network):
     watch_my_settings(target)
     target.bounty_rule_profiles["Open"]["blocked"] = {"Bear": ["u:bear"]}
     assert not punished(target)
+
+
+def test_changing_settings_before_the_accept_is_still_caught(network):
+    sender = network.sender.test_config
+    bounty(network, "Fox duty veteran")  # asked with my settings open
+    sender.bounty_rule_profiles["Open"]["blocked"] = {"Fo*": []}
+    bounty(network, "confirm")
+    network.pay.assert_called_once()
+    assert punished(sender)
+
+
+def test_another_squad_keeps_the_punishment(network):
+    sender = network.sender.test_config
+    bounty(network, "Fox duty veteran")
+    bounty(network, "confirm")
+    sender.bounty_rule_profiles["Open"]["blocked"] = {"Bear": []}
+    assert punished(sender)
+    first = sender.bounty_settings_when_sent
+    network.outgoing.clear()
+    network.target.bounty.mirror_ok.clear()
+    network.target.bounty.last_quote_request.clear()
+    bounty(network, "Fox duty novice")
+    bounty(network, "confirm")
+    assert network.pay.call_count == 2
+    assert sender.bounty_settings_when_sent == first
+    assert punished(sender)
+
+
+def test_refund_after_my_app_restarted(network):
+    bounty(network, "Fox duty veteran")
+    bounty(network, "confirm")
+    contract = next(iter(network.target.bounty.store.open_contracts()))
+    # restart: a fresh book reads what I paid for from disk
+    network.sender.bounty = BountyBook(
+        store_path=network.sender.bounty.store_path
+    )
+    assert contract.contract_id in network.sender.bounty.paid
+    handle_game_status(
+        f"Failed/{contract.contract_id}/create_failed",
+        state=network.target,
+        config=network.target.test_config,
+    )
+    network.deliver("Fox")
+    network.refund.assert_called_once()
+    # taken once, also after another restart
+    network.sender.bounty = BountyBook(
+        store_path=network.sender.bounty.store_path
+    )
+    assert contract.contract_id not in network.sender.bounty.paid
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "nope",
+        "[]",
+        '{"a/b": {"target": "Fox", "price": 5}}',
+        '{"0123456789ab": {"target": "Fox", "price": -5}}',
+        '{"0123456789ab": {"target": "a b", "price": 5}}',
+        '{"0123456789ab": {"target": "Fox", "price": 5, "x": 1}}',
+    ],
+)
+def test_broken_paid_file_is_dropped(tmp_path, content):
+    path = tmp_path / "Wolf_paid.json"
+    path.write_text(content, encoding="utf-8")
+    assert BountyBook(store_path=tmp_path / "Wolf.json").paid == {}

@@ -2,6 +2,7 @@ import pytest
 
 from pysaic.enums import RankEnum, ReputationEnum
 from pysaic.use_cases.bounty_pricing import (
+    DEFAULT_TABLES,
     FACTION_ATTITUDES,
     FACTION_MULTIPLIERS,
     FEELING_ROWS,
@@ -9,6 +10,7 @@ from pysaic.use_cases.bounty_pricing import (
     REPUTATION_MULTIPLIERS,
     TARGET_ORDER,
     LocationMode,
+    PriceTables,
     calculate_price,
     feeling_multiplier,
     map_multiplier,
@@ -101,6 +103,15 @@ def test_reputation_depends_on_hired_faction():
     assert reputation_multiplier(excellent, "monolith") == 1.25
     terrible = ReputationEnum.st_reputation_terrible
     assert reputation_multiplier(terrible, "army") == 0.75
+
+
+def test_a_price_below_one_ruble_is_refused():
+    tiny = PriceTables(
+        rank={rank: 0.1 for rank in DEFAULT_TABLES.rank},
+        cap=1_000,
+    )
+    result = price(base_price=1, tables=tiny, size=1)
+    assert result is None
 
 
 def test_cap():

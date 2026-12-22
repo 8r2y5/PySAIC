@@ -403,6 +403,8 @@ def calculate_price(
     for _, value in multipliers:
         total *= value
     rounded = round(total)
+    if rounded < 1:
+        return None  # a profile's tiny multipliers can't make it free
     cap = min(tables.cap, PRICE_CAP)
     return BountyPrice(
         total=min(rounded, cap),

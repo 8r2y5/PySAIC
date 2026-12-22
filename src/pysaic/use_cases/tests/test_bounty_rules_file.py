@@ -80,3 +80,10 @@ def test_broken_or_huge_file_gives_no_profiles(tmp_path):
     assert field.load_value({"bounty_rule_profiles": {"Old": PROFILE}}) == {}
     field.path.write_text("x" * 300_000, encoding="utf-8")
     assert field.load_value({}) == {}
+
+
+def test_read_only_place_does_not_break_saving(tmp_path):
+    field = _field(tmp_path)
+    field.path = tmp_path / "file.txt" / "bounty_rules.yml"
+    (tmp_path / "file.txt").write_text("not a folder", encoding="utf-8")
+    field.save_value(_holder({"Mine": PROFILE}))  # logged, not raised

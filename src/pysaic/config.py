@@ -362,9 +362,13 @@ class BountyRulesField(NestedFileField):
             for name, profile in profiles.items()
             if isinstance(profile, dict)
         }
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        with open(self.path, "w", encoding="utf-8") as file:
-            yaml.dump({"profiles": shared}, file, allow_unicode=True)
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            with open(self.path, "w", encoding="utf-8") as file:
+                yaml.dump({"profiles": shared}, file, allow_unicode=True)
+        except OSError:
+            # e.g. a mod pack's read-only folder: the rest still saves
+            logger.exception("Could not save %s", self.path)
 
     def config_data(self, instance) -> dict:
         profiles = getattr(instance, self.name) or {}

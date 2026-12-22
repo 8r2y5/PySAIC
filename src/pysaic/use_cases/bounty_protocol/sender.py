@@ -14,7 +14,10 @@ from pysaic.entities import IrcUser
 from pysaic.enums import LocationEnum
 from pysaic.state import State
 from pysaic.use_cases.bounty import FACTION_ALIASES, TIERS
-from pysaic.use_cases.bounty_penalty import watch_my_settings
+from pysaic.use_cases.bounty_penalty import (
+    settings_fingerprint,
+    watch_my_settings,
+)
 from pysaic.use_cases.bounty_pricing import MAX_SIZE, PRICE_CAP, LocationMode
 from pysaic.use_cases.bounty_protocol.common import (
     BREAKDOWN_PATTERN,
@@ -201,6 +204,7 @@ def _request_quote(
         map_id=map_id,
         follow=follow,
         dialog_ask=dialog_ask,
+        settings_when_asked=settings_fingerprint(config),
     )
     bounty_book.sent = request
     if dialog_ask is None:
@@ -331,8 +335,9 @@ def _sender_accepted(
     bounty_book.paid[contract_id] = PaidContract(
         target=request.target, price=request.price
     )
+    bounty_book.save_paid()
     if request.target.lower() != state.nick.lower():
-        watch_my_settings(config)
+        watch_my_settings(config, request.settings_when_asked)
     _to_dialog(request, "Accepted", request.dialog_ask, request.price)
     _info(f"Contract on {request.target} accepted, {request.price:,} RU paid.")
     if line := flavour_line(request.faction, request.target, request.map_id):
@@ -358,6 +363,7 @@ def _sender_status(author: IrcUser, fields_: list[str], state: State):
         return
     if fields_[1] != "spawned":
         paid.finished = True
+        book(state).save_paid()
     _info(f"Your bounty on {paid.target}: {text}.")
 
 
@@ -371,6 +377,7 @@ def _sender_refund(author: IrcUser, fields_: list[str], state: State):
     ):
         return
     paid.finished = True
+    book(state).save_paid()
     game_controller.add_money_to_user(
         paid.target,
         str(state.player.reputation),
