@@ -17,6 +17,7 @@ from pysaic.use_cases.bounty_price_profiles import (
 from pysaic.use_cases.bounty_pricing import (
     DEFAULT_TABLES,
     LocationMode,
+    Standing,
     calculate_price,
 )
 
@@ -47,7 +48,12 @@ def root():
     window.destroy()
 
 
-ME = (RankEnum.veteran, ReputationEnum.st_reputation_good, "stalker")
+ME = (
+    RankEnum.veteran,
+    ReputationEnum.st_reputation_good,
+    "stalker",
+    {"dolg": Standing.friendly, "army": Standing.hostile},
+)
 
 
 def _window(root, tmp_path, config=None, **options):
@@ -74,6 +80,7 @@ def _expected(tables=DEFAULT_TABLES, base_price=30_000):
         mode=LocationMode.current_map,
         base_price=base_price,
         tables=tables,
+        relation=Standing.friendly,  # dolg:f in my game
     ).total
 
 
@@ -195,3 +202,20 @@ def test_locked_after_sending_a_squad(root, tmp_path):
     rules = BountyRulesWindow(root, config)
     assert rules.read_only
     assert rules.new_button.cget("state") == "disabled"
+
+
+def test_game_relations(root, tmp_path):
+    window = _window(root, tmp_path)
+    assert window.preview_vars["relation"].get() == "Friends"
+    window.preview_vars["squad_faction"].set("Military")
+    window._squad_faction_changed()
+    assert window.preview_vars["relation"].get() == "Enemies"
+    window.new_profile()
+    window.name_var.set("Plain")
+    window.confirm_edit()
+    window.relations_var.set("No")
+    window.multipliers_changed()
+    saved = load_profiles(tmp_path)["Plain"]
+    assert not saved.use_relations
+    price = window.preview_price()
+    assert ("standing", 0.8) in price.breakdown  # Military on a Loner

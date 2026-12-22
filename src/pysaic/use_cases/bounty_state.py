@@ -1,8 +1,9 @@
 """
 Bounty squads, phase 2: what the TARGET's app knows.
 
-- BountyInfo: the game's bounty info (real faction; the standings the game
-  sends after it are ignored, pricing uses its own faction table). Rank,
+- BountyInfo: the game's bounty info (real faction, and how every faction
+  stands towards it in this game: used when the price profile has game
+  relations on). Rank,
   reputation and map come from the lines the game already sends
   (State.player). The game sends the Info after those on every handshake.
   The app answers bounty requests from this cache, never asking the game;
@@ -20,7 +21,8 @@ import time
 from dataclasses import MISSING, asdict, dataclass, fields
 from enum import StrEnum
 from pathlib import Path
-from typing import Iterator, Optional
+from types import MappingProxyType
+from typing import Iterator, Mapping, Optional
 
 from pysaic.enums import RankEnum, ReputationEnum
 from pysaic.use_cases.bounty_pricing import (
@@ -32,6 +34,7 @@ from pysaic.use_cases.bounty_pricing import (
     BountyPrice,
     LocationMode,
     PriceTables,
+    Standing,
     calculate_price,
 )
 from pysaic.use_cases.bounty_rules import SETTING_LIMITS
@@ -50,22 +53,37 @@ MAX_STORED_CONTRACTS = 200
 class BountyInfo:
     base_faction: str
     received_at: float
+    # hired faction -> its relation to me in this game; a faction missing
+    # (old or modded script) is priced from the table alone
+    standings: Mapping[str, Standing] = MappingProxyType({})
 
 
 def parse_info(rest: str, now: Optional[float] = None) -> Optional[BountyInfo]:
     """
-    "<base faction>/<faction>:<standing>,..." from Bounty/Info/...; only the
-    base faction is used. None (and a warning) for anything else.
+    "<base faction>/<faction>:<standing>,..." from Bounty/Info/...; a bad
+    standing pair is skipped. None (and a warning) for a bad base faction.
     """
     if len(rest) > MAX_INFO_LINE_LENGTH:
         logger.warning("Bounty info line too long: %d", len(rest))
         return None
-    base_faction, separator, _ = rest.partition("/")
+    base_faction, separator, standings_text = rest.partition("/")
     if not separator or base_faction not in FACTION_MULTIPLIERS:
         logger.warning("Bad bounty info: %r", rest)
         return None
+    standings: dict[str, Standing] = {}
+    for pair in standings_text.split(","):
+        faction, _, letter = pair.partition(":")
+        try:
+            standing = Standing(letter)
+        except ValueError:
+            standing = None
+        if faction not in FACTION_MULTIPLIERS or standing is None:
+            logger.warning("Bad bounty info standing: %r", pair)
+            continue
+        standings.setdefault(faction, standing)
     return BountyInfo(
         base_faction=base_faction,
+        standings=MappingProxyType(standings),
         received_at=time.time() if now is None else now,
     )
 
@@ -99,6 +117,7 @@ def price_for_target(
         follow=follow,
         base_price=base_price,
         tables=tables,
+        relation=info.standings.get(faction),
     )
 
 

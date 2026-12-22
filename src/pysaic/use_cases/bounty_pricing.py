@@ -240,6 +240,26 @@ FEELING_ROWS = {
 # fmt: on
 
 
+class Standing(StrEnum):
+    """The game's own relation of the hired faction towards the target's
+    real faction (Bounty/Info), on top of the table above when the price
+    profile uses it."""
+
+    hostile = "e"
+    neutral = "n"
+    friendly = "f"
+    own = "o"
+
+
+# liked in this game: dearer; hated: cheaper. Own faction is in the table.
+RELATION_MULTIPLIERS = {
+    Standing.hostile: 0.85,
+    Standing.neutral: 1.00,
+    Standing.friendly: 1.25,
+    Standing.own: 1.00,
+}
+
+
 # a price profile can change every multiplier, within these limits
 MULTIPLIER_LIMITS = (0.10, 10.0)
 # rank carries the game's progression (Legend x74.1), so it goes higher
@@ -263,6 +283,9 @@ class PriceTables:
     feelings: dict = field(default_factory=lambda: dict(FEELING_MULTIPLIERS))
     follow: float = FOLLOW_MULTIPLIER
     cap: int = PRICE_CAP
+    # the game's relations as well (mod packs change them)
+    use_relations: bool = True
+    relations: dict = field(default_factory=lambda: dict(RELATION_MULTIPLIERS))
 
 
 DEFAULT_TABLES = PriceTables()
@@ -309,6 +332,21 @@ def feeling_multiplier(
     return tables.feelings[row[TARGET_ORDER.index(target_faction)]]
 
 
+def standing_multiplier(
+    faction: str,
+    target_faction: str,
+    tables: PriceTables = DEFAULT_TABLES,
+    relation: Optional[Standing] = None,
+) -> Optional[float]:
+    """How the hired faction feels about the target: the faction table,
+    times the game's own relation when the profile uses it (unknown
+    relation: the table alone)."""
+    feeling = feeling_multiplier(faction, target_faction, tables)
+    if feeling is None or not tables.use_relations or relation is None:
+        return feeling
+    return feeling * tables.relations.get(relation, 1.0)
+
+
 def overkill_multiplier(
     rank: RankEnum, tier: str, tables: PriceTables = DEFAULT_TABLES
 ) -> Optional[float]:
@@ -332,6 +370,7 @@ def calculate_price(
     follow: bool = False,
     base_price: int = BASE_PRICE,
     tables: PriceTables = DEFAULT_TABLES,
+    relation: Optional[Standing] = None,
 ) -> Optional[BountyPrice]:
     """
     The price of one contract, or None when it can't be offered
@@ -348,7 +387,10 @@ def calculate_price(
         ("faction", tables.faction.get(faction)),
         ("tier", tables.tier.get(tier)),
         ("map", map_multiplier(map_id, tables)),
-        ("standing", feeling_multiplier(faction, target_faction, tables)),
+        (
+            "standing",
+            standing_multiplier(faction, target_faction, tables, relation),
+        ),
         ("size", size / GROUP_SIZE),
         ("follow", tables.follow if follow else 1.0),
         ("overkill", overkill_multiplier(rank, tier, tables)),

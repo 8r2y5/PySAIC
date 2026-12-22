@@ -122,6 +122,14 @@ def tables_from_dict(data) -> PriceTables:
         feelings=_table(data.get("feeling"), DEFAULT_TABLES.feelings, str),
         follow=clamp_multiplier(data.get("follow"), DEFAULT_TABLES.follow),
         cap=clamp_cap(data.get("cap")),
+        use_relations=(
+            data["game_relations"]
+            if isinstance(data.get("game_relations"), bool)
+            else DEFAULT_TABLES.use_relations
+        ),
+        relations=_table(
+            data.get("relation"), DEFAULT_TABLES.relations, lambda k: k.name
+        ),
     )
 
 
@@ -138,6 +146,10 @@ def tables_to_dict(tables: PriceTables) -> dict:
         "map": {str(key): value for key, value in tables.maps.items()},
         "feeling": {str(key): value for key, value in tables.feelings.items()},
         "follow": tables.follow,
+        "game_relations": tables.use_relations,
+        "relation": {
+            key.name: value for key, value in tables.relations.items()
+        },
     }
 
 

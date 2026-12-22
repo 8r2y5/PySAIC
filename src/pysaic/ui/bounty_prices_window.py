@@ -50,6 +50,7 @@ from pysaic.use_cases.bounty_pricing import (
     LocationMode,
     MapGroup,
     PriceTables,
+    Standing,
     calculate_price,
 )
 from pysaic.use_cases.bounty_rules import SETTING_LIMITS
@@ -88,6 +89,16 @@ OVERKILL_NAMES = (
     "Three steps above (Alpha on a Novice)",
 )
 NO, YES = "No", "Yes"
+RELATION_NAMES = {
+    Standing.hostile: "Enemies",
+    Standing.neutral: "Neutral",
+    Standing.friendly: "Friends",
+}
+RELATIONS_HINT = (
+    "Yes: how the hired faction gets on with yours in your game (mod packs "
+    "change this) changes the price too, on top of the table above. No: "
+    "the table alone."
+)
 STEP_NAMES = {"standing": "feeling"}
 MULTIPLIER_STEP = 0.05
 CAP_STEP = 100_000
@@ -125,10 +136,9 @@ class BountyPricesWindow(ProfileWindow):
         parent,
         pysaic_config,
         save_config: Callable[[], None] = lambda: None,
-        # my game's (rank, reputation, real faction), None while it's away
-        player: Callable[
-            [], Optional[tuple[RankEnum, ReputationEnum, Optional[str]]]
-        ] = lambda: None,
+        # my game's (rank, reputation, real faction, {hired faction: its
+        # relation to me}), None while it's away
+        player: Callable[[], Optional[tuple]] = lambda: None,
         base_price: Optional[int] = None,
         folder=BOUNTY_PRICES_PATH,
     ):
@@ -148,7 +158,9 @@ class BountyPricesWindow(ProfileWindow):
         return self.profiles[self.active]
 
     def _build_preview_choices(self, player, base_price: Optional[int]):
-        rank, reputation, faction = player or (None, None, None)
+        values = tuple(player or ()) + (None,) * 4
+        rank, reputation, faction, standings = values[:4]
+        self.standings = standings if isinstance(standings, dict) else {}
         if rank not in RANKS:
             rank = RankEnum.experienced
         if reputation not in REPUTATIONS:
@@ -168,7 +180,22 @@ class BountyPricesWindow(ProfileWindow):
             "tier": StringVar(value=TIERS[1].capitalize()),
             "map": StringVar(value=MAP_NAMES[MapGroup.populated]),
             "follow": StringVar(value=NO),
+            "relation": StringVar(value=self._game_relation("dolg")),
         }
+
+    def _game_relation(self, faction: str) -> str:
+        """The relation my game has for that faction, Neutral if unknown."""
+        standing = self.standings.get(faction, Standing.neutral)
+        if standing == Standing.own:
+            standing = Standing.neutral
+        return RELATION_NAMES.get(standing, RELATION_NAMES[Standing.neutral])
+
+    def _squad_faction_changed(self):
+        factions = {name: key for key, name in FACTION_NAMES.items()}
+        faction = factions[self.preview_vars["squad_faction"].get()]
+        if self.standings:
+            self.preview_vars["relation"].set(self._game_relation(faction))
+        self.update_preview()
 
     # the scrolling column
 
@@ -197,11 +224,16 @@ class BountyPricesWindow(ProfileWindow):
 
     def _menu(self, parent, text: str, key: str, names: list[str]):
         self._row(parent, text)
+        changed = (
+            self._squad_faction_changed
+            if key == "squad_faction"
+            else self.update_preview
+        )
         menu = OptionMenu(
             parent,
             self.preview_vars[key],
             *names,
-            command=lambda _name: self.update_preview(),
+            command=lambda _name: changed(),
         )
         menu.configure(width=24)
         menu.pack(anchor="w", padx=(16, 0), pady=(0, 4))
@@ -264,6 +296,12 @@ class BountyPricesWindow(ProfileWindow):
         self.size_box.pack(anchor="w", padx=(16, 0), pady=(0, 4))
         self._menu(box, "Map", "map", list(MAP_NAMES.values()))
         self._menu(box, "Follow", "follow", [NO, YES])
+        self._menu(
+            box,
+            "Squad faction's relation with me in the game",
+            "relation",
+            list(RELATION_NAMES.values()),
+        )
 
     def _multiplier_box(self, parent, path: tuple, value: float) -> Spinbox:
         low, high = RANK_LIMITS if path[0] == "rank" else MULTIPLIER_LIMITS
@@ -283,7 +321,8 @@ class BountyPricesWindow(ProfileWindow):
 
     def _section(self, title: str, rows: list[tuple[str, tuple, float]]):
         """A titled box of "label: multiplier" lines."""
-        self._heading(title)
+        if title:
+            self._heading(title)
         box = Frame(self.body, highlightthickness=1, padx=6, pady=4)
         box.is_box = True
         box.pack(fill="x", pady=4)
@@ -359,6 +398,32 @@ class BountyPricesWindow(ProfileWindow):
             "Follow (the squad chases me across maps)",
             [("Follow", ("follow",), tables.follow)],
         )
+        self._build_relations(tables)
+
+    def _build_relations(self, tables: PriceTables):
+        """The game's own relations, on top of the faction table."""
+        self._heading("Game relations")
+        self._hint(self.body, RELATIONS_HINT).pack(anchor="w", fill="x")
+        self.relations_var = StringVar(
+            value=YES if tables.use_relations else NO
+        )
+        menu = OptionMenu(
+            self.body,
+            self.relations_var,
+            YES,
+            NO,
+            command=lambda _name: self.multipliers_changed(),
+        )
+        menu.configure(width=6, state=DISABLED if self.read_only else NORMAL)
+        menu.pack(anchor="w", padx=(16, 0))
+        self._section(
+            "",
+            [
+                (RELATION_NAMES[key], ("relation", key.name), value)
+                for key, value in tables.relations.items()
+                if key != Standing.own
+            ],
+        )
 
     def _build_reputation(self, tables: PriceTables):
         """One line per reputation: lawful, neutral, criminal hired."""
@@ -395,6 +460,7 @@ class BountyPricesWindow(ProfileWindow):
         reputations = {item.value: item for item in REPUTATIONS}
         factions = {name: key for key, name in FACTION_NAMES.items()}
         maps = {name: key for key, name in MAP_NAMES.items()}
+        relations = {name: key for key, name in RELATION_NAMES.items()}
         values = {key: var.get() for key, var in self.preview_vars.items()}
         return calculate_price(
             rank=names[values["rank"]],
@@ -408,6 +474,7 @@ class BountyPricesWindow(ProfileWindow):
             follow=values["follow"] == YES,
             base_price=self.base_price,
             tables=self.profile,
+            relation=relations[values["relation"]],
         )
 
     def update_preview(self):
@@ -445,6 +512,7 @@ class BountyPricesWindow(ProfileWindow):
             data["cap"] = int(float(self.cap_box.get()))
         except ValueError:
             pass
+        data["game_relations"] = self.relations_var.get() == YES
         tables = tables_from_dict(data)
         changed = tables != self.profile
         self.profiles[self.active] = tables

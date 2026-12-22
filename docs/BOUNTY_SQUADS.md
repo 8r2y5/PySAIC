@@ -100,6 +100,8 @@ PlayerB's game works out the price by multiplying the **base price** (30,000 RU 
 
 **How the hired faction feels about PlayerB's faction:** this goes by what the factions believe in, not by the game's own relations, so the price is the same with every mod pack. Hated x0.8 (happy to do it), enemies x1, leave each other alone x1.1, neutral x1.35, same goals x1.5, friends or their own faction x2 ("every faction has bad apples", but they want paying for it). The Unknown Faction is a few dozen men who never turn on each other: hiring them against one of their own is x3.5. Rows are the faction PlayerA hires, columns PlayerB's faction.
 
+**PlayerB's game relations:** on top of that table, how the hired faction gets on with PlayerB's faction in PlayerB's own game (which mod packs change) counts too: enemies x0.85, neutral x1, friends x1.25. PlayerB can switch this off, or change the numbers, in **Bounty prices**.
+
 | Hired \ PlayerB | Loner | Duty | Freedom | Clear Sky | Ecologist | Military | Bandit | Merc | Renegade | Monolith | Sin | Unknown |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | **Loners** | x2 | x1.35 | x1.35 | x1.35 | x2 | x1 | x1 | x1.35 | x1 | x1 | x1 | x1 |

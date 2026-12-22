@@ -21,6 +21,7 @@ from pysaic.use_cases.bounty_pricing import (
     PRICE_CAP,
     LocationMode,
     MapGroup,
+    Standing,
     calculate_price,
 )
 
@@ -153,3 +154,19 @@ def test_active_tables(tmp_path):
     assert active_tables(_Config(""), tmp_path) is DEFAULT_TABLES
     assert active_tables(_Config("Gone"), tmp_path) is DEFAULT_TABLES
     assert active_tables(_Config("../Gamma"), tmp_path) is DEFAULT_TABLES
+
+
+def test_game_relations_can_be_switched_off():
+    assert DEFAULT_TABLES.use_relations
+    tables = tables_from_dict({"game_relations": False})
+    assert not tables.use_relations
+    assert tables_from_dict({"game_relations": "no"}).use_relations
+    assert (
+        tables_from_dict({"relation": {"friendly": 99}}).relations[
+            Standing.friendly
+        ]
+        == 10.0
+    )
+    liked = price(tables=DEFAULT_TABLES, relation=Standing.friendly).total
+    assert liked == round(price().total * 1.25)
+    assert price(tables=tables, relation=Standing.friendly) == price(tables)

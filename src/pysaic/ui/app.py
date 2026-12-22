@@ -359,8 +359,8 @@ class App(Tk):
         )
 
     def _bounty_player(self):
-        """My game's rank, reputation and real faction for the price
-        preview, None while the game is away."""
+        """My game's rank, reputation, real faction and the factions'
+        relations to me for the price preview, None while it is away."""
         state = self.pysaic_state
         if not state.is_game_running:
             return None
@@ -369,6 +369,7 @@ class App(Tk):
             state.player.rank,
             state.player.reputation,
             info.base_faction if info is not None else None,
+            dict(info.standings) if info is not None else {},
         )
 
     def refresh_block_list(self):
