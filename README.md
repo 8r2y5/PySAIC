@@ -32,9 +32,8 @@ Beyond basic chat, PySAIC adds deep gameplay integration—including **cross-mod
   - Trade messages show only in the trade chat, so they don't fill up your main chat.
   - Trading is blocked until you untick **Block trades** in `Options` -> `Players`. While it's blocked, trade requests from other players are ignored.
 - **Bounty squads**
-  - Pay rubles to send a hostile squad after another player: `/bounty [nick]`, or right-click a player in the in-game chat window and pick **Place bounty**. In the window that opens, choose where the squad waits (current map, next map or a map you pick), whether it follows the player across maps, the faction, the squad and its size (1 to 20).
-  - The price comes from the hunted player's game and shows how it was worked out. You pay only when their game accepts, and get your money back if the squad can't come. If they wipe out the whole squad, they get the bounty.
-  - Bounties on you are off until you tick **Let other players send bounty squads after me** in `Options` -> `Players` -> **Bounty squads**, Then press **Bounty rules**: the Default profile keeps squads out of Rostok and can't be changed, so make your own copy and add Refuse or Accept rules for maps, squads, factions, squad size and more. Each Accept rule sets how many squads may hunt you at once, whether they come one after another, the pauses and the base price. You can also block players from sending you squads, or name the only players who may.
+  - Pay rubles to send a hostile squad after another player with `/bounty [nick]` or **Place bounty** in the in-game player list, or set your own rules for who may send squads after you. Wipe out a squad sent after you and you keep the bounty. Off until you turn it on in `Options` -> `Players` -> **Bounty squads**.
+  - How it all works, with pictures: [Bounty squads guide](docs/BOUNTY_SQUADS.md).
 - **Money Transfer**
   - Send money to other players in-game with `/pay`.
 - **Private Messaging**
