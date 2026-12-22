@@ -21,7 +21,7 @@ AFK_NO_RESPONSE_TIMEDELTA = timedelta(minutes=3)
 
 # chat history kept for the game; keep equal to MAX_MESSAGE_LOG_LENGTH in
 # gamedata/scripts/pysaic_config.script
-MAX_MESSAGE_LOG_LENGTH = 50
+MAX_MESSAGE_LOG_LENGTH = 100
 # messages that arrived while the game was away (AFK, loading a save,
 # changing map) are shown again as new ones, at most this many; the older
 # ones only go to the history

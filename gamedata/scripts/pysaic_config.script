@@ -3,7 +3,7 @@
 -- Constants
 UPDATE_INTERVAL = 250  -- 250ms
 MAX_LINES_PER_FRAME = 10  -- lines from PySAIC handled per frame, so a big sync doesn't freeze the game
-MAX_MESSAGE_LOG_LENGTH = 50
+MAX_MESSAGE_LOG_LENGTH = 100
 MESSAGE_COLOR = "%c[255,255,255,255]"  -- white
 QUERY_COLOR = "%c[255,255,192,192]"  -- light pink
 WARNING_COLOR = "%c[255,255,190,90]"  -- amber

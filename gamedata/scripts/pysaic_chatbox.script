@@ -27,6 +27,7 @@ function ChatBox:__init() super()
 	self:UpdateInputMode()
 	self.list_channel = self.xml:InitComboBox("list_channel", self)
 	self.scroll = self.xml:InitScrollView("scroll", self)
+	self.message_list = self.xml:InitScrollView("message_list", self)
 
 	self:Register(self.list_channel, "list_channel")
 	self:Register(self.xml:Init3tButton("button_send", self), "button_send")
@@ -37,7 +38,7 @@ function ChatBox:__init() super()
 	self:AddCallback("list_channel", ui_events.LIST_ITEM_SELECT, self.OnSelectChannel, self)
 
 	self:UpdateUsers()
-	self.messages = {}
+	self.message_rows = {}
 	self:UpdateMessages()
 	self:UpdateChannels()
 
@@ -175,27 +176,53 @@ function ChatBox:UpdateChannels()
     self.list_channel:SetText(pysaic_state.irc_name_to_description[pysaic_state.prevChannel])
 end
 
+-- Height of a row with one line of text; longer messages wrap and get more
+local MESSAGE_ROW_HEIGHT = 39
+local MESSAGE_ROW_BOTTOM_PADDING = 5
+
+-- Shows new messages from the log and drops the ones the log no longer has,
+-- so a new message doesn't rebuild the whole list. Stays where the player
+-- scrolled to, or follows the newest message when at the bottom.
 function ChatBox:UpdateMessages()
-	for _, message in ipairs(self.messages) do
-		self:DetachChild(message)
+	local list = self.message_list
+	local message_log = pysaic_state.messageLog
+	local scroll_pos = list:GetCurrentScrollPos()
+	local was_at_bottom = #self.message_rows == 0
+		or scroll_pos >= list:GetMaxScrollPos() - list:GetHeight() - 2
+
+	-- the log only loses messages from the front, or is replaced as a whole
+	while self.message_rows[1] and self.message_rows[1].data ~= message_log[1] do
+		local old_row = table.remove(self.message_rows, 1)
+		scroll_pos = scroll_pos - old_row.window:GetHeight()
+		list:RemoveWindow(old_row.window)
 	end
-	self.messages = {}
-    local logCount = #pysaic_state.messageLog
-    local startIndex = math.max(1, logCount - 16 + 1)
-    for index = startIndex, logCount do
-        local messageData = pysaic_state.messageLog[index]
-		local message = self.xml:InitStatic("message", self)
-		local newPos = vector2():set(0, 768 - 100 - (#pysaic_state.messageLog - index) * message:GetHeight())
-		message:SetWndPos(newPos)
-		self.xml:InitStatic("message:icon", message):InitTexture(messageData.icon)
-		self.xml:InitStatic("message:title", message):TextControl():SetText(messageData.title)
-		self.xml:InitStatic("message:message_text", message):TextControl():SetText(messageData.text)
-		self.xml:InitStatic("message:time", message):TextControl():SetText(messageData.time)
-		if pysaic_config.option.userDisplayStyle == pysaic_constants.UserDisplayStyleEnum.PySAIC_Card then
-			self:setPySAICCardMessage(messageData, message)
-		end
-		self.messages[#self.messages+1] = message
+	for index = #self.message_rows + 1, #message_log do
+		self.message_rows[index] = { data = message_log[index], window = self:AddMessageRow(message_log[index]) }
 	end
+
+	if was_at_bottom then
+		list:ScrollToEnd()
+	else
+		list:SetScrollPos(math.max(0, math.floor(scroll_pos)))
+	end
+end
+
+function ChatBox:AddMessageRow(messageData)
+	local message = self.xml:InitStatic("message", nil)
+	self.xml:InitStatic("message:icon", message):InitTexture(messageData.icon)
+	self.xml:InitStatic("message:title", message):TextControl():SetText(messageData.title)
+	self.xml:InitStatic("message:time", message):TextControl():SetText(messageData.time)
+	local message_text = self.xml:InitTextWnd("message:message_text", message)
+	message_text:SetText(messageData.text)
+	message_text:AdjustHeightToText()
+	if pysaic_config.option.userDisplayStyle == pysaic_constants.UserDisplayStyleEnum.PySAIC_Card then
+		self:setPySAICCardMessage(messageData, message)
+	end
+	local text_bottom = message_text:GetWndPos().y + message_text:GetHeight()
+	message:SetWndSize(vector2():set(message:GetWidth(), math.max(MESSAGE_ROW_HEIGHT, text_bottom + MESSAGE_ROW_BOTTOM_PADDING)))
+	self.message_list:AddWindow(message, true)
+	message:SetAutoDelete(true)
+	return message
 end
 
 function ChatBox:setPySAICCardMessage(data, message)
