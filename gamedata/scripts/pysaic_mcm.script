@@ -5,6 +5,8 @@
 local mute_key = -1
 -- 0 none, 1 Shift, 2 Ctrl, 3 Alt (MCM's modifier values)
 local mute_key_modifier = 0
+-- also list chat pop-ups in the PDA's message log, nil = not set in MCM
+local keep_in_message_log = nil
 
 -- keyboard layouts for typing in the in-game chat, index into the lists below
 local keyboard_layout = 1
@@ -72,12 +74,18 @@ local keyboard_layouts_cyrillic = {
 	{14, "uzbek" },
 }
 
+--- without the PDA chat tab the message log is the only place in the PDA to reread the chat
+local function keep_in_message_log_default()
+	return not pysaic_state.USE_PDA
+end
+
 function on_mcm_load()
 	-- built here, not at load time: ui_mcm only exists when MCM is installed
 	local options = {
 		{id = "mute_key", type = "key_bind", val = 2, def = -1},
 		{id = "mute_key_modifier", type = ui_mcm.kb_mod_radio, val = 2, def = 0, hint = "mcm_kb_modifier",
 			content = { {0, "mcm_kb_mod_none"}, {1, "mcm_kb_mod_shift"}, {2, "mcm_kb_mod_ctrl"}, {3, "mcm_kb_mod_alt"} }},
+		{id = "keep_in_message_log", type = "check", val = 1, def = keep_in_message_log_default()},
 	}
 	-- layouts are only used by the PDA chat's text box, not by the chat window
 	if pysaic_state.USE_PDA then
@@ -96,6 +104,15 @@ function is_mute_key(dik)
 		return ui_mcm.get_mod_key(mute_key_modifier) and true or false
 	end
 	return true
+end
+
+--- news type for PySAIC pop-ups: 0 is listed in the PDA message log, the other only pops up
+function get_news_type()
+	local keep = keep_in_message_log
+	if keep == nil then
+		keep = keep_in_message_log_default()
+	end
+	return keep and 0 or pysaic_constants.NEWS_TYPE_POPUP_ONLY
 end
 
 --- name of a layout picked in MCM, first one when the value is unknown
@@ -121,6 +138,9 @@ local function load_settings()
 
 		value = ui_mcm.get("pysaic/mute_key_modifier")
 		if value then mute_key_modifier = value end
+
+		value = ui_mcm.get("pysaic/keep_in_message_log")
+		if value ~= nil then keep_in_message_log = value end
 
 		value = ui_mcm.get("pysaic/keyboard_layout")
 		if value then keyboard_layout = value end

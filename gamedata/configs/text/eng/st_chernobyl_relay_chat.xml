@@ -250,6 +250,12 @@
 	<string id="ui_mcm_pysaic_mute_key_desc">
 		<text>Press to turn PySAIC chat pop-ups off and on. While they are off, channel messages still go to the chat but don't pop up; direct messages and trades still do.</text>
 	</string>
+	<string id="ui_mcm_pysaic_keep_in_message_log">
+		<text>Keep chat in the PDA message log</text>
+	</string>
+	<string id="ui_mcm_pysaic_keep_in_message_log_desc">
+		<text>PySAIC pop-ups are also saved in the PDA's message log, next to the game's own messages. Turn this off to only see them pop up. Messages already in the log stay there.</text>
+	</string>
 	<string id="ui_mcm_pysaic_keyboard_layout">
 		<text>Chat keyboard layout</text>
 	</string>

@@ -128,6 +128,12 @@
 	<string id="ui_mcm_pysaic_mute_key_desc">
 		<text>Нажмите, чтобы выключить или включить всплывающие сообщения PySAIC. Пока они выключены, сообщения канала попадают в чат, но не всплывают; личные сообщения и обмен по-прежнему всплывают.</text>
 	</string>
+	<string id="ui_mcm_pysaic_keep_in_message_log">
+		<text>Сохранять чат в журнале сообщений КПК</text>
+	</string>
+	<string id="ui_mcm_pysaic_keep_in_message_log_desc">
+		<text>Всплывающие сообщения PySAIC также сохраняются в журнале сообщений КПК вместе с игровыми. Выключите, чтобы они только всплывали. Уже сохранённые сообщения останутся в журнале.</text>
+	</string>
 	<string id="ui_mcm_pysaic_keyboard_layout">
 		<text>Раскладка клавиатуры для чата</text>
 	</string>

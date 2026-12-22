@@ -35,7 +35,7 @@
  - **Custom avatar:** avatars made in the Avatar Creator now look exactly like PySAIC's own hand-made avatars (same frame, effects and colors), and are a bit sharper in game.
  - **Trading:** the old list-style trade window is gone. Trades always open in the drag-and-drop window.
  - **In-game user list:** with the **PySAIC card** style, each player now shows their nick, the full map name and, on a third line, where on the map they are (e.g. "Rookie Village"). The compact style shows the nick and the map. The short map names like "(AW)" and the **Show map region instead of map** option are gone.
- - **PDA message log:** PySAIC's chat messages still pop up on screen, but they no longer fill up the game's own message log in the PDA. You can still read them in the PySAIC chat.
+ - **PDA message log:** you can now choose whether PySAIC's chat pop-ups are also saved in the game's own message log in the PDA: **Keep chat in the PDA message log** in the mod's settings (MCM, under **PySAIC**). It's on if you installed only the chat window, and off if you have the PySAIC chat in your PDA.
  - **PDA mods:** PySAIC works with the new Fatal Error version. With Fatal Error or Mod App Creator, it no longer matters whether PySAIC sits above or below them in your mod list, and the installer no longer asks you to move it. Only Taskboard still needs PySAIC below it.
  - **User list:** when grouping by faction, players without a faction are always listed last, in the app and in game.
  - **User list sort order:** one **Sort order** option (`Options` -> `Appearance` -> **User list**) now sorts both the app's player list and the in-game one. The app's separate **Display mode** option is gone. Each order now does what its name says:
