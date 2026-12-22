@@ -487,6 +487,7 @@ class CopyAssetsStrategy(BuildStrategy):
             "LICENSE",
             "README.md",
             "preview1.png",
+            "docs",
         )
 
         for item in items_to_copy:

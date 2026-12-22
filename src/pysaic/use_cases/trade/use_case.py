@@ -3,7 +3,7 @@ from pysaic.use_cases.trade.game_events import TradeGameEvents
 
 class TradeUseCase(TradeGameEvents):
     """
-    Player-to-player trade over IRC (see TRADE_DESIGN.md).
+    Player-to-player trade over IRC.
 
     The methods are split by where the event comes from, each file building
     on the one before it:
