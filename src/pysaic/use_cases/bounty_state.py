@@ -101,6 +101,7 @@ def price_for_target(
     follow: bool = False,
     base_price: int = BASE_PRICE,
     tables: PriceTables = DEFAULT_TABLES,
+    already: int = 0,
 ) -> Optional[BountyPrice]:
     """None while the cache is stale or the contract can't be offered."""
     if info is None:
@@ -118,6 +119,7 @@ def price_for_target(
         base_price=base_price,
         tables=tables,
         relation=info.standings.get(faction),
+        already=already,
     )
 
 
@@ -135,7 +137,6 @@ OPEN_STATUSES = frozenset({ContractStatus.accepted, ContractStatus.active})
 CONTRACT_LIMITS = {
     name: SETTING_LIMITS[name]
     for name in (
-        "max_contracts",
         "next_squad_seconds",
         "ttl_minutes",
         "wave_size",
@@ -170,7 +171,6 @@ class BountyContract:
     # game: "-" or "is:<map>,<map>&not:<map>;..."
     map_rules: str = "-"
     # from the rule that accepted it (bounty_rules.ProfileSettings)
-    max_contracts: int = 3
     all_at_once: bool = True
     next_squad_seconds: int = 60
     ttl_minutes: int = 60
@@ -192,6 +192,8 @@ class BountyContract:
             return None
         # saved before PAID existed: those were paid at ACCEPTED
         data = {"paid": True, **data}
+        # saved before the limit became a number of hunters
+        data.pop("max_contracts", None)
         names = {field.name for field in fields(cls)}
         required = {
             field.name

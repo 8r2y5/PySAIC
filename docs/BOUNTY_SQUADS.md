@@ -41,11 +41,11 @@ sequenceDiagram
 | **Follow** | The squad keeps hunting PlayerB across maps until it is wiped out. Costs 2.5 times as much and is never refunded. |
 | **Faction** | Who you hire. How the faction feels about PlayerB changes the price; hiring PlayerB's own faction costs double. |
 | **Squad** | Novice, Advanced, Veteran or Alpha. A squad far above PlayerB's rank costs extra (up to double). |
-| **Size** | 1 to 20 men. |
+| **Size** | 1 to 20 men, as far as both players' rules allow (see [Fair by default](#fair-by-default)). |
 
 The price is worked out from these, see [The price](#the-price) below. PlayerA never learns why a contract was refused, or anything about PlayerB's rules.
 
-**Fair play.** Before PlayerB's game names a price, it quietly asks PlayerA's game whether PlayerA would take the same squad from PlayerB, there and then. If PlayerA has bounties off, refuses that squad in their rules or blocked PlayerB, the contract is refused. And once PlayerA has sent a squad, their own tick, **Bounty rules** and **Bounty prices** are watched for 15 minutes. If PlayerA changes any of them in that time (turns bounties off, blocks someone, picks cheaper prices), then until the 15 minutes are up PlayerA takes every squad sent after them, with the Default rules and prices. Restarting the app doesn't reset the timer. Leave the settings as they were and nothing happens. Only the two players ever see this check: nobody else learns who has bounties on.
+**Fair play.** Before PlayerB's game names a price, it quietly asks PlayerA's game whether PlayerA would take the same squad from PlayerB, there and then. If PlayerA has bounties off, refuses that squad in their rules, lets fewer hunters come after them or blocked PlayerB, the contract is refused. In short: you can only send what could be sent to you. If your own rules are the reason, the chat tells you. And once PlayerA has sent a squad, their own tick, **Bounty rules** and **Bounty prices** are watched for 15 minutes. If PlayerA changes any of them in that time (turns bounties off, blocks someone, picks cheaper prices), then until the 15 minutes are up PlayerA takes every squad sent after them, whatever their rank, at the Default prices (only Rostok stays safe). Restarting the app doesn't reset the timer. Leave the settings as they were and nothing happens. Only the two players ever see this check: nobody else learns who has bounties on.
 
 ## After the contract is accepted
 
@@ -77,21 +77,21 @@ PlayerB's game works out the price by multiplying the **base price** (40,000 RU 
 
 | Novice | Trainee | Experienced | Professional | Veteran | Expert | Master | Legend |
 |---|---|---|---|---|---|---|---|
-| x0.5 | x0.6 | x0.8 | x1 | x1.5 | x2 | x3 | x4 |
+| x0.5 | x0.6 | x0.8 | x1 | x1.2 | x1.4 | x1.75 | x1.8 |
 
 **PlayerB's reputation:** how much the hired faction cares depends on the faction. Lawful factions want more to go after a decent stalker and less for a scumbag; criminals hardly care.
 
 | Reputation | Lawful: Duty, Clear Sky, Military | Neutral: Loners, Ecologists, Freedom, Mercenaries | Criminal: Bandits, Renegades, Monolith, Sin, Unknown Faction |
 |---|---|---|---|
-| Terrible | x0.85 | x0.9 | x0.95 |
-| Dreary | x0.85 | x0.9 | x0.95 |
-| Awful | x0.9 | x0.95 | x1 |
-| Bad | x0.95 | x0.95 | x1 |
+| Terrible | x0.7 | x0.75 | x0.9 |
+| Dreary | x0.75 | x0.8 | x0.9 |
+| Awful | x0.8 | x0.85 | x0.95 |
+| Bad | x0.9 | x0.9 | x0.95 |
 | Neutral | x1 | x1 | x1 |
-| Good | x1.1 | x1.1 | x1 |
-| Great | x1.2 | x1.15 | x1.05 |
-| Brilliant | x1.35 | x1.25 | x1.05 |
-| Excellent | x1.5 | x1.35 | x1.1 |
+| Good | x1.2 | x1.15 | x1.05 |
+| Great | x1.4 | x1.3 | x1.1 |
+| Brilliant | x1.7 | x1.5 | x1.15 |
+| Excellent | x2 | x1.7 | x1.2 |
 
 **The faction you hire:**
 
@@ -99,45 +99,53 @@ PlayerB's game works out the price by multiplying the **base price** (40,000 RU 
 |---|---|---|---|---|---|---|---|
 | x0.8 | x0.9 | x1 | x1.1 | x1.15 | x1.25 | x1.5 | x2 |
 
-**How the hired faction feels about PlayerB's faction:** this goes by what the factions believe in, not by the game's own relations, so the price is the same with every mod pack. Hated x0.85 (happy to do it), enemies x0.9, neutral or leaving each other alone x1, same goals x1.2, friends or their own faction x1.4 ("every faction has bad apples", but they want paying for it). The Unknown Faction is a few dozen men who never turn on each other: hiring them against one of their own is x1.75. Rows are the faction PlayerA hires, columns PlayerB's faction.
+**How the hired faction feels about PlayerB's faction:** this goes by what the factions believe in, not by the game's own relations, so the price is the same with every mod pack. Hated x0.7 (happy to do it), enemies x0.85, neutral or leaving each other alone x1, same goals x1.4, friends or their own faction x1.8 ("every faction has bad apples", but they want paying for it). The Unknown Faction is a few dozen men who never turn on each other: hiring them against one of their own is x2.2. Rows are the faction PlayerA hires, columns PlayerB's faction.
 
 **PlayerB's game relations:** on top of that table, how the hired faction gets on with PlayerB's faction in PlayerB's own game (which mod packs change) counts too: enemies x0.85, neutral x1, friends x1.25. PlayerB can switch this off, or change the numbers, in **Bounty prices**.
 
 | Hired \ PlayerB | Loner | Duty | Freedom | Clear Sky | Ecologist | Military | Bandit | Merc | Renegade | Monolith | Sin | Unknown |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| **Loners** | x1.4 | x1 | x1 | x1 | x1.4 | x0.9 | x0.9 | x1 | x0.9 | x0.9 | x0.9 | x0.9 |
-| **Duty** | x1 | x1.4 | x0.85 | x0.85 | x1.4 | x1.4 | x0.85 | x0.9 | x0.85 | x0.85 | x0.85 | x0.85 |
-| **Freedom** | x1 | x0.85 | x1.4 | x1 | x1 | x0.9 | x1 | x1 | x0.85 | x0.85 | x0.85 | x0.9 |
-| **Clear Sky** | x1 | x0.85 | x1 | x1.4 | x1.4 | x0.9 | x0.9 | x1 | x0.85 | x0.85 | x0.85 | x0.9 |
-| **Ecologists** | x1.4 | x1.4 | x1.4 | x1.4 | x1.4 | x1.4 | x1 | x1 | x1 | x0.9 | x0.9 | x1.2 |
-| **Military** | x0.85 | x1.4 | x0.85 | x0.85 | x1.4 | x1.4 | x0.85 | x0.85 | x0.85 | x0.85 | x0.85 | x0.85 |
-| **Bandits** | x0.85 | x0.85 | x0.9 | x0.9 | x0.85 | x0.85 | x1.4 | x0.9 | x1.4 | x0.9 | x0.9 | x0.9 |
-| **Mercenaries** | x0.9 | x0.9 | x0.9 | x0.9 | x0.9 | x0.9 | x0.9 | x1.4 | x0.9 | x0.9 | x0.9 | x1 |
-| **Renegades** | x0.85 | x0.85 | x0.85 | x0.85 | x0.85 | x0.85 | x1.4 | x0.9 | x1.4 | x0.9 | x0.9 | x0.9 |
-| **Monolith** | x0.85 | x0.85 | x0.85 | x0.85 | x0.85 | x0.85 | x0.85 | x0.85 | x0.85 | x1.4 | x1.2 | x0.85 |
-| **Sin** | x0.85 | x0.85 | x0.85 | x0.85 | x0.85 | x0.85 | x0.85 | x0.85 | x0.85 | x1.2 | x1.4 | x0.85 |
-| **Unknown Faction** | x0.9 | x0.9 | x0.9 | x0.9 | x1.2 | x0.9 | x0.9 | x1 | x0.9 | x0.85 | x0.85 | x1.75 |
+| **Loners** | x1.8 | x1 | x1 | x1 | x1.8 | x0.85 | x0.85 | x1 | x0.85 | x0.85 | x0.85 | x0.85 |
+| **Duty** | x1 | x1.8 | x0.7 | x0.7 | x1.8 | x1.8 | x0.7 | x0.85 | x0.7 | x0.7 | x0.7 | x0.7 |
+| **Freedom** | x1 | x0.7 | x1.8 | x1 | x1 | x0.85 | x1 | x1 | x0.7 | x0.7 | x0.7 | x0.85 |
+| **Clear Sky** | x1 | x0.7 | x1 | x1.8 | x1.8 | x0.85 | x0.85 | x1 | x0.7 | x0.7 | x0.7 | x0.85 |
+| **Ecologists** | x1.8 | x1.8 | x1.8 | x1.8 | x1.8 | x1.8 | x1 | x1 | x1 | x0.85 | x0.85 | x1.4 |
+| **Military** | x0.7 | x1.8 | x0.7 | x0.7 | x1.8 | x1.8 | x0.7 | x0.7 | x0.7 | x0.7 | x0.7 | x0.7 |
+| **Bandits** | x0.7 | x0.7 | x0.85 | x0.85 | x0.7 | x0.7 | x1.8 | x0.85 | x1.8 | x0.85 | x0.85 | x0.85 |
+| **Mercenaries** | x0.85 | x0.85 | x0.85 | x0.85 | x0.85 | x0.85 | x0.85 | x1.8 | x0.85 | x0.85 | x0.85 | x1 |
+| **Renegades** | x0.7 | x0.7 | x0.7 | x0.7 | x0.7 | x0.7 | x1.8 | x0.85 | x1.8 | x0.85 | x0.85 | x0.85 |
+| **Monolith** | x0.7 | x0.7 | x0.7 | x0.7 | x0.7 | x0.7 | x0.7 | x0.7 | x0.7 | x1.8 | x1.4 | x0.7 |
+| **Sin** | x0.7 | x0.7 | x0.7 | x0.7 | x0.7 | x0.7 | x0.7 | x0.7 | x0.7 | x1.4 | x1.8 | x0.7 |
+| **Unknown Faction** | x0.85 | x0.85 | x0.85 | x0.85 | x1.4 | x0.85 | x0.85 | x1 | x0.85 | x0.7 | x0.7 | x2.2 |
 
-**The squad:** Novice x0.8, Advanced x1, Veteran x1.3, Alpha x1.8.
+**The squad:** Novice x0.8, Advanced x1, Veteran x1.2, Alpha x1.5.
 
 **Overkill:** a squad above PlayerB's rank costs extra. The squad that matches is Novice for Novice and Trainee, Advanced for Experienced and Professional, Veteran for Veteran and Expert, and Alpha for Master and Legend. One step above is x1.25, two steps x1.5, three steps (Alpha on a Novice) x2. A squad at or below PlayerB's level adds nothing.
 
 **The map:** busy maps (Cordon, Garbage, Agroprom, Dark Valley, Army Warehouses, Yantar, Dead City, Jupiter, Pripyat, Rostok) x1.1, the Chernobyl NPP x0.9, underground x0.85, any other map x0.95. *Next map* is always priced at x0.95.
 
-**Size:** men divided by 4, so 4 men x1, 8 men x2, 20 men x5.
+**Size:** numbers decide a fight, so every extra man costs more than the one before. Up to 4 men it's simply men divided by 4.
+
+| 1 man | 4 men | 8 men | 12 men | 16 men | 20 men |
+|---|---|---|---|---|---|
+| x0.25 | x1 | x2.64 | x4.66 | x6.96 | x9.52 |
+
+Hunters already after PlayerB count too, whoever sent them: a new squad is priced on top of them. With 7 men already out, 7 more cost x3.59 instead of x2.19, so three small squads cost as much as one big one.
 
 **Follow:** x1.6.
 
 **Example:** PlayerB is an Experienced Loner with a Neutral reputation in Cordon, and Duty is neutral towards Loners. PlayerA hires 8 Duty Veterans:
-40,000 x 0.8 (rank) x 1 (reputation) x 1.15 (Duty) x 1 (Duty on a Loner) x 1.3 (Veteran) x 1.25 (overkill, one step up) x 1.1 (Cordon) x 2 (8 men) = **131,560 RU**.
+40,000 x 0.8 (rank) x 1 (reputation) x 1.15 (Duty) x 1 (Duty on a Loner) x 1.2 (Veteran) x 1.25 (overkill, one step up) x 1.1 (Cordon) x 2.64 (8 men) = **160,301 RU**.
 
 **From cheap to dear**, all in Cordon with neutral game relations:
 
 | Squad | Price |
 |---|---|
-| 4 Bandit Novices after a Novice Loner | 11,968 RU |
-| 4 Mercenary Advanced after a Professional Loner | 43,560 RU |
-| 20 Unknown Faction Alphas with Follow after one of their own, a Legend with Excellent reputation | 9,757,440 RU |
+| 4 Bandit Novices after a Novice Loner | 9,856 RU |
+| 4 Mercenary Advanced after a Professional Loner | 41,140 RU |
+| 20 Mercenary Alphas after a Novice Loner | 587,479 RU |
+| 20 Mercenary Alphas after a Legend Loner | 1,057,463 RU |
+| 20 Unknown Faction Alphas with Follow after one of their own, a Legend with Excellent reputation | 9,554,485 RU |
 
 ## Being hunted (PlayerB)
 
@@ -155,14 +163,32 @@ flowchart TD
     E -- Accept --> S
     E -- none --> F{Everything else}
     F -- Refuse --> N
-    F -- Accept --> S{Room for one more squad,<br/>and the pause is over?}
+    F -- Accept --> S{Room for that many hunters,<br/>and the pause is over?}
     S -- no --> N
     S -- yes --> P[PlayerA pays, the squad<br/>is on its way]
 ```
 
 ### Bounty rules
 
-Press **Bounty rules** next to the tick. The built-in **Default** profile keeps squads out of Rostok and accepts everything else; press **New** to make your own copy.
+Press **Bounty rules** next to the tick. The built-in **Default** profile is a fair fight without changing anything; press **New** to make your own copy.
+
+#### Fair by default
+
+With **Default**, nobody comes after you in Rostok, squads are at most one level above you, and your rank sets how many men can be after you in total, whoever sent them:
+
+| Your rank | Strongest squad | Hunters in total |
+|---|---|---|
+| Novice, Trainee | Advanced | 4 |
+| Experienced, Professional | Veteran | 8 |
+| Veteran, Expert | Alpha | 12 |
+| Master | Alpha | 16 |
+| Legend | Alpha | 20 |
+
+You can only send what could be sent to you, so when both players use Default, the lower rank of the two decides. A Novice can send 4 Advanced after a Legend, and a Legend can send no more than 4 Advanced after a Novice. Reputation only changes the price.
+
+In your own profile you decide: let in more, or fewer. Just remember it works both ways.
+
+#### Your own rules
 
 - A rule is **Refuse when** or **Accept when** plus lines like "Map is Jupiter" or "Squad is Alpha", joined with **and** / **or** ("and" is read first). Lines can check the map, squad, faction, size (more or less than), follow, your rank and your reputation.
 - The first true rule decides. If none is, **Everything else** decides.
@@ -174,7 +200,7 @@ Your rule profiles are kept in `bounty_rules.yml`, not in your own settings, so 
 
 | Setting | Default | What it does |
 |---|---|---|
-| Squads after me at once | 3 | How many contracts can be open on you (1 to 8). |
+| Hunters after me at once, from everyone | 20 | How many men can be after you in total, whoever sent them (4 to 60). One squad is never more than 20 men. Over 20 can make the game lag. A squad counts in full until all of it is gone. |
 | How they come | All at once | Or *one after another*: the next squad only after the last one is gone. |
 | Next squad after | 60 s | One after another only: the gap before the next squad. |
 | Pause after a squad is gone | 60 min | No new contracts for this long after a squad is wiped out or gives up. |

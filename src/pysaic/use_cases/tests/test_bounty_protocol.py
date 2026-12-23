@@ -36,6 +36,7 @@ from pysaic.use_cases.bounty_protocol import (
     handle_game_status,
     handle_incoming_ctcp,
 )
+from pysaic.use_cases.bounty_protocol import sender as sender_module
 from pysaic.use_cases.bounty_protocol import target as target_module
 from pysaic.use_cases.bounty_protocol.common import (
     NO_ANSWER_SECONDS,
@@ -50,7 +51,7 @@ from pysaic.use_cases.bounty_state import (
 )
 from pysaic.use_cases.tests.test_bounty_state import GOOD_INFO
 
-BREAKDOWN = "0.80,1.00,1.15,1.30,1.10,1.00,2.00,1.00,1.25"
+BREAKDOWN = "0.80,1.00,1.15,1.20,1.10,1.00,2.64,1.00,1.25"
 SENDER = IrcUser("Wolf", "wolfpc", "1.1.1.1")
 TARGET = IrcUser("Fox", "foxpc", "2.2.2.2")
 
@@ -179,10 +180,10 @@ def test_full_contract(network):
     offer = network.notices[-1]
     assert "for " in offer and "/bounty confirm" in offer
     price = network.sender.bounty.sent.price
-    # Experienced 0.8 x Neutral 1 x Duty 1.15 x veteran 1.3
-    # x Cordon 1.1 x Duty on a Loner 1 x size 2
+    # Experienced 0.8 x Neutral 1 x Duty 1.15 x veteran 1.2
+    # x Cordon 1.1 x Duty on a Loner 1 x size 2.64
     # x overkill 1.25 (a Veteran squad is one above an Experienced target)
-    assert price == round(40_000 * 0.8 * 1.15 * 1.3 * 1.1 * 2 * 1.25)
+    assert price == round(40_000 * 0.8 * 1.15 * 1.2 * 1.1 * 2.64 * 1.25)
 
     bounty(network, "confirm")
 
@@ -193,7 +194,7 @@ def test_full_contract(network):
     assert contract.sender_user == "wolfpc"
     assert network.lines_to_game == [
         f"Bounty/Spawn/{contract.contract_id}/dolg/veteran/8/current/"
-        f"{contract.map_id}/0/3/0/-/4/Wolf"
+        f"{contract.map_id}/0/60/0/-/4/Wolf"
     ]
     assert not any("put a bounty" in text for text in network.notices)
 
@@ -281,7 +282,7 @@ def test_default_profile_keeps_squads_out_of_rostok_later(network):
     network.target.test_config.bounty_rule_profiles = {}
     bounty(network, "Fox duty veteran follow")
     bounty(network, "confirm")
-    assert network.lines_to_game[-1].endswith("/1/r&is:l05_bar/4/Wolf")
+    assert network.lines_to_game[-1].endswith("/1/r&is:l05_bar;a/4/Wolf")
 
 
 def test_squad_size_rule(network):
@@ -293,16 +294,30 @@ def test_squad_size_rule(network):
     assert network.sender.bounty.sent.contract_id is not None
 
 
-def test_one_sender_may_fill_every_slot(network):
-    # nothing is counted per sender: only how many contracts are open
-    for _ in range(3):
+def test_twenty_hunters_at_most_from_everyone(network):
+    # nothing is counted per sender: only how many men are after me
+    prices = []
+    for size in (7, 7, 6):
         network.target.bounty.last_quote_request.clear()
-        bounty(network, "Fox duty veteran 20")
+        bounty(network, f"Fox duty veteran {size}")
+        prices.append(network.sender.bounty.sent.price)
         bounty(network, "confirm")
-    assert len(list(network.target.bounty.store.open_contracts())) == 3
+    assert target_module.hunters_after_me(network.target.bounty.store) == 20
+    # each squad is priced on top of the ones already out
+    assert prices[0] < prices[1]
     network.target.bounty.last_quote_request.clear()
-    bounty(network, "Fox bandit novice")
+    bounty(network, "Fox bandit novice 1")
     assert network.notices[-1] in protocol.REFUSALS
+
+
+def test_an_offer_is_void_when_another_squad_was_quicker(network):
+    bounty(network, "Fox duty veteran 4")
+    contract_from(network, "Bear", "bandit novice 4 current - 0")
+    network.outgoing.clear()
+    bounty(network, "confirm")
+    network.pay.assert_not_called()
+    store = network.target.bounty.store
+    assert [c.sender_nick for c in store.open_contracts()] == ["Bear"]
 
 
 def test_cooldown_after_a_contract_ends(network):
@@ -435,8 +450,8 @@ def test_quote_flood_is_dropped(network):
     assert len(network.outgoing) == 1
 
 
-def test_contract_limit_counts_every_sender(network):
-    use_settings(network.target.test_config, max_contracts=1)
+def test_hunter_limit_counts_every_sender(network):
+    use_settings(network.target.test_config, max_hunters=7)
     bounty(network, "Fox duty veteran")
     bounty(network, "confirm")
     # someone else (other nick and user id) gets the same answer
@@ -637,7 +652,7 @@ def test_modes_reach_the_game(network, where, mode, map_id, follow):
     assert contract.follow == bool(follow)
     assert network.lines_to_game == [
         f"Bounty/Spawn/{contract.contract_id}/dolg/veteran/8/{mode}/"
-        f"{map_id}/0/3/{follow}/-/4/Wolf"
+        f"{map_id}/0/60/{follow}/-/4/Wolf"
     ]
 
 
@@ -658,9 +673,9 @@ def test_unknown_map_is_refused_by_the_sender(network):
 
 def test_every_contract_goes_to_the_game_at_once(network):
     contracts = [
-        contract_from(network, "Wolf", "dolg veteran 20 current - 1"),
-        contract_from(network, "Bear", "dolg veteran 20 map l08_yantar 1"),
-        contract_from(network, "Cat", "bandit novice 20 next - 0"),
+        contract_from(network, "Wolf", "dolg veteran 7 current - 1"),
+        contract_from(network, "Bear", "dolg veteran 7 map l08_yantar 1"),
+        contract_from(network, "Cat", "bandit novice 6 next - 0"),
     ]
     store = network.target.bounty.store
     assert all(
@@ -668,7 +683,7 @@ def test_every_contract_goes_to_the_game_at_once(network):
         for contract in contracts
     )
     assert all(
-        line.endswith(("/3/1/-/4/Wolf", "/3/1/-/4/Bear", "/3/0/-/4/Cat"))
+        line.endswith(("/60/1/-/4/Wolf", "/60/1/-/4/Bear", "/60/0/-/4/Cat"))
         for line in network.lines_to_game
     )
     handle_game_status(
@@ -1000,7 +1015,9 @@ def test_map_rules_go_to_the_game_and_stay_locked(network):
     bounty(network, "confirm")
     contract = next(iter(network.target.bounty.store.open_contracts()))
     assert contract.map_rules == "r&is:l02_garbage"
-    assert network.lines_to_game[-1].endswith("/0/3/1/r&is:l02_garbage/4/Wolf")
+    assert network.lines_to_game[-1].endswith(
+        "/0/60/1/r&is:l02_garbage/4/Wolf"
+    )
     # later changes don't touch an accepted contract
     set_rules(network.target, [("map", "is", ["zaton"])])
     network.target.test_config.bounty_enabled = False
@@ -1262,7 +1279,42 @@ def test_mirror_check_asks_the_sender_first(network):
     assert len(network.target.bounty.mirror_ok) == 1
 
 
-def test_mirror_refuses_a_sender_whose_rules_refuse_that_squad(network):
+def test_default_protects_a_novice_from_any_sender(network):
+    # the sender's own profile ("Open") takes anything, mine is Default
+    network.target.test_config.bounty_rule_profiles = {}
+    network.target.player.rank = RankEnum.novice
+    for squad in ("advanced 5", "veteran 1", "alpha 4"):
+        network.target.bounty.last_quote_request.clear()
+        bounty(network, f"Fox duty {squad}")
+        assert network.notices[-1] in protocol.REFUSALS
+    network.target.bounty.last_quote_request.clear()
+    bounty(network, "Fox duty advanced 4")
+    assert network.sender.bounty.sent.contract_id is not None
+
+
+@pytest.mark.parametrize("told", [True, False])
+def test_default_sends_only_what_it_would_take(network, told):
+    # a Novice with the Default rules against a Legend open to anything
+    network.sender.test_config.bounty_rule_profiles = {}
+    network.sender.player.rank = RankEnum.novice
+    network.target.player.rank = RankEnum.legend
+    for squad in ("advanced 5", "veteran 1"):
+        network.target.bounty.last_quote_request.clear()
+        # not told: a changed app that skips its own check
+        check = sender_module.my_rules_take if told else lambda *_: True
+        with patch.object(sender_module, "my_rules_take", check):
+            bounty(network, f"Fox duty {squad}")
+        if told:
+            assert "your own bounty rules" in network.notices[-1]
+        else:
+            assert network.notices[-1] in protocol.REFUSALS
+        assert network.sender.bounty.sent is None
+    network.target.bounty.last_quote_request.clear()
+    bounty(network, "Fox duty advanced 4")
+    assert network.sender.bounty.sent.contract_id is not None
+
+
+def test_own_rules_refuse_that_squad(network):
     network.sender.test_config.bounty_rule_profiles["Open"]["rules"] = [
         {
             "action": "refuse",
@@ -1272,7 +1324,7 @@ def test_mirror_refuses_a_sender_whose_rules_refuse_that_squad(network):
         }
     ]
     bounty(network, "Fox duty veteran")
-    assert network.notices[-1] in protocol.REFUSALS
+    assert "your own bounty rules" in network.notices[-1]
     assert not network.target.bounty.quotes
     assert network.sender.bounty.sent is None
 

@@ -584,7 +584,7 @@ class Config:
     bounty_enabled: bool = BoolField(default=False)
     # dev only, not in Options: /bounty on yourself (ignored in the exe)
     bounty_self_test: bool = BoolField(default=False)
-    # my own bounty profiles: settings (how many squads, pauses...) and
+    # my own bounty profiles: settings (how many hunters, pauses...) and
     # rules, validated when read (use_cases/bounty_rules.py); stored in
     # bounty_rules.yml, only their blocked/allowed lists stay here
     bounty_rule_profiles: dict = BountyRulesField()
@@ -593,8 +593,8 @@ class Config:
     # the price profile in use (a file in bounty_prices), "" = Default
     bounty_price_profile: str = ConfigField(default="")
     # after I send a squad my own bounty settings are watched until then
-    # (time.time()); changing them meanwhile = Default rules and prices
-    # for any squad sent after me (use_cases/bounty_penalty.py)
+    # (time.time()); changing them meanwhile = any squad may come after
+    # me, at Default prices (use_cases/bounty_penalty.py)
     bounty_watch_until: float = ConfigField(default=0.0)
     bounty_settings_when_sent: str = ConfigField(default="")
 

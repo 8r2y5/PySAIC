@@ -14,11 +14,11 @@ from pysaic.ui.bounty_rules_window import (
 )
 from pysaic.use_cases.bounty_rules import (
     DEFAULT_PROFILE,
-    ROSTOK_RULE,
     Action,
     RuleField,
     active_name,
     active_profile,
+    default_profile,
     load_profiles,
 )
 
@@ -70,7 +70,8 @@ def test_default_is_read_only(root):
     assert window.read_only
     assert window.rename_button.cget("state") == "disabled"
     assert window.delete_button.cget("state") == "disabled"
-    assert len(window.setting_blocks) == 1, "Everything else accepts"
+    # an accept rule per rank step and Everything else
+    assert len(window.setting_blocks) == 5
     _, spinboxes, _ = window.setting_blocks[0]
     assert all(
         spinbox.cget("state") == "disabled" for spinbox in spinboxes.values()
@@ -87,7 +88,7 @@ def test_new_copies_the_profile_on_screen(root):
     window.name_var.set("Mine")
     window.confirm_edit()
     assert config.bounty_rule_profile == "Mine"
-    assert active_profile(config).rules == [ROSTOK_RULE]
+    assert active_profile(config).rules == default_profile().rules
     assert not window.read_only
 
 
@@ -120,14 +121,14 @@ def test_everything_else_settings_are_saved(root):
     config, window = _mine(root)
     draft, spinboxes, how_var = window.setting_blocks[-1]
     assert draft is None
-    spinboxes["max_contracts"].delete(0, "end")
-    spinboxes["max_contracts"].insert(0, "99")  # kept within 1-8
+    spinboxes["max_hunters"].delete(0, "end")
+    spinboxes["max_hunters"].insert(0, "99")  # kept within 4-60
     how_var.set("One after another")
     window.settings_changed()
     settings = active_profile(config).settings
-    assert settings.max_contracts == 8
+    assert settings.max_hunters == 60
     assert not settings.all_at_once
-    assert spinboxes["max_contracts"].get() == "8"
+    assert spinboxes["max_hunters"].get() == "60"
     assert spinboxes["next_squad_seconds"].cget("state") == "normal"
 
 

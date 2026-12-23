@@ -216,4 +216,4 @@ def test_game_relations(root, tmp_path):
     saved = load_profiles(tmp_path)["Plain"]
     assert not saved.use_relations
     price = window.preview_price()
-    assert ("standing", 0.85) in price.breakdown  # Military on a Loner
+    assert ("standing", 0.7) in price.breakdown  # Military on a Loner

@@ -3,7 +3,7 @@ The bounty rules window (Options > Players > Bounty rules).
 
 A profile is an ordered list of rules: "Refuse when" or "Accept when" plus
 lines joined by "and" / "or", and a last "Everything else" box. Accepting
-brings its own settings (how many squads, one after another, pauses,
+brings its own settings (how many hunters, one after another, pauses,
 refund), shown in the box. The built-in Default profile is read-only; New
 copies the profile on screen.
 
@@ -84,7 +84,8 @@ ALL_AT_ONCE = "All at once"
 ONE_AFTER_ANOTHER = "One after another"
 # setting -> label, in the order shown
 SETTING_NAMES = {
-    "max_contracts": "Squads after me at once",
+    "max_hunters": "Hunters after me at once, from everyone (over 20 can make the "
+    "game lag)",
     "all_at_once": "How they come",
     "next_squad_seconds": "One after another: next squad after (seconds)",
     "cooldown_minutes": "Pause after a squad is gone (minutes)",

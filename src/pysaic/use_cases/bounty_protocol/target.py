@@ -53,6 +53,7 @@ from pysaic.use_cases.bounty_protocol.common import (
     known_map_id,
     self_test_allowed,
     sender_id,
+    taken_with,
 )
 from pysaic.use_cases.bounty_protocol.sender import give_up_unanswered
 from pysaic.use_cases.bounty_rules import (
@@ -63,10 +64,10 @@ from pysaic.use_cases.bounty_rules import (
     allowing_entry,
     blocking_entry,
     decide,
-    default_profile,
     learn_address,
     load_profiles,
     map_rules_for_game,
+    penalty_profile,
     save_profiles,
 )
 from pysaic.use_cases.bounty_state import (
@@ -94,9 +95,10 @@ def _tables(config: Config) -> PriceTables:
     return DEFAULT_TABLES if punished(config) else active_tables(config)
 
 
-def max_contracts(settings: ProfileSettings) -> int:
-    """Open contracts I take at once; the game holds at most 8."""
-    return min(settings.max_contracts, GAME_MAX_CONTRACTS)
+def hunters_after_me(store: BountyContractStore) -> int:
+    """Men in every open contract, whoever sent them. A squad counts in
+    full until it's gone: refilling it man by man would never end."""
+    return sum(contract.size for contract in store.open_contracts())
 
 
 def last_squad_ended(store: BountyContractStore) -> float:
@@ -138,27 +140,29 @@ def next_squad_due(
 def _can_take(
     store: BountyContractStore,
     settings: ProfileSettings,
+    size: int,
     now: float,
     self_test: bool = False,
 ) -> bool:
-    # the only limit is how many contracts I hold, whoever sent them:
+    # the only limit is how many men are after me, whoever sent them:
     # nicks, saves and users can be changed, so nothing counts per sender
     if not self_test and now < cooldown_until(store, settings):
         return False
-    return len(list(store.open_contracts())) < max_contracts(settings)
+    return hunters_after_me(store) + size <= settings.max_hunters
 
 
 def _profile_for(author: IrcUser, config: Config) -> Optional[Profile]:
     """The profile in use, or None when the asker is blocked in it (by
     nick, IRC user or host) or not on its "Who can attack" list. A
     blocked nick's address is remembered, so a new nick doesn't help.
-    I sent a squad and changed my settings since: Default, nobody blocked.
+    I sent a squad and changed my settings since: penalty_profile,
+    nobody blocked.
     """
     if punished(config):
         logger.info(
-            "Bounty from %s: my settings changed, Default", author.nick
+            "Bounty from %s: my settings changed, no protection", author.nick
         )
-        return default_profile()
+        return penalty_profile()
     profiles = load_profiles(config)
     name = active_name(config, profiles)
     profile = profiles[name]
@@ -239,9 +243,17 @@ def _parse_quote(fields_: list[str], state: State) -> Optional[QuoteAsk]:
     )
 
 
-def _price(ask: QuoteAsk, state: State, base_price: int, tables: PriceTables):
-    """The price with the deciding rule's base and my price profile, None
-    if it can't be offered (stale info, unknown faction, squad or map)."""
+def _price(
+    ask: QuoteAsk,
+    state: State,
+    base_price: int,
+    tables: PriceTables,
+    already: int,
+):
+    """The price with the deciding rule's base and my price profile, on
+    top of the hunters already after me. None if it can't be offered
+    (stale info, unknown faction, squad or map).
+    """
     return price_for_target(
         state.bounty_info,
         rank=state.player.rank,
@@ -254,6 +266,7 @@ def _price(ask: QuoteAsk, state: State, base_price: int, tables: PriceTables):
         follow=ask.follow,
         base_price=base_price,
         tables=tables,
+        already=already,
     )
 
 
@@ -305,11 +318,12 @@ def _target_quote(
         return
     settings = decide(profile, ask.facts)
     if settings is None or not _can_take(
-        bounty_book.store, settings, now, _is_myself(author, state)
+        bounty_book.store, settings, ask.size, now, _is_myself(author, state)
     ):
         _send(state, author.nick, Action.no, request_id)
         return
-    price = _price(ask, state, settings.base_price, _tables(config))
+    already = hunters_after_me(bounty_book.store)
+    price = _price(ask, state, settings.base_price, _tables(config), already)
     if price is None:
         _send(state, author.nick, Action.no, request_id)
         return
@@ -327,6 +341,7 @@ def _target_quote(
         facts=ask.facts,
         info_received_at=state.bounty_info.received_at,
         expires_at=now + QUOTE_SECONDS,
+        already=already,
     )
     offer = (
         quote.contract_id,
@@ -467,33 +482,24 @@ def _parse_mirror(fields_: list[str]) -> Optional[tuple]:
 def would_take(
     author: IrcUser, squad: tuple, state: State, config: Config
 ) -> bool:
-    """Would my app take this squad from them, here and now? Room and
-    the pause after a squad don't count: someone hunted can hunt back."""
+    """Would my app take this squad from them, here and now? Hunters
+    already after me and the pause after a squad don't count: someone
+    hunted can hunt back."""
     faction, tier, size, follow = squad
     if not state.is_game_running or not _bounties_on(config, author, state):
         return False
     profile = _profile_for(author, config)
     if profile is None:
         return False
-    player = state.player
-    map_id = player.location.name
-    facts = ContractFacts(
-        map_id=map_id,
-        squad=tier,
-        faction=faction,
-        size=size,
-        follow=follow,
-        my_rank=player.rank,
-        my_reputation=player.reputation,
-    )
-    settings = decide(profile, facts)
+    settings = taken_with(profile, squad, state)
     if settings is None:
         return False
+    player = state.player
     price = price_for_target(
         state.bounty_info,
         rank=player.rank,
         reputation=player.reputation,
-        map_id=map_id,
+        map_id=player.location.name,
         faction=faction,
         tier=tier,
         size=size,
@@ -552,6 +558,8 @@ def _target_confirm(
         or quote.expires_at <= now
         or info is None
         or info.received_at != quote.info_received_at
+        # someone else was quicker: this squad costs more now
+        or hunters_after_me(bounty_book.store) > quote.already
         or not _bounties_on(config, author, state)
     ):
         _send(state, author.nick, Action.no, contract_id)
@@ -559,7 +567,7 @@ def _target_confirm(
     profile = _profile_for(author, config)
     settings = None if profile is None else decide(profile, quote.facts)
     if settings is None or not _can_take(
-        bounty_book.store, settings, now, _is_myself(author, state)
+        bounty_book.store, settings, quote.size, now, _is_myself(author, state)
     ):
         _send(state, author.nick, Action.no, contract_id)
         return
@@ -576,7 +584,6 @@ def _target_confirm(
         price=quote.price,
         # locked now: later rule or profile changes don't touch it
         map_rules=map_rules_for_game(profile, quote.facts),
-        max_contracts=max_contracts(settings),
         all_at_once=settings.all_at_once,
         next_squad_seconds=settings.next_squad_seconds,
         ttl_minutes=settings.ttl_minutes,
@@ -644,7 +651,7 @@ def dispatch_queued(state: State, config: Config) -> None:
         one_by_one = not contract.all_at_once
         if one_by_one and not next_squad_due(store, contract, now):
             continue
-        limit = 1 if one_by_one else contract.max_contracts
+        limit = 1 if one_by_one else GAME_MAX_CONTRACTS
         age = int(min(max(now - contract.created_at, 0), MAX_AGE_SECONDS))
         line = (
             f"Bounty/Spawn/{contract.contract_id}/{contract.faction}/"

@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from pysaic.enums import RankEnum, ReputationEnum
+from pysaic.use_cases.bounty import TIERS
 from pysaic.use_cases.bounty_rules import (
     DEFAULT_PROFILE,
     MAX_PROFILES,
@@ -22,10 +23,12 @@ from pysaic.use_cases.bounty_rules import (
     blocking_entry,
     decide,
     deciding_rule,
+    default_profile,
     learn_address,
     load_profiles,
     map_rules_for_game,
     parse_rules,
+    penalty_profile,
     refuses,
     save_profiles,
     valid_profile_name,
@@ -264,7 +267,7 @@ def test_a_bad_join_drops_the_rule():
 
 
 def test_accept_rules_bring_their_settings():
-    slow = ProfileSettings(max_contracts=1, all_at_once=False)
+    slow = ProfileSettings(max_hunters=4, all_at_once=False)
     accept_alpha = Rule(
         rule(("squad", "is", ["alpha"])).conditions, Action.accept, slow
     )
@@ -305,22 +308,50 @@ def test_old_accept_rules_take_the_profile_settings():
     del accept["settings"]
     config = SimpleNamespace(
         bounty_rule_profiles={
-            "Old": {"rules": [accept], "settings": {"max_contracts": 5}}
+            "Old": {"rules": [accept], "settings": {"max_hunters": 5}}
         },
         bounty_rule_profile="Old",
     )
     profile = active_profile(config)
-    assert profile.rules[0].settings.max_contracts == 5
+    assert profile.rules[0].settings.max_hunters == 5
 
 
 def test_default_profile_is_built_in_and_refuses_rostok():
     config = SimpleNamespace(bounty_rule_profiles={}, bounty_rule_profile="")
     profiles = load_profiles(config)
     assert list(profiles) == [DEFAULT_PROFILE]
-    assert active_profile(config).rules == [ROSTOK_RULE]
+    assert active_profile(config) == default_profile()
     assert active_profile(config).otherwise == Action.accept
-    assert decide(active_profile(config), facts()) == ProfileSettings()
     assert refuses(active_profile(config), facts(map_id="l05_bar"))
+
+
+@pytest.mark.parametrize(
+    ("rank", "strongest", "hunters"),
+    [
+        ("novice", "advanced", 4),
+        ("trainee", "advanced", 4),
+        ("experienced", "veteran", 8),
+        ("professional", "veteran", 8),
+        ("veteran", "alpha", 12),
+        ("expert", "alpha", 12),
+        ("master", "alpha", 16),
+        ("legend", "alpha", 20),
+    ],
+)
+def test_default_is_a_fair_fight_for_every_rank(rank, strongest, hunters):
+    taken = {
+        squad: decide(
+            default_profile(), facts(my_rank=RankEnum[rank], squad=squad)
+        )
+        for squad in TIERS
+    }
+    allowed = TIERS[: TIERS.index(strongest) + 1]
+    assert [squad for squad in TIERS if taken[squad]] == list(allowed)
+    assert {taken[squad].max_hunters for squad in allowed} == {hunters}
+    # changed settings after sending a squad: rank protects no more
+    assert decide(
+        penalty_profile(), facts(my_rank=RankEnum[rank], squad="alpha")
+    ) == ProfileSettings(max_hunters=20)
 
 
 def test_default_can_not_be_stored_or_overwritten():
@@ -330,7 +361,7 @@ def test_default_can_not_be_stored_or_overwritten():
         bounty_rule_profiles={"Default": {"rules": [], "settings": {}}},
         bounty_rule_profile="Default",
     )
-    assert active_profile(config).rules == [ROSTOK_RULE]
+    assert active_profile(config) == default_profile()
     save_profiles(config, load_profiles(config), DEFAULT_PROFILE)
     assert config.bounty_rule_profiles == {}
     assert config.bounty_rule_profile == DEFAULT_PROFILE
@@ -376,7 +407,7 @@ def test_too_many_profiles_are_cut():
 def test_save_profiles():
     config = SimpleNamespace()
     no_alpha = rule(("squad", "is", ["alpha"]))
-    settings = ProfileSettings(max_contracts=5, all_at_once=False)
+    settings = ProfileSettings(max_hunters=5, all_at_once=False)
     profiles = {
         DEFAULT_PROFILE: Profile([ROSTOK_RULE]),
         "No alpha": Profile([no_alpha], Action.refuse, settings),
@@ -394,7 +425,7 @@ def test_save_profiles():
 def test_settings_are_validated():
     settings = ProfileSettings.from_dict(
         {
-            "max_contracts": 99,
+            "max_hunters": 99,
             "all_at_once": "yes",
             "next_squad_seconds": -5,
             "cooldown_minutes": True,
@@ -402,7 +433,7 @@ def test_settings_are_validated():
         }
     )
     assert settings == ProfileSettings(
-        max_contracts=8,
+        max_hunters=60,
         all_at_once=True,
         next_squad_seconds=0,
         cooldown_minutes=60,

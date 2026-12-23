@@ -23,11 +23,12 @@ SAICBOUNTY.<ACTION> <version>/<fields...> CTCPs (PRIVMSG):
 Mirror check: only players who can be hunted can hunt. Before its first
 OFFER for a squad, the target asks the sender's app whether it would take
 the same squad from the target, here and now (opt-in, rules, blocked
-players, prices; not room or the pause). No yes, no offer. The sender's
+players, prices; not room or the pause). No yes, no offer. A squad
+bigger than the sender's own hunter limit is refused too. The sender's
 app answers only while it is asking that target for that squad. After
 sending a squad, the sender's own opt-in, rules and prices are watched for
-15 minutes: change them and until then the sender takes any squad with
-the Default rules and prices, opt-in or not (bounty_penalty.py).
+15 minutes: change them and until then the sender takes any squad at the
+Default prices, opt-in or not, whatever their rank (bounty_penalty.py).
 
 Payment and refunds are confirmed: the target sends the squad to its game
 only after PAID (none within 60 s: dropped, no squad), and resends a REFUND

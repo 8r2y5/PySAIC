@@ -75,8 +75,8 @@ def test_profile_changes_the_price():
     data["map"]["populated"] = 1
     data["feeling"]["enemy"] = 0.5
     tables = tables_from_dict(data)
-    # rank 2, Very Bad 0.95, Loners 0.9, Novice squad 0.8, enemy 0.5
-    assert price(tables).total == round(40_000 * 2 * 0.95 * 0.9 * 0.8 * 0.5)
+    # rank 2, Very Bad 0.85, Loners 0.9, Novice squad 0.8, enemy 0.5
+    assert price(tables).total == round(40_000 * 2 * 0.85 * 0.9 * 0.8 * 0.5)
     assert (
         tables_from_dict({"rank": {"legend": 500}}).rank[RankEnum.legend]
         == 100.0
@@ -168,5 +168,5 @@ def test_game_relations_can_be_switched_off():
         == 10.0
     )
     liked = price(tables=DEFAULT_TABLES, relation=Standing.friendly).total
-    assert liked == round(price().total * 1.25)
+    assert liked == pytest.approx(price().total * 1.25, abs=1)
     assert price(tables=tables, relation=Standing.friendly) == price(tables)

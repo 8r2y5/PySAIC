@@ -29,8 +29,16 @@ from pysaic.enums import IrcEvents, LocationEnum
 from pysaic.settings import DEBUG, PROJECT_PATH
 from pysaic.state import State
 from pysaic.use_cases.bounty import FACTION_NAMES
+from pysaic.use_cases.bounty_penalty import punished
 from pysaic.use_cases.bounty_pricing import PRICE_CAP, LocationMode
-from pysaic.use_cases.bounty_rules import ContractFacts
+from pysaic.use_cases.bounty_rules import (
+    ContractFacts,
+    Profile,
+    ProfileSettings,
+    active_profile,
+    decide,
+    penalty_profile,
+)
 from pysaic.use_cases.bounty_state import (
     CONTRACT_ID_PATTERN,
     MAX_USER_LENGTH,
@@ -90,7 +98,7 @@ MAP_ID_PATTERN = re.compile(r"^[a-z0-9_]{1,40}$")
 
 
 # the game keeps at most this many contracts (pysaic_bounty MAX_CONTRACTS)
-GAME_MAX_CONTRACTS = 8
+GAME_MAX_CONTRACTS = 60
 
 
 MAX_AGE_SECONDS = 86400
@@ -187,6 +195,8 @@ class Quote:
     # the cache it was priced from: a new full PUT voids it
     info_received_at: float
     expires_at: float
+    # hunters already after me when it was priced: more now void it
+    already: int = 0
 
 
 @dataclass
@@ -478,3 +488,31 @@ def _to_dialog(request: Optional[SentRequest], *parts: object) -> bool:
 
 def _dialog_refused(ask: str):
     game_controller.send_bounty_line_to_game(f"Bounty/Refused/{ask}")
+
+
+def taken_with(
+    profile: Profile, squad: tuple, state: State
+) -> Optional[ProfileSettings]:
+    """The settings I would take this squad with here and now, None if my
+    rules refuse it or it is more men than I ever let after me."""
+    faction, tier, size, follow = squad
+    facts = ContractFacts(
+        map_id=state.player.location.name,
+        squad=tier,
+        faction=faction,
+        size=size,
+        follow=follow,
+        my_rank=state.player.rank,
+        my_reputation=state.player.reputation,
+    )
+    settings = decide(profile, facts)
+    if settings is None or size > settings.max_hunters:
+        return None
+    return settings
+
+
+def my_rules_take(squad: tuple, state: State, config: Config) -> bool:
+    """Would my own rules let this squad come after me? Asked before I send
+    it, so I'm told why instead of getting a vague refusal."""
+    profile = penalty_profile() if punished(config) else active_profile(config)
+    return taken_with(profile, squad, state) is not None

@@ -19,16 +19,19 @@ BASE_PRICE = 40_000
 PRICE_CAP = 10_000_000
 GROUP_SIZE = 4
 MAX_SIZE = 20
+# numbers decide a fight: over 4 men every extra man costs more than the
+# one before (8 men x2.64, 12 x4.66, 16 x6.96, 20 x9.52)
+CROWD_POWER = 1.4
 
 RANK_MULTIPLIERS = {
     RankEnum.novice: 0.5,
     RankEnum.trainee: 0.6,
     RankEnum.experienced: 0.8,
     RankEnum.professional: 1.0,
-    RankEnum.veteran: 1.5,
-    RankEnum.expert: 2.0,
-    RankEnum.master: 3.0,
-    RankEnum.legend: 4.0,
+    RankEnum.veteran: 1.2,
+    RankEnum.expert: 1.4,
+    RankEnum.master: 1.75,
+    RankEnum.legend: 1.8,
 }
 
 
@@ -58,15 +61,15 @@ FACTION_ATTITUDES = {
 # reputation -> (lawful, neutral, criminal); every bad reputation is
 # cheaper, criminals care least
 REPUTATION_MULTIPLIERS = {
-    ReputationEnum.st_reputation_terrible: (0.85, 0.90, 0.95),
-    ReputationEnum.st_reputation_really_bad: (0.85, 0.90, 0.95),
-    ReputationEnum.st_reputation_very_bad: (0.90, 0.95, 1.00),
-    ReputationEnum.st_reputation_bad: (0.95, 0.95, 1.00),
+    ReputationEnum.st_reputation_terrible: (0.70, 0.75, 0.90),
+    ReputationEnum.st_reputation_really_bad: (0.75, 0.80, 0.90),
+    ReputationEnum.st_reputation_very_bad: (0.80, 0.85, 0.95),
+    ReputationEnum.st_reputation_bad: (0.90, 0.90, 0.95),
     ReputationEnum.st_reputation_neutral: (1.00, 1.00, 1.00),
-    ReputationEnum.st_reputation_good: (1.10, 1.10, 1.00),
-    ReputationEnum.st_reputation_very_good: (1.20, 1.15, 1.05),
-    ReputationEnum.st_reputation_really_good: (1.35, 1.25, 1.05),
-    ReputationEnum.st_reputation_excellent: (1.50, 1.35, 1.10),
+    ReputationEnum.st_reputation_good: (1.20, 1.15, 1.05),
+    ReputationEnum.st_reputation_very_good: (1.40, 1.30, 1.10),
+    ReputationEnum.st_reputation_really_good: (1.70, 1.50, 1.15),
+    ReputationEnum.st_reputation_excellent: (2.00, 1.70, 1.20),
 }
 ATTITUDE_COLUMNS = {
     Attitude.lawful: 0,
@@ -92,8 +95,8 @@ FACTION_MULTIPLIERS = {
 TIER_MULTIPLIERS = {
     "novice": 0.8,
     "advanced": 1.0,
-    "veteran": 1.3,
-    "alpha": 1.8,
+    "veteran": 1.2,
+    "alpha": 1.5,
 }
 TIERS_IN_ORDER = ("novice", "advanced", "veteran", "alpha")
 # the squad tier that matches a target's rank
@@ -187,14 +190,14 @@ FRIEND = "friend"  # "every faction has bad apples": allowed, but costly
 OWN = "own"
 CLOSE_KNIT = "close_knit"  # ISG: a few dozen who never turn on each other
 FEELING_MULTIPLIERS = {
-    HATED: 0.85,
-    ENEMY: 0.90,
+    HATED: 0.70,
+    ENEMY: 0.85,
     UNEASY: 1.00,
     NEUTRAL: 1.00,
-    ALLIED: 1.20,
-    FRIEND: 1.40,
-    OWN: 1.40,
-    CLOSE_KNIT: 1.75,
+    ALLIED: 1.40,
+    FRIEND: 1.80,
+    OWN: 1.80,
+    CLOSE_KNIT: 2.20,
 }
 TARGET_ORDER = (
     "stalker",
@@ -358,6 +361,17 @@ def overkill_multiplier(
     return tables.overkill[max(above, 0)]
 
 
+def size_multiplier(size: int, already: int = 0) -> float:
+    """What these men add on top of the hunters already after the target,
+    so several small squads cost as much as one big one."""
+
+    def crowd(men: int) -> float:
+        groups = men / GROUP_SIZE
+        return groups if groups <= 1 else groups**CROWD_POWER
+
+    return round(crowd(already + size) - crowd(already), 2)
+
+
 def calculate_price(
     *,
     rank: RankEnum,
@@ -372,11 +386,13 @@ def calculate_price(
     base_price: int = BASE_PRICE,
     tables: PriceTables = DEFAULT_TABLES,
     relation: Optional[Standing] = None,
+    already: int = 0,
 ) -> Optional[BountyPrice]:
     """
     The price of one contract, or None when it can't be offered
     (unknown value, excluded map, size out of range). The target's rules
     can set their own base price, its price profile every multiplier.
+    already: the hunters after the target before this squad.
     """
     if not isinstance(size, int) or not 1 <= size <= MAX_SIZE:
         return None
@@ -392,7 +408,7 @@ def calculate_price(
             "standing",
             standing_multiplier(faction, target_faction, tables, relation),
         ),
-        ("size", size / GROUP_SIZE),
+        ("size", size_multiplier(size, already)),
         ("follow", tables.follow if follow else 1.0),
         ("overkill", overkill_multiplier(rank, tier, tables)),
     )

@@ -3,7 +3,8 @@ Fair play after sending a squad: for 15 minutes the sender's own bounty
 settings (the opt-in tick, the rules profile and the price profile) are
 watched. Changing any of them in that time doesn't stop squads coming:
 until the 15 minutes are up the sender takes every squad sent after them
-with the built-in Default rules and prices, opt-in or not. Leave them as
+whatever their rank (only Rostok stays safe), at the Default prices,
+opt-in or not. Leave them as
 they were and they count as usual.
 
 The end time and a fingerprint of the settings are kept in config.yml, so
@@ -71,7 +72,7 @@ def watched_seconds(config, now: Optional[float] = None) -> int:
 
 def punished(config, now: Optional[float] = None) -> bool:
     """I sent a squad and changed my bounty settings since: I take every
-    squad with Default rules and prices until the time is up."""
+    squad (penalty_profile) at Default prices until the time is up."""
     if not watched_seconds(config, now):
         return False
     sent = getattr(config, "bounty_settings_when_sent", "")

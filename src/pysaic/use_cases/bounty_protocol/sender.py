@@ -38,6 +38,7 @@ from pysaic.use_cases.bounty_protocol.common import (
     book,
     flavour_line,
     known_map_id,
+    my_rules_take,
     resolve_map,
     same_player,
     self_test_allowed,
@@ -194,6 +195,14 @@ def _request_quote(
     bounty_book = book(state)
     if bounty_book.sent is not None and bounty_book.sent.confirmed:
         _info("Already confirmed, waiting for the answer.")
+        return
+    squad = (faction, tier.lower(), size, follow)
+    if target != state.nick and not my_rules_take(squad, state, config):
+        _info(
+            "You can only send a squad that your own bounty rules would let "
+            "come after you, here and now. Try fewer or weaker men, or "
+            "ask from another map."
+        )
         return
     request = SentRequest(
         request_id=uuid.uuid4().hex[:12],

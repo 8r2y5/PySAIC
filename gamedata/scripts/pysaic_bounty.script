@@ -31,7 +31,7 @@
 local GROUP_SIZE = 4                      -- members per group unless the contract says
 local MIN_GROUP_SIZE = 3
 local MAX_SIZE = 20                       -- members per contract
-local MAX_CONTRACTS = 8                   -- contracts this game keeps at once
+local MAX_CONTRACTS = 60                  -- contracts this game keeps at once
 local GROUP_DELAY_MS = 5000               -- between waves
 local MAX_HOLD_MS = 60000                 -- spawned groups wait at most this long for the rest
 local LOAD_GRACE_MS = 30000               -- after loading / changing map

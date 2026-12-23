@@ -96,7 +96,7 @@ class ProfileWindow:
                 self.body,
                 f"You sent a squad: change your bounty settings in the next "
                 f"{minutes} min and until then you take any squad sent "
-                "after you, with Default rules and prices.",
+                "after you, whatever your rank, at Default prices.",
             ).pack(anchor="w", fill="x")
         if self.active == DEFAULT_PROFILE:
             self._hint(self.body, default_hint).pack(anchor="w", fill="x")

@@ -6,11 +6,13 @@ Each rule is "Refuse when" or "Accept when" plus lines joined by "and" or
 "or" ("and" binds tighter: a and b or c = (a and b) or c). Rules are read
 from the top: the first one that holds decides; if none does, Everything
 else decides. Accepting carries the settings for that squad: how many
-squads at once, all at once or one after another, the pause after a squad
+hunters in all, all at once or one after another, the pause after a squad
 is gone and when an unspawned squad is refunded.
 
-"Default" is built in and read-only: one rule, Refuse when Map is Rostok,
-and Everything else accepted with the default settings. Players make their own profiles
+"Default" is built in and read-only, a fair fight out of the box: nobody
+comes to Rostok, squads are at most one level above my rank, and my rank
+sets how many hunters can be after me (see default_profile). Players make
+their own profiles
 (config.bounty_rule_profiles, stored in bounty_rules.yml so they can be
 shared; the chosen one is config.bounty_rule_profile).
 Everything read from the config is validated here: a broken entry is
@@ -40,6 +42,9 @@ MAX_RULES = 30
 MAX_CONDITIONS = 8
 MAX_VALUES = 40
 NO_MAP_RULES = "-"
+# men after me in all: what a profile may choose
+MIN_HUNTERS = 4
+MAX_HUNTERS = 60
 MAX_BLOCKED = 50
 MAX_BLOCKED_PATTERN = 32
 MAX_ADDRESSES = 20  # per blocked / allowed entry
@@ -116,7 +121,7 @@ def takes_many(field: RuleField, operator: Operator) -> bool:
 
 # setting -> (lowest, highest); all_at_once is the only flag
 SETTING_LIMITS = {
-    "max_contracts": (1, 8),
+    "max_hunters": (MIN_HUNTERS, MAX_HUNTERS),
     "next_squad_seconds": (0, 3600),
     "cooldown_minutes": (0, 1440),
     "ttl_minutes": (1, 1440),
@@ -127,7 +132,7 @@ SETTING_LIMITS = {
 
 @dataclass(frozen=True)
 class ProfileSettings:
-    max_contracts: int = 3
+    max_hunters: int = MAX_SIZE  # men after me in all, whoever sent them
     all_at_once: bool = True
     next_squad_seconds: int = 60
     cooldown_minutes: int = 60
@@ -396,8 +401,54 @@ DEFAULT_PROFILE = "Default"
 ROSTOK_RULE = Rule((Condition(RuleField.map, Operator.is_, ("l05_bar",)),))
 
 
+def _rank_below(rank: RankEnum, or_before: bool = False) -> Condition:
+    return Condition(
+        RuleField.my_rank, Operator.below, (rank.name,), or_before
+    )
+
+
+def _squad_at_least(tier: str) -> Condition:
+    return Condition(RuleField.squad, Operator.at_least, (tier,))
+
+
+# at most one level above me: Veterans don't come for a Novice or Trainee,
+# Alphas not for anyone below Veteran
+TOO_STRONG_RULE = Rule(
+    (
+        _rank_below(RankEnum.experienced),
+        _squad_at_least("veteran"),
+        _rank_below(RankEnum.veteran, or_before=True),
+        _squad_at_least("alpha"),
+    )
+)
+# my rank is below this -> hunters after me in all; a Legend takes 20
+HUNTERS_BELOW_RANK = (
+    (RankEnum.experienced, 4),
+    (RankEnum.veteran, 8),
+    (RankEnum.master, 12),
+    (RankEnum.legend, 16),
+)
+
+
 def default_profile() -> Profile:
     """Built in, never stored or edited."""
+    return Profile(
+        [ROSTOK_RULE, TOO_STRONG_RULE]
+        + [
+            Rule(
+                (_rank_below(rank),),
+                Action.accept,
+                ProfileSettings(max_hunters=hunters),
+            )
+            for rank, hunters in HUNTERS_BELOW_RANK
+        ]
+    )
+
+
+def penalty_profile() -> Profile:
+    """For a sender who changed their settings after sending a squad: no
+    protection by rank, or they could send 20 Alphas and hide behind
+    Default."""
     return Profile([ROSTOK_RULE])
 
 
