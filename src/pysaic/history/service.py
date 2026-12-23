@@ -159,6 +159,10 @@ class ChatHistory:
         return self.repository.recent(channel, limit)
 
     @_never_breaks_chat(default=list)
+    def recent_for_game(self, channel: str, limit: int) -> list[HistoryRow]:
+        return self.repository.recent_for_game(channel, limit)
+
+    @_never_breaks_chat(default=list)
     def older_than(
         self, channel: str, before_id: Optional[int], limit: int
     ) -> list[HistoryRow]:

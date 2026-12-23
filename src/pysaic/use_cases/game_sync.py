@@ -18,9 +18,13 @@ from pysaic.controllers.game import (
     set_ingame_display_setting,
     set_ingame_display_setting_order_setting,
 )
-from pysaic.enums import HistoryMessageEnum
-from pysaic.settings import MISSED_MESSAGES_POPUP_LIMIT
+from pysaic.entities import ChatUser
+from pysaic.enums import FactionsEnum, HistoryMessageEnum
+from pysaic.history.types import HistoryRow, MessageType
+from pysaic.settings import MAX_MESSAGE_LOG_LENGTH, MISSED_MESSAGES_POPUP_LIMIT
 from pysaic.state import HistoryEntry, State
+from pysaic.ui.history.renderer import faction_tag
+from pysaic.use_cases.ui.utils import normalize_content
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +32,64 @@ logger = logging.getLogger(__name__)
 # lines and money transfers stay in the history (replaying a money line
 # would move the money again)
 REPLAYABLE_TYPES = (HistoryMessageEnum.channel, HistoryMessageEnum.dm_from)
+
+
+def load_saved_messages(state: State, config: Config):
+    """
+    Fills the game's chat log with the last messages from the saved chat
+    history, so it isn't empty after the app was restarted. They only go to
+    the log, they never pop up as new.
+    """
+    rows = state.history.recent_for_game(
+        config.server.previous_channel, MAX_MESSAGE_LOG_LENGTH
+    )
+    me = state.player.create_chat_user()
+    # conversations are stored under the partner's lowercase nick
+    partner_nicks = {
+        row.channel: row.nick
+        for row in rows
+        if row.msg_type == MessageType.pm
+        and row.nick
+        and row.nick != state.nick
+    }
+    state.last_messages.extend(
+        _saved_row_to_entry(row, me, partner_nicks) for row in rows
+    )
+    logger.info("Loaded %d saved messages for the game", len(rows))
+
+
+def _saved_row_to_entry(
+    row: HistoryRow, me: ChatUser, partner_nicks: dict[str, str]
+) -> HistoryEntry:
+    sent_by_us = row.nick == me.name
+    faction = FactionsEnum[faction_tag(row.faction)]
+    message_type = HistoryMessageEnum.channel
+    if row.msg_type == MessageType.pm:
+        message_type = (
+            HistoryMessageEnum.dm_to
+            if sent_by_us
+            else HistoryMessageEnum.dm_from
+        )
+
+    if message_type == HistoryMessageEnum.dm_to:
+        source = ChatUser(
+            partner_nicks.get(row.channel, row.channel),
+            faction=FactionsEnum[faction_tag(row.target_faction)],
+        )
+    # a death report is told by a made-up stalker, also when it's about us
+    elif sent_by_us and row.msg_type != MessageType.death:
+        source = me
+    else:
+        source = ChatUser(row.author or "?", faction=faction)
+
+    return HistoryEntry(
+        row.created_at.strftime("%H:%M"),
+        message_type,
+        source,
+        me,
+        normalize_content(row.content),
+        row.created_at,
+    )
 
 
 def can_sync_game(state: State) -> bool:

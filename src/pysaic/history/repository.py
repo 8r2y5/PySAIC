@@ -8,6 +8,7 @@ from pysaic.history.types import (
     AuthorSuggestion,
     HistoryRow,
     IdentityInfo,
+    MessageType,
     SearchFilter,
 )
 
@@ -251,6 +252,30 @@ class HistoryRepository:
             LIMIT ?
             """,
             params,
+        ).fetchall()
+        return [_to_row(record) for record in reversed(records)]
+
+    def recent_for_game(self, channel: str, limit: int) -> list[HistoryRow]:
+        """
+        The newest `limit` visible messages the in-game chat shows, oldest
+        first: the channel's chat (no app notices) and all private messages.
+        """
+        records = self.connection.execute(
+            f"""
+            SELECT {_ROW_COLUMNS}
+            FROM messages m LEFT JOIN users u ON u.id = m.user_id
+            WHERE m.server = ? AND m.hidden = 0
+              AND (m.msg_type = ? OR (m.channel = ? AND m.msg_type != ?))
+            ORDER BY m.timestamp DESC, m.id DESC
+            LIMIT ?
+            """,
+            (
+                self.server,
+                str(MessageType.pm),
+                normalize_channel(channel),
+                str(MessageType.system),
+                int(limit),
+            ),
         ).fetchall()
         return [_to_row(record) for record in reversed(records)]
 

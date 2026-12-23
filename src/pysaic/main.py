@@ -290,6 +290,10 @@ def main():
     # before anything can write messages or the chat window loads them
     state.history = open_chat_history(config)
 
+    from pysaic.use_cases.game_sync import load_saved_messages
+
+    load_saved_messages(state, config)
+
     if DEBUG:
         pysaic_irc_logger_handler = PySAICIRCLoggingHandler(incoming_queue)
         irc_protocol = logging.getLogger("pysaic.irc_protocol")

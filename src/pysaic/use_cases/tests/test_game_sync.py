@@ -21,10 +21,13 @@ from pysaic.entities import (
     OutgoingQueue,
 )
 from pysaic.enums import FactionsEnum, HistoryMessageEnum
+from pysaic.history.service import ChatHistory
+from pysaic.history.types import MessageType
 from pysaic.script_reader.entities import Handshake
 from pysaic.script_reader.handlers import _handle_away
 from pysaic.settings import (
     END_OF_ACTOR_CHARACTER,
+    MAX_MESSAGE_LOG_LENGTH,
     MISSED_MESSAGES_POPUP_LIMIT,
     START_OF_ACTOR_CHARACTER,
 )
@@ -32,7 +35,11 @@ from pysaic.state import State
 from pysaic.ui.app import App
 from pysaic.use_cases.avatar import calculate_icon_based_on_faction_and_name
 from pysaic.use_cases.game import GameHandshakeUseCase
-from pysaic.use_cases.game_sync import send_history_to_game, sync_game
+from pysaic.use_cases.game_sync import (
+    load_saved_messages,
+    send_history_to_game,
+    sync_game,
+)
 from pysaic.use_cases.irc_mode_to_user_type import parsed_mode_to_name
 from pysaic.use_cases.ui.add_message import AddMessageUseCase
 
@@ -447,3 +454,100 @@ def test_afk_change_is_told_to_other_players(state):
         "SAICAFK 1/1",
         "SAICAFK 1/0",
     ]
+
+
+@pytest.fixture
+def saved_history(state, tmp_path):
+    state.history = ChatHistory.open(tmp_path / "history.db", "irc.test")
+    yield state.history
+    state.history.close()
+
+
+def _load_saved(state):
+    config = Mock()
+    config.server.previous_channel = "#Main"
+    load_saved_messages(state, config)
+
+
+def _save(history, channel, kind, text, author, minute=0, **details):
+    history.record(
+        channel,
+        kind,
+        text,
+        author=author,
+        created_at=T0 + timedelta(minutes=minute),
+        **details,
+    )
+
+
+def test_saved_chat_goes_to_the_game_log_silently(state, saved_history):
+    _save(
+        saved_history, "#main", MessageType.chat, "hi", "Wolf", faction="Duty"
+    )
+    _save(saved_history, "#main", MessageType.chat, "hello", "me", 1)
+    _save(saved_history, "#main", MessageType.system, "Connected", None, 2)
+    _save(saved_history, "#other", MessageType.chat, "elsewhere", "Fox", 3)
+    _save(
+        saved_history, "#main", MessageType.chat, "spam", "Fox", 4, hidden=True
+    )
+    # own death report: told by a made-up stalker, not by us
+    _save(
+        saved_history,
+        "#main",
+        MessageType.death,
+        "me died",
+        "me",
+        5,
+        faction="Freedom",
+        display_name="Vasya",
+    )
+
+    _load_saved(state)
+    state.game_away_since = T0 + timedelta(hours=1)
+    send_history_to_game(state)
+
+    lines = _lines(state)
+    assert _types(lines) == ["HistoryClear"] + ["History"] * 3
+    assert [line.split("/")[1:4] for line in lines[1:]] == [
+        ["14:00", FactionsEnum.Duty.value, "Wolf"],
+        ["14:01", str(state.player.faction), "me"],
+        ["14:05", FactionsEnum.Freedom.value, "Vasya"],
+    ]
+
+
+def test_saved_private_messages_keep_their_direction(state, saved_history):
+    _save(
+        saved_history, "Wolf", MessageType.pm, "psst", "Wolf", faction="Duty"
+    )
+    _save(saved_history, "Wolf", MessageType.pm, "yes?", "me", 1)
+    _save(saved_history, "Fox", MessageType.pm, "anyone?", "me", 2)
+
+    _load_saved(state)
+
+    received, answered, unanswered = state.last_messages
+    assert received.message_type == HistoryMessageEnum.dm_from
+    assert (received.source.name, received.me.name) == ("Wolf", "me")
+    assert answered.message_type == HistoryMessageEnum.dm_to
+    assert (answered.source.name, answered.me.name) == ("Wolf", "me")
+    assert answered.source.faction == FactionsEnum.Duty
+    # nothing from Fox to tell the real spelling of the nick
+    assert unanswered.source.name == "fox"
+
+
+def test_only_the_newest_saved_messages_are_loaded(state, saved_history):
+    for index in range(MAX_MESSAGE_LOG_LENGTH + 5):
+        _save(
+            saved_history, "#main", MessageType.chat, str(index), "Wolf", index
+        )
+
+    _load_saved(state)
+
+    assert [entry.content for entry in state.last_messages] == [
+        str(index) for index in range(5, MAX_MESSAGE_LOG_LENGTH + 5)
+    ]
+
+
+def test_no_saved_history_leaves_the_log_empty(state):
+    _load_saved(state)
+
+    assert not state.last_messages
