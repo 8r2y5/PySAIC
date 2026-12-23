@@ -207,6 +207,23 @@ def test_death_report_with_a_made_up_faction_is_anonymous(state):
     assert line.split("/")[2] == FactionsEnum.Anonymous.value
 
 
+def test_channel_message_keeps_the_avatar_a_player_picked(state):
+    picked = "crc_icon_actor_freedom_9"
+    otgel = ChatUser("Otgel", faction=FactionsEnum.Freedom, avatar=picked)
+    state.chat_users["Otgel"] = otgel
+    message = IncomingMessage(
+        author=IrcUser("Otgel", None, None), target="#crcr", content="hi"
+    )
+
+    AddMessageUseCase(
+        state, state.config, Mock(), message
+    )._add_channel_message_to_game()
+
+    (line,) = _lines(state)
+    assert line.split("/")[4] == picked
+    assert otgel.avatar == picked
+
+
 def test_our_dm_history_line_carries_our_avatar(state):
     partner = ChatUser("ann", avatar="ann_icon")
     with patch("pysaic.state.datetime") as fake_datetime:

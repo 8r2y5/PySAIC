@@ -288,26 +288,16 @@ class ChatUser:
     # map region (smart terrain id) the user is in, "" when unknown
     region: str = ""
 
-    def __post_init__(self):
-        if self._avatar is None:
-            self.avatar = None
-
     @property
     def avatar(self) -> str:  # noqa: F811
-        if not is_icon_valid(self._avatar):
-            self._avatar = calculate_icon_based_on_faction_and_name(
-                self.faction.value, self.name
-            )
-        return self._avatar
+        # without a picked avatar it follows the current faction and nick
+        return self._avatar or calculate_icon_based_on_faction_and_name(
+            self.faction.value, self.name
+        )
 
     @avatar.setter
     def avatar(self, value: Optional[str]):
-        if value is None or not is_icon_valid(value):
-            self._avatar = calculate_icon_based_on_faction_and_name(
-                self.faction.value, self.name
-            )
-        else:
-            self._avatar = value
+        self._avatar = value if is_icon_valid(value) else None
 
     def copy(self):
         return self.__class__(

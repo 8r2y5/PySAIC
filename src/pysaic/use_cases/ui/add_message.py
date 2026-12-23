@@ -6,7 +6,6 @@ from pysaic.enums import FactionsEnum, HistoryMessageEnum
 from pysaic.history.types import MessageType
 from pysaic.settings import END_OF_ACTOR_CHARACTER, START_OF_ACTOR_CHARACTER
 from pysaic.ui.history.renderer import ChatLine, faction_tag
-from pysaic.use_cases.avatar import calculate_icon_based_on_faction_and_name
 from pysaic.use_cases.irc_mode_to_user_type import parsed_mode_to_name
 from pysaic.use_cases.text import make_content_malformed
 from pysaic.use_cases.ui.use_case import UiUseCase
@@ -115,9 +114,6 @@ class AddMessageUseCase(UiUseCase):
             else:
                 user = self.chat_users.get(author) or ChatUser(author)
                 user.name = author
-                user.avatar = calculate_icon_based_on_faction_and_name(
-                    faction_actor, author
-                )
 
         self.state.add_message(HistoryMessageEnum.channel, user, content)
 
