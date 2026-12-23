@@ -2,113 +2,117 @@ from unittest.mock import patch
 
 import pytest
 
+from pysaic.crc_strings.use_case import XMLFileController
 from pysaic.use_cases import bounty_notes
-from pysaic.use_cases.bounty_notes import Note, Order, write_notes
-
-TAGS = {"$target": "Fox", "$attacker": "Wolf", "$map": "Yantar"}
-# every tag the app fills in (target.py), so the bundled file uses no other
-ALL_TAGS = TAGS | {
-    "$faction": "Duty",
-    "$target_faction": "Loners",
-    "$size": "8",
-    "$price": "1,000 RU",
-}
+from pysaic.use_cases.bounty import FACTION_NAMES, TIERS
+from pysaic.use_cases.bounty_notes import BountyNoteUseCase, Order
 
 
 def order(**changes):
     values = dict(
+        attacker="wolf",  # nicks keep their case
+        target="Fox",
         faction="dolg",
+        target_faction="stalker",
         relation="neutral",
         tier="veteran",
         mode="current",
         follow=False,
-        tags=TAGS,
+        map_id="l08_yantar",
+        size=8,
+        price=120000,
     )
     values.update(changes)
     return Order(**values)
 
 
-def with_notes(*notes, crimes=("stole a stash",)):
-    return patch.object(
-        bounty_notes, "load_notes", return_value=(list(notes), list(crimes))
-    )
-
-
-def test_the_bundled_notes_cover_every_order():
-    notes, crimes = bounty_notes.load_notes()
-    assert crimes
-    for faction in ("dolg", "isg", "unknown_mod_faction"):
+def test_the_bundled_files_name_both_players_in_every_note():
+    for faction in [*FACTION_NAMES, "a_modded_faction"]:
         for mode in ("current", "next", "map"):
-            hunters, last = write_notes(
-                order(faction=faction, mode=mode, tags=ALL_TAGS)
-            )
-            assert len(hunters) == bounty_notes.HUNTER_NOTES
-            assert "Wolf" in last
-            assert not any("Wolf" in note for note in hunters)
-            assert "$" not in " ".join(hunters) + last
-
-
-def test_only_notes_for_this_order_are_used():
-    notes = (
-        Note("Duty gets $target.", {"faction": {"dolg"}}),
-        Note("Freedom gets $target.", {"faction": {"freedom"}}),
-        Note("Chase $target.", {"follow": {"yes"}}),
-        Note("Kill one of our own.", {"relation": {"own"}}),
-        Note("Wait in $map.", {"mode": {"map", "next"}}),
-    )
-    with with_notes(*notes):
-        hunters, last = write_notes(order())
-    assert hunters == ["Duty gets Fox."]
-    assert last is None
-
-
-def test_who_paid_is_only_on_the_last_note():
-    notes = (
-        Note("$attacker paid for $target.", {}),
-        Note("Get $target.", {}),
-    )
-    with with_notes(*notes):
-        hunters, last = write_notes(order())
-    assert hunters == ["Get Fox."]
-    assert last == "Wolf paid for Fox."
-
-
-def test_crime_and_unknown_tags():
-    with with_notes(Note("$target $crime, says $nobody.", {})):
-        hunters, _ = write_notes(order())
-    assert hunters == ["Fox stole a stash, says $nobody."]
+            for follow in (False, True):
+                for relation in ("own", "friendly", "neutral", "hostile"):
+                    use_case = BountyNoteUseCase(
+                        order(
+                            faction=faction,
+                            mode=mode,
+                            follow=follow,
+                            relation=relation,
+                            tier=TIERS[len(faction) % 4],
+                        ),
+                        FACTION_NAMES,
+                    )
+                    notes = use_case.notes()
+                    assert len(notes) == bounty_notes.NOTES_PER_CONTRACT
+                    for note in notes:
+                        assert "wolf" in note and "Fox" in note, note
+                        assert "$" not in note, note
+                        assert not note[0].islower() or note.startswith("wolf")
 
 
 @pytest.fixture
-def notes_dir(tmp_path):
-    def file_path(filename):
-        return type("Files", (), {"file_path": tmp_path / filename})()
+def res(tmp_path):
+    """Notes files written by the test instead of the bundled ones."""
 
+    class TestFiles(XMLFileController):
+        def __init__(self, file_path, flat=False):
+            self.flat = flat
+            self.file_path = tmp_path / file_path
+
+    def write(filename, body):
+        (tmp_path / filename).write_text(
+            f"<root><eng>{body}</eng></root>", encoding="utf-8"
+        )
+
+    with patch.object(bounty_notes, "XMLFileController", TestFiles):
+        yield write
+
+
+def test_lines_for_the_order_and_the_hired_faction(res):
+    res(
+        "bounty_formats.xml",
+        "<string>$source $attacker: $target $order.</string>",
+    )
+    res(
+        "bounty_sources.xml",
+        "<any><string>tip from</string></any>"
+        "<dolg><string>intel from</string></dolg>"
+        "<army><string>report from</string></army>",
+    )
+    res(
+        "bounty_orders.xml",
+        "<current_stay><string>stays</string></current_stay>"
+        "<current_follow><string>chase</string></current_follow>"
+        "<dolg_current_stay><string>held</string></dolg_current_stay>",
+    )
+    notes = BountyNoteUseCase(order(), FACTION_NAMES).notes(count=20)
+    assert sorted(notes) == sorted(
+        f"{source} wolf: Fox {action}."
+        for source in ("Tip from", "Intel from")
+        for action in ("stays", "held")
+    )
+
+
+def test_formats_without_both_nicks_or_lines_are_skipped(res):
+    res(
+        "bounty_formats.xml",
+        "<string>Only $target.</string>"
+        "<string>Only $attacker.</string>"
+        "<string>$attacker and $target $crew.</string>"
+        "<string>$attacker wants $target $crime $in_map. $remark</string>",
+    )
+    res("bounty_crimes.xml", "<string>dead</string>")
+    res("bounty_remarks.xml", "<string>No selfies.</string>")
     with patch.object(
-        bounty_notes, "XMLFileController", side_effect=file_path
+        bounty_notes, "load_by_key", return_value=["around Yantar"]
     ):
-        yield tmp_path
+        notes = BountyNoteUseCase(order(), FACTION_NAMES).notes()
+    assert notes == ["wolf wants Fox dead around Yantar. No selfies."]
 
 
-def test_custom_notes_are_added_and_bad_ones_skipped(notes_dir):
-    (notes_dir / "bounty_notes.xml").write_text(
-        "<root><eng><note>One</note>"
-        f"<note>{'x' * 500}</note><note> </note></eng></root>",
-        encoding="utf-8",
-    )
-    (notes_dir / "bounty_notes_custom.xml").write_text(
-        '<root><eng><note faction="Dolg, army">Two\n  lines</note>'
-        "<crime>did it</crime></eng></root>",
-        encoding="utf-8",
-    )
-    notes, crimes = bounty_notes.load_notes()
-    assert notes == [
-        Note("One", {}),
-        Note("Two lines", {"faction": {"dolg", "army"}}),
-    ]
-    assert crimes == ["did it"]
+def test_no_files_no_notes(res):
+    assert BountyNoteUseCase(order(), FACTION_NAMES).notes() == []
 
 
-def test_a_broken_notes_file_is_skipped(notes_dir):
-    (notes_dir / "bounty_notes.xml").write_text("<root><eng>", "utf-8")
-    assert bounty_notes.load_notes() == ([], [])
+def test_a_broken_file_is_skipped(res, tmp_path):
+    (tmp_path / "bounty_formats.xml").write_text("<root><eng>", "utf-8")
+    assert BountyNoteUseCase(order(), FACTION_NAMES).notes() == []

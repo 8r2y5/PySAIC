@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+	$source: who passed the contract on, always followed by the nick of who
+	paid ("I got info from" + "Wolf"). <any> lines fit every faction, lines
+	under a faction id (stalker, bandit, csky, dolg, freedom, killer, army,
+	ecolog, monolith, renegade, greh, isg) are added for that faction.
+-->
+<root>
+	<eng>
+		<any>
+			<string>I got info from</string>
+			<string>HQ got information from</string>
+			<string>a tip came in from</string>
+			<string>word came down from</string>
+			<string>message from</string>
+			<string>we got a name and a down payment from</string>
+			<string>intel came from</string>
+		</any>
+		<stalker>
+			<string>a guy at the campfire bought a round, name of</string>
+			<string>a favour was called in by</string>
+		</stalker>
+		<bandit>
+			<string>the boss got a fat wad from</string>
+			<string>some sucker paid the boss, name of</string>
+		</bandit>
+		<csky>
+			<string>a report came in from</string>
+			<string>a "research grant" came from</string>
+		</csky>
+		<dolg>
+			<string>intelligence from</string>
+			<string>the General got a report from</string>
+		</dolg>
+		<freedom>
+			<string>some dude brought good stuff, called himself</string>
+			<string>Lukash got a visit from</string>
+		</freedom>
+		<killer>
+			<string>contract signed by</string>
+			<string>payment received from</string>
+		</killer>
+		<army>
+			<string>Command got a report from source</string>
+			<string>classified intel from informant</string>
+		</army>
+		<ecolog>
+			<string>a donor funded the new equipment, name of</string>
+			<string>security got a tip from</string>
+		</ecolog>
+		<monolith>
+			<string>the voice spoke through</string>
+			<string>an offering was brought by</string>
+		</monolith>
+		<renegade>
+			<string>some rich fool paid in advance, name of</string>
+			<string>we got money for once, from</string>
+		</renegade>
+		<greh>
+			<string>a sinner offered a sinner, the first one is</string>
+			<string>Chernobog was shown the way by</string>
+		</greh>
+		<isg>
+			<string>coordinates provided by asset</string>
+			<string>tasking from</string>
+		</isg>
+	</eng>
+</root>

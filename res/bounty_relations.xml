@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+	$relation: how the hired faction feels about the target, a whole sentence.
+	Keyed own (same faction), friendly, neutral, hostile. Lines under
+	<dolg_own> and so on are added for one faction.
+-->
+<root>
+	<eng>
+		<own>
+			<string>it is what it is, we need to kill one of our own</string>
+			<string>nobody wanted this job, $target used to drink with us</string>
+			<string>bad apples rot the barrel</string>
+			<string>one of ours went bad, it happens</string>
+		</own>
+		<friendly>
+			<string>officially we're friends with the $target_faction, unofficially money talks</string>
+			<string>yes, the $target_faction are allies, no, that doesn't cover $target</string>
+			<string>$target has friends among us, not on this squad</string>
+		</friendly>
+		<neutral>
+			<string>nothing personal, just business</string>
+			<string>never met $target, never wanted to</string>
+			<string>the $target_faction are no business of ours, but this one is</string>
+		</neutral>
+		<hostile>
+			<string>one less $target_faction dog</string>
+			<string>we would've done this one for free</string>
+			<string>$target_faction scum, shoot on sight, loot later</string>
+			<string>finally someone pays us for what we wanted anyway</string>
+		</hostile>
+		<dolg_own>
+			<string>a traitor in our ranks, the General wants it handled quietly</string>
+		</dolg_own>
+		<monolith_own>
+			<string>a brother has strayed from the light</string>
+		</monolith_own>
+		<freedom_own>
+			<string>man, $target is one of us, this is so not cool</string>
+		</freedom_own>
+	</eng>
+</root>

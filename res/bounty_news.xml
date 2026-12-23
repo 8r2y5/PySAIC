@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+	$news: where the target is, always after their nick ("Fox" + "is heading
+	towards Yantar"). Keyed by where the squad was told to wait:
+	current (the target's map), next (the target's next map), map (a chosen
+	map). Lines under <dolg_current> and so on are added for one faction.
+-->
+<root>
+	<eng>
+		<current>
+			<string>is heading towards $map</string>
+			<string>is $in_map right now</string>
+			<string>was seen $in_map not long ago</string>
+			<string>is walking around $map like they own it</string>
+			<string>stopped $in_map for a smoke</string>
+		</current>
+		<next>
+			<string>will be in $map</string>
+			<string>is moving on to $map</string>
+			<string>has to pass through $map sooner or later</string>
+			<string>is on the way to $map</string>
+		</next>
+		<map>
+			<string>has some business in $map</string>
+			<string>always comes back to $map</string>
+			<string>keeps a stash $in_map</string>
+			<string>owes somebody money $in_map and will come to pay</string>
+		</map>
+		<monolith_current>
+			<string>walks $in_map, against the Monolith's will</string>
+		</monolith_current>
+		<army_map>
+			<string>was tracked to $map by our patrols</string>
+		</army_map>
+	</eng>
+</root>

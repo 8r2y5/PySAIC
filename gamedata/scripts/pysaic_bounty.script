@@ -9,11 +9,10 @@
 --|       each rule "r" (refuse) or "a" (accept) + "&is:<map>,<map>&not:<map>";
 --|       the first rule that holds on a map decides (the default rule closes Rostok)
 --|     members per wave: 3-20 (4 if left out); the squad comes in waves this big
---|     who paid: the sender's nick, named only on the last hunter's PDA (may be left out)
+--|     who paid: the sender's nick, named on the hunters' PDAs (may be left out)
 --|   Bounty/Cancel/<contract>
---|   Bounty/Note/<contract>/<hunter|last>/<text>
---|     sent when the squad arrives: the note a dead hunter's PDA carries
---|     (hunter: one picked at random; last: the last hunter alive, names who paid)
+--|   Bounty/Note/<contract>/<text>
+--|     sent when the squad arrives: a dead hunter's PDA carries one of them
 --|   Bounty/Dialog|Offer|Refused|Accepted/...  (Place Bounty dialog, pysaic_bounty_dialog)
 --| To PySAIC:
 --|   Bounty/Spawned/<contract>/<group>/<members>
@@ -758,9 +757,9 @@ local function on_npc_before_hit(npc, shit, bone_id, flags)
 end
 
 -- Every hunter carries a PDA about the contract, like the game's own PDAs on
--- dead stalkers. Only the last one alive names who paid.
+-- dead stalkers, naming who paid.
 local PDA_SECTION = "device_pda_1"
-local MAX_NOTES = 4                       -- hunter notes kept per contract
+local MAX_NOTES = 4                       -- notes kept per contract
 local MAX_NOTE_LENGTH = 600               -- bytes
 
 -- a random one of <id>_1, <id>_2, ... (as many as the text files have)
@@ -775,36 +774,22 @@ local function random_text(id)
 	return #texts > 0 and texts[math.random(#texts)] or game.translate_string(id)
 end
 
-local function others_alive(contract, victim_id)
-	for _, group in ipairs(contract.groups) do
-		if not group.spawned then return true end
-		local squad = group.squad_id and alife_object(group.squad_id)
-		if squad and squad:section_name() == group.section then
-			for member in squad:squad_members() do
-				local se_member = member.id ~= victim_id and alife_object(member.id)
-				if se_member and se_member.alive and se_member:alive() then return true end
-			end
-		end
-	end
-	return (contract.storm_lost or 0) > 0
-end
-
 local function give_contract_pda(victim, contract)
 	if not ini_sys:section_exist(PDA_SECTION) then return end
 	local se_pda = alife_create_item(PDA_SECTION, victim)
 	if not se_pda then return end
 	local target = db.actor and db.actor:character_name() or ""
-	local last = contract.sender and not others_alive(contract, victim:id())
-	local text, from
 	-- PySAIC's notes when it sent them, else the game's own texts
 	local notes = contract.notes or {}
-	if last then
-		text = contract.last_note or string.format(random_text("pysaic_bounty_pda_paid"), contract.sender, target)
-		from = contract.sender
+	local text
+	if #notes > 0 then
+		text = notes[math.random(#notes)]
+	elseif contract.sender then
+		text = string.format(random_text("pysaic_bounty_pda_paid"), contract.sender, target)
 	else
-		text = #notes > 0 and notes[math.random(#notes)] or string.format(random_text("pysaic_bounty_pda_price"), target)
-		from = game.translate_string("st_dyn_news_unknown_contact")
+		text = string.format(random_text("pysaic_bounty_pda_price"), target)
 	end
+	local from = contract.sender or game.translate_string("st_dyn_news_unknown_contact")
 	local ok_date, msg_date = pcall(ui_pda_npc_tab.generate_date, false)
 	se_save_var(se_pda.id, nil, "info", {
 		state = "default",
@@ -900,7 +885,7 @@ end
 -------------------------------------------------------------------------------
 
 local function handle_spawn(rest)
-	-- with who paid (shown only on the last hunter's PDA)
+	-- with who paid (named on the hunters' PDAs)
 	local contract_id, faction, tier, size_text, mode, map, age_text, limit_text, follow_text, map_rules, wave_text, sender = rest:match("^([%w_%-]+)/([%w_]+)/([%w_]+)/(%d+)/(%a+)/([%w_]+)/(%d+)/(%d+)/([01])/([%w_,:;&%-]+)/(%d+)/([^/%c ]+)$")
 	if not contract_id then
 		contract_id, faction, tier, size_text, mode, map, age_text, limit_text, follow_text, map_rules, wave_text = rest:match("^([%w_%-]+)/([%w_]+)/([%w_]+)/(%d+)/(%a+)/([%w_]+)/(%d+)/(%d+)/([01])/([%w_,:;&%-]+)/(%d+)$")
@@ -969,15 +954,11 @@ local function handle_cancel(rest)
 end
 
 local function handle_note(rest)
-	local contract_id, kind, text = rest:match("^([%w_%-]+)/(%a+)/(.+)$")
+	local contract_id, text = rest:match("^([%w_%-]+)/(.+)$")
 	local contract = contract_id and contracts[contract_id]
 	if not contract or #text > MAX_NOTE_LENGTH or text:find("%c") then return end
-	if kind == "last" then
-		contract.last_note = text
-	elseif kind == "hunter" then
-		contract.notes = contract.notes or {}
-		if #contract.notes < MAX_NOTES then table.insert(contract.notes, text) end
-	end
+	contract.notes = contract.notes or {}
+	if #contract.notes < MAX_NOTES then table.insert(contract.notes, text) end
 end
 
 function handle_command(body)

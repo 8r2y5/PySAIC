@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+	$crew: a word to the squad, by its tier: novice, advanced, veteran, alpha.
+	Lines under <bandit_novice> and so on are added for one faction.
+-->
+<root>
+	<eng>
+		<novice>
+			<string>first contract for most of you, shoot at the target, not at each other</string>
+			<string>don't freeze up, they bleed like anybody else</string>
+			<string>stay together and watch your corners</string>
+			<string>they gave us old rifles, prove them wrong</string>
+		</novice>
+		<advanced>
+			<string>standard job, nobody plays hero</string>
+			<string>we've done harder ones, don't get sloppy</string>
+			<string>proof of kill or no pay</string>
+		</advanced>
+		<veteran>
+			<string>flank, cover, finish</string>
+			<string>quiet and clean, if they hear us first we did it wrong</string>
+			<string>seen a hundred like them, they all think they're special until the last mag</string>
+		</veteran>
+		<alpha>
+			<string>no mistakes, no prisoners, no talking</string>
+			<string>they sent the best, that's not an honour for the target</string>
+			<string>overkill is the point</string>
+		</alpha>
+		<bandit_novice>
+			<string>whoever runs gets a knife, whoever gets them gets their stash</string>
+		</bandit_novice>
+	</eng>
+</root>

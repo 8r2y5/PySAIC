@@ -17,7 +17,7 @@ from pysaic.enums import RankEnum, ReputationEnum
 from pysaic.state import State
 from pysaic.use_cases.avatar import calculate_icon_based_on_faction_and_name
 from pysaic.use_cases.bounty import FACTION_NAMES, TIERS
-from pysaic.use_cases.bounty_notes import Order, write_notes
+from pysaic.use_cases.bounty_notes import BountyNoteUseCase, Order
 from pysaic.use_cases.bounty_penalty import punished
 from pysaic.use_cases.bounty_price_profiles import active_tables
 from pysaic.use_cases.bounty_pricing import (
@@ -47,8 +47,6 @@ from pysaic.use_cases.bounty_protocol.common import (
     PendingMirror,
     Quote,
     QuoteAsk,
-    _faction_name,
-    _map_name,
     _send,
     book,
     flavour_line,
@@ -790,37 +788,29 @@ def handle_game_status(rest: str, state: State, config: Config) -> None:
 
 
 def _send_pda_notes(state: State, contract: BountyContract):
-    """The notes the game puts on the PDAs of hunters who die."""
+    """The notes the game puts on the PDAs of hunters who die, each
+    naming who paid."""
+    attacker = contract.sender_nick
+    if not NICK_PATTERN.match(attacker):
+        return  # the game's own note then
     info = state.bounty_info
     standing = info.standings.get(contract.faction) if info else None
-    map_id = state.player.location.name
-    attacker = contract.sender_nick
     order = Order(
+        attacker=attacker,
+        target=state.nick,
         faction=contract.faction,
+        target_faction=info.base_faction if info else "stalker",
         relation=standing.name if standing else "neutral",
         tier=contract.tier,
         mode=str(contract.mode),
         follow=contract.follow,
-        tags={
-            "$target": state.nick,
-            "$attacker": attacker,
-            "$map": _map_name(map_id) if known_map_id(map_id) else "the Zone",
-            "$faction": _faction_name(contract.faction),
-            "$target_faction": (
-                _faction_name(info.base_faction) if info else "stalker"
-            ),
-            "$size": str(contract.size),
-            "$price": f"{contract.price:,} RU",
-        },
+        map_id=state.player.location.name,
+        size=contract.size,
+        price=contract.price,
     )
-    hunter_notes, last_note = write_notes(order)
-    if not NICK_PATTERN.match(attacker):
-        last_note = None  # the game's own note then
-    for kind, text in [("hunter", note) for note in hunter_notes] + (
-        [("last", last_note)] if last_note else []
-    ):
+    for note in BountyNoteUseCase(order, FACTION_NAMES).notes():
         game_controller.send_bounty_line_to_game(
-            f"Bounty/Note/{contract.contract_id}/{kind}/{text}"
+            f"Bounty/Note/{contract.contract_id}/{note}"
         )
 
 

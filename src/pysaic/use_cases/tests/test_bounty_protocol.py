@@ -1732,11 +1732,10 @@ def test_pda_notes_go_to_the_game_when_the_squad_arrives(network):
         )
     prefix = f"Bounty/Note/{contract.contract_id}/"
     notes = [line for line in network.lines_to_game if line.startswith(prefix)]
-    hunters = [line for line in notes if line.startswith(prefix + "hunter/")]
-    (last,) = [line for line in notes if line.startswith(prefix + "last/")]
-    assert len(hunters) == 3
-    assert not any("Wolf" in line or "$" in line for line in hunters)
-    assert "Wolf" in last and "$" not in last
+    assert len(notes) == 4
+    # every one names who paid and who is hunted
+    assert all("Wolf" in note and "Fox" in note for note in notes)
+    assert not any("$" in note for note in notes)
 
 
 def test_a_broken_sender_nick_is_left_off_the_spawn_line(network):

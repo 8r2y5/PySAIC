@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+	$order: what the hunters must do. Keyed by where they wait (current,
+	next, map) and whether they keep chasing across maps (follow) or not
+	(stay). Lines under <killer_map_stay> and so on are added for one faction.
+-->
+<root>
+	<eng>
+		<current_stay>
+			<string>get them there and don't blow the disguise, don't follow them</string>
+			<string>do it in $map and let them go if they leave</string>
+			<string>finish it $in_map, nobody follows them out</string>
+			<string>if they make it out of $map, they won, let them go</string>
+		</current_stay>
+		<current_follow>
+			<string>chase them</string>
+			<string>if they run, chase them across every map</string>
+			<string>don't let them out of sight, follow them wherever they go</string>
+			<string>every map, every hole, until it's done</string>
+		</current_follow>
+		<next_stay>
+			<string>head out there and wait for the arrival</string>
+			<string>find cover near the way in and wait</string>
+			<string>greet them at the entrance, and don't chase them if they get through</string>
+		</next_stay>
+		<next_follow>
+			<string>catch them at the way in, and if they slip past, follow them</string>
+			<string>wait for the arrival, then stay on their heels</string>
+		</next_follow>
+		<map_stay>
+			<string>prepare an ambush</string>
+			<string>set up the trap and don't smoke, they'll smell it</string>
+			<string>dig in and wait as long as it takes</string>
+		</map_stay>
+		<map_follow>
+			<string>prepare an ambush, and if they get out of it, chase them</string>
+			<string>spring the trap, then follow them to the end of the Zone</string>
+		</map_follow>
+		<dolg_current_stay>
+			<string>detain or eliminate in $map, do not pursue beyond the sector</string>
+		</dolg_current_stay>
+		<killer_current_follow>
+			<string>pursue on every map, the client pays for mileage</string>
+		</killer_current_follow>
+		<bandit_map_stay>
+			<string>wait in the bushes, jump them, take the boots</string>
+		</bandit_map_stay>
+	</eng>
+</root>
