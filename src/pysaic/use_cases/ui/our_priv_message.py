@@ -10,14 +10,6 @@ logger = logging.getLogger(__name__)
 
 
 class OurPrivMessageUseCase:
-    @property
-    def hyperlinks(self):
-        return self.ui.hyperlinks
-
-    @property
-    def messages_list(self):
-        return self.ui.messages_list
-
     def __init__(
         self, chat_users, ui, outgoing_message, chat_user, history=None
     ):
@@ -43,9 +35,10 @@ class OurPrivMessageUseCase:
     def _add_our_priv_message(self):
         logger.info("Adding our priv message: %r", self.outgoing_message)
         target = self.outgoing_message.target
+        tab, _ = self.ui.tabbed_chat.add_tab(target, target, is_app_tab=True)
         render_messages(
-            self.messages_list,
-            self.hyperlinks,
+            tab.messages_list,
+            tab.hyperlinks,
             [
                 ChatLine(
                     created_at=self.outgoing_message.created_at,

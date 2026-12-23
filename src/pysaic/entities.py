@@ -393,6 +393,15 @@ class ChatUsers(dict):
         self.logger.debug('Getting user "%s"', user_id)
         return self.get(user_id)
 
+    def listed_nick(self, typed_nick: str) -> str:
+        """The nick as spelled on the user list, or as typed if not there."""
+        if typed_nick in self:
+            return typed_nick
+        for nick in self:
+            if nick.lower() == typed_nick.lower():
+                return nick
+        return typed_nick
+
     def update_or_create(self, name, actor) -> ChatUser:
         if self.get(name):
             self.logger.debug('User "%s" already exists', name)

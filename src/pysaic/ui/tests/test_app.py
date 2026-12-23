@@ -4,7 +4,9 @@ from unittest.mock import Mock, patch
 import pytest
 
 from pysaic.config import ColorsConfig, Config, FontConfig
+from pysaic.entities import ChatUser, ChatUsers, OutgoingMessage
 from pysaic.history.service import ChatHistory
+from pysaic.use_cases.ui.our_priv_message import OurPrivMessageUseCase
 
 
 @pytest.fixture
@@ -12,6 +14,7 @@ def mock_state():
     state = Mock()
     # no database: every history call does nothing and returns nothing
     state.history = ChatHistory()
+    state.chat_users = ChatUsers({})
     return state
 
 
@@ -419,3 +422,43 @@ def test_nick_autocomplete_cycles_through_nick_with_special_characters(ui_app):
         "hi @Boris",
         f"hi @{SPECIAL_NICK}",
     ]
+
+
+def _tab_text(app, tab_id):
+    return app.tabbed_chat.get_tab(tab_id).messages_list.get("1.0", "end-1c")
+
+
+def _send_from_game(app, target, content):
+    me = ChatUser("brzys")
+    OurPrivMessageUseCase(
+        ChatUsers({"brzys": me}), app, OutgoingMessage(target, content), me
+    ).execute()
+
+
+def test_message_sent_from_game_goes_to_private_tab(ui_app):
+    _send_from_game(ui_app, "Kovboy", "coooo xDDDD")
+
+    assert "brzys -> Kovboy: coooo xDDDD" in _tab_text(ui_app, "Kovboy")
+    assert "coooo" not in _tab_text(ui_app, "main")
+    assert ui_app.tabbed_chat.get_current_tab_id() == "main"
+
+
+def test_private_tab_is_shared_whatever_the_case(ui_app):
+    _send_from_game(ui_app, "kovboy", "first")
+    tab, created = ui_app.tabbed_chat.add_tab("Kovboy", "Kovboy")
+    ui_app.tabbed_chat.notify_new_message("Kovboy")
+
+    assert not created
+    assert tab is ui_app.tabbed_chat.get_tab("kovboy")
+    assert list(ui_app.tabbed_chat.tabs) == ["main", "kovboy"]
+    assert ui_app.tabbed_chat.tabs["kovboy"]["has_unread_messages"]
+
+
+def test_private_tab_takes_nick_from_user_list(ui_app):
+    ui_app.pysaic_state.chat_users = ChatUsers({"Kovboy": ChatUser("Kovboy")})
+    _type_and_send(ui_app, "/w kovBOY hi")
+
+    assert list(ui_app.tabbed_chat.tabs) == ["main", "Kovboy"]
+    assert ui_app.input_mode_label.cget("text") == "[Kovboy]"
+    (event,) = _queued_events(ui_app)
+    assert event.payload == {"content": "hi", "target": "Kovboy"}

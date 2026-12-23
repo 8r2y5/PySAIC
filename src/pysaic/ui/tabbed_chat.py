@@ -153,9 +153,17 @@ class TabbedChat(Frame):
             label="Close Tab", command=self.close_current_tab
         )
 
+    def _open_tab_id(self, tab_id: str) -> str:
+        """The player's open private tab, however their nick was typed."""
+        for open_tab_id in self.tabs:
+            if open_tab_id != "main" and open_tab_id.lower() == tab_id.lower():
+                return open_tab_id
+        return tab_id
+
     def add_tab(
         self, tab_id: str, title: str, is_app_tab: bool = False
     ) -> tuple[ChatTab, bool]:
+        tab_id = self._open_tab_id(tab_id)
         if tab_id in self.tabs:
             return (self.tabs[tab_id]["widget"], False)
 
@@ -176,7 +184,7 @@ class TabbedChat(Frame):
         return (tab, True)
 
     def get_tab(self, tab_id: str) -> ChatTab | None:
-        tab_info = self.tabs.get(tab_id)
+        tab_info = self.tabs.get(self._open_tab_id(tab_id))
         return tab_info["widget"] if tab_info else None
 
     def get_current_tab_id(self) -> str:
@@ -210,6 +218,7 @@ class TabbedChat(Frame):
         self.close_tab(tab_id)
 
     def notify_new_message(self, tab_id: str):
+        tab_id = self._open_tab_id(tab_id)
         if tab_id not in self.tabs:
             return
 

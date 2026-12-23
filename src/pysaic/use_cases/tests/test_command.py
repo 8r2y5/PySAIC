@@ -238,6 +238,19 @@ def test_private_message_is_sent(
     mock_state.add_message.assert_called_once()
 
 
+def test_private_message_takes_nick_from_user_list(
+    run, mock_state, mock_outgoing_queue
+):
+    mock_state.chat_users.add_user("Friend", ChatUser("Friend"))
+
+    with patch(f"{MODULE}.OurPrivMessageUseCase"):
+        run("msg", "frIEND hello")
+
+    (message,) = _sent(mock_outgoing_queue)
+    assert message.target == "Friend"
+    assert mock_state.last_private_message_from == "Friend"
+
+
 @pytest.mark.parametrize("params", [None, "Friend", "Friend "])
 def test_private_message_without_text_shows_help(
     run, mock_outgoing_queue, params

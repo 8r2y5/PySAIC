@@ -391,6 +391,7 @@ class App(Tk):
         for tab_id in self.tabbed_chat.tabs:
             if tab_id != "main" and tab_id.lower() == partner.lower():
                 return tab_id, self.tabbed_chat.get_tab(tab_id)
+        partner = self.pysaic_state.chat_users.listed_nick(partner)
         tab, _ = self.tabbed_chat.add_tab(partner, partner, is_app_tab=True)
         return partner, tab
 

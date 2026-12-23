@@ -46,6 +46,7 @@
    - **Online Status:** players in game first, then everyone else, each by name, no faction groups.
  - **Updates:** death and travel messages, place names and other built-in texts now get the new version's fixes when you update. Texts you changed yourself are kept, and so are your own place names. The first time you start this version, built-in texts you edited before are replaced once.
 ### What fixed:
+ - **Private chats:** direct messages you send from the game (with `/w`, `/r` and so on) now show up in that player's private chat tab in the app instead of the **Main** tab. However you type a nick, the private chat always uses its spelling from the player list, in the app and in game, and there is only one tab per player.
  - **Money transfers:** money sent or received in the in-game chat now shows its time.
  - **Keyboard layout for the in-game chat:** the options to pick your keyboard layout (and Cyrillic layout) for typing in the PDA chat never showed up in the mod's settings. If you installed the PDA version, they are now in MCM under **PySAIC**, as **Chat keyboard layout** and **Chat Cyrillic keyboard layout**. Picking **turkish_q**, **turkmen** or **vietnamese** now gives you that layout instead of a different one.
  - **Fatal Error patch:** player roles in the chat (Operator, Half OP, Voiced) showed as raw text instead of their names.

@@ -320,7 +320,7 @@ class CommandUseCase:
             self.handle_help("msg")
             return
 
-        target = target.lstrip("@")
+        target = self.state.chat_users.listed_nick(target.lstrip("@"))
         logger.info("Sending private message to %r: %r", target, content)
         self.state.last_private_message_from = target
         message = OutgoingMessage(target, content)

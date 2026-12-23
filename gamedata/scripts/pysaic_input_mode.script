@@ -39,6 +39,22 @@ function get_whisper_target()
     return whisper_target
 end
 
+--- The nick as spelled on the user list, or as typed if it's not there.
+--- @param typed_nick string
+--- @return string
+local function listed_nick(typed_nick)
+    local users = pysaic_state.users
+    if users[typed_nick] then
+        return typed_nick
+    end
+    for nick, _ in pairs(users) do
+        if nick:lower() == typed_nick:lower() then
+            return nick
+        end
+    end
+    return typed_nick
+end
+
 --- Switches to whisper mode. Returns false (mode unchanged) for an invalid nick.
 --- @param nick string
 --- @return boolean
@@ -49,7 +65,7 @@ function start_whisper(nick)
     if not is_valid_nick(nick) then
         return false
     end
-    whisper_target = nick
+    whisper_target = listed_nick(nick)
     return true
 end
 
