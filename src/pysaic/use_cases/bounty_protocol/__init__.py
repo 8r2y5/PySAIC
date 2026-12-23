@@ -14,7 +14,9 @@ SAICBOUNTY.<ACTION> <version>/<fields...> CTCPs (PRIVMSG):
   target -> sender  ACCEPTED 1/<contract id>/<price>
   sender -> target  PAID     1/<contract id>        (paid: send the squad)
   sender -> target  CANCEL   1/<contract id>        (sender couldn't pay)
-  target -> sender  STATUS   1/<contract id>/<spawned|killed|wiped|despawned>
+  target -> sender  STATUS   1/<contract id>/<status>
+                             (spawned, killed, killed_by_other, wiped or
+                              despawned)
   target -> sender  REFUND   1/<contract id>/<price>
   sender -> target  REFUNDED 1/<contract id>        (got it, stop resending)
   target -> sender  MIRROR   1/<mirror id>/<faction>/<tier>/<size>/<follow>

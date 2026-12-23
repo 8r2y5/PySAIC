@@ -20,7 +20,8 @@
 --|   Bounty/Alive/<contract>/<alive>/<size>
 --|   Bounty/StormLoss/<contract>/<count>
 --|   Bounty/Died/<contract>/<npc id>/<npc section>/<killer>/<cause>
---|   Bounty/Killed/<contract>             (a bounty squad killed the player: sent for every squad that is out, contract over)
+--|   Bounty/Killed/<contract>             (this squad killed the player: contract over)
+--|   Bounty/KilledByOther/<contract>      (another bounty squad did while this one was out: contract over too)
 --|   Bounty/Wiped/<contract>
 --|   Bounty/Despawned/<contract>
 --|   Bounty/Moved/<contract>/<size>       (Follow: respawning on the new map)
@@ -1093,7 +1094,7 @@ local function on_actor_death(who_id)
 	for out_id, contract in pairs(contracts) do
 		if contract.first_spawn_ms and not contract.leave_ms then
 			printf("[PySAIC Bounty] %s: over, the player was killed", out_id)
-			send("Bounty/Killed/%s", out_id)
+			send(out_id == contract_id and "Bounty/Killed/%s" or "Bounty/KilledByOther/%s", out_id)
 			remember_finished(out_id)
 			-- some mods revive the player without loading a save
 			contract.leave_ms = play_ms + LEAVE_AFTER_KILL_MS

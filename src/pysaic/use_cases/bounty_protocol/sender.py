@@ -383,6 +383,7 @@ def _sender_accepted(
 STATUS_TEXT = {
     "spawned": "the squad is out hunting them",
     "killed": "the squad got them",
+    "killed_by_other": "another squad got them first",
     "wiped": "the squad was wiped out",
     "despawned": "the squad gave up",
 }
@@ -398,7 +399,7 @@ def _sender_status(author: IrcUser, fields_: list[str], state: State):
         or not same_player(author, paid.target, paid.target_user)
     ):
         return
-    if fields_[1] in ("killed", "wiped", "despawned"):
+    if fields_[1] != "spawned":  # all others end it
         paid.finished = True
         book(state).save_paid()
     _info(f"Your bounty on {paid.target}: {text}.")

@@ -823,6 +823,23 @@ def handle_game_status(rest: str, state: State, config: Config) -> None:
                 contract_id,
                 "killed",
             )
+        case "KilledByOther":
+            # it was out when another squad got me, so it's over as well
+            store.set_status(contract_id, ContractStatus.finished)
+            _squad_news(
+                state,
+                contract,
+                "Someone else got you first. "
+                f"{contract.sender_nick} paid for our squad.",
+            )
+            book(state).informants.pop(contract_id, None)
+            _send(
+                state,
+                contract.sender_nick,
+                Action.status,
+                contract_id,
+                "killed_by_other",
+            )
 
 
 def _send_pda_notes(

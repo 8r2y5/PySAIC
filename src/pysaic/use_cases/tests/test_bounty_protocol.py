@@ -1831,6 +1831,30 @@ def test_a_kill_ends_the_contract(network):
     assert network.lines_to_game == [f"Bounty/Cancel/{contract.contract_id}"]
 
 
+def test_a_squad_that_came_second_is_over_too(network):
+    bounty(network, "Fox duty veteran")
+    bounty(network, "confirm")
+    contract = only_contract(network)
+    network.notices.clear()
+    handle_game_status(
+        f"KilledByOther/{contract.contract_id}",
+        state=network.target,
+        config=network.target.test_config,
+    )
+    assert contract.status == ContractStatus.finished
+    assert not contract.refund_due and not contract.reward_at
+    assert network.game_news[-1] == (
+        "Petro of actor_dolg",
+        "Someone else got you first. Wolf paid for our squad.",
+    )
+    network.deliver("Fox")
+    assert network.notices == [
+        "Your bounty on Fox: another squad got them first."
+    ]
+    assert network.sender.bounty.paid[contract.contract_id].finished
+    network.refund.assert_not_called()
+
+
 def test_active_squads_are_sent_again_after_the_game_reconnects(network):
     bounty(network, "Fox duty veteran")
     bounty(network, "confirm")

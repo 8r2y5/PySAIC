@@ -228,7 +228,7 @@ Each profile is a small file in the `bounty_prices` folder, named after the prof
 - A squad that hasn't got you after 30 minutes gives up (Follow squads never do).
 - Once a squad kills you, its contract is over, Follow or not, and so are the contracts of all other squads that are out after you. Dying to your own grenade within a minute of being hit by one counts too. A finished squad never comes back, even if you load a save made while it was hunting you. Squads that haven't arrived yet still come. A squad that is still after you finds you again after a load, even in a save from before it arrived.
 - Each faction has its own short line about the contract: PlayerA sees it when the contract is accepted, PlayerB 30 to 60 seconds after the first hunter got within 150 m.
-- PlayerB hears about the squad in game from a stalker of the hired faction, never from PySAIC, and only learns who paid for it from the leader's PDA or at the end: when the squad gets PlayerB, or with the bounty after wiping it out. When it gets PlayerB, PlayerA is told so too. Nobody gets money for that, it's just for fun.
+- PlayerB hears about the squad in game from a stalker of the hired faction, never from PySAIC, and only learns who paid for it from the leader's PDA or at the end: when the squad gets PlayerB, or with the bounty after wiping it out. When it gets PlayerB, PlayerA is told so too. Everyone else whose squad was out at that moment is told that another squad got PlayerB first, with no refund. Nobody gets money for that, it's just for fun.
 
   ![A loner tells brzys in the chat that some loners in Dark Valley are looking for them](bounty_message_preview.png)
 
