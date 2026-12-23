@@ -175,6 +175,7 @@ class IrcEventRouter(Router):
             afk=previous_chat_user.afk,
             irc_mode=previous_chat_user.irc_mode,
             state=previous_chat_user.state,
+            avatar=previous_chat_user.picked_avatar,
             irc_user=self.event.author,
         )
         self.chat_users.set_user(new_nick, new_user)
@@ -218,6 +219,7 @@ class IrcEventRouter(Router):
             in_game=previous_chat_user.in_game,
             location=previous_chat_user.location,
             region=previous_chat_user.region,
+            avatar=previous_chat_user.picked_avatar,
         )
         self.chat_users[new_nick] = new_user
         self._add_information_text(

@@ -291,13 +291,25 @@ class ChatUser:
     @property
     def avatar(self) -> str:  # noqa: F811
         # without a picked avatar it follows the current faction and nick
-        return self._avatar or calculate_icon_based_on_faction_and_name(
-            self.faction.value, self.name
-        )
+        return self._avatar or self._automatic_avatar()
 
     @avatar.setter
     def avatar(self, value: Optional[str]):
-        self._avatar = value if is_icon_valid(value) else None
+        # Players with an automatic avatar send its id too, so an id equal to
+        # the automatic one isn't a pick and must not stay when they change
+        # their faction or nick.
+        is_picked = is_icon_valid(value) and value != self._automatic_avatar()
+        self._avatar = value if is_picked else None
+
+    @property
+    def picked_avatar(self) -> Optional[str]:
+        """The avatar the player specified, None when it's automatic."""
+        return self._avatar
+
+    def _automatic_avatar(self) -> str:
+        return calculate_icon_based_on_faction_and_name(
+            self.faction.value, self.name
+        )
 
     def copy(self):
         return self.__class__(

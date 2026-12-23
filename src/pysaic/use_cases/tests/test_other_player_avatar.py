@@ -44,14 +44,28 @@ def test_automatic_avatar_follows_faction_and_nick():
     )
 
 
-def test_picked_avatar_stays_when_faction_changes():
-    user = ChatUser(
-        "Kovboy", faction=FactionsEnum.Duty, avatar="crc_icon_actor_dolg_3"
+def test_received_automatic_avatar_follows_a_faction_change():
+    user = ChatUser("Kovboy", faction=FactionsEnum.Duty)
+    user.avatar = calculate_icon_based_on_faction_and_name(
+        "actor_dolg", "Kovboy"
     )
 
     user.faction = FactionsEnum.Freedom
 
-    assert user.avatar == "crc_icon_actor_dolg_3"
+    assert user.picked_avatar is None
+    assert user.avatar == calculate_icon_based_on_faction_and_name(
+        "actor_freedom", "Kovboy"
+    )
+
+
+def test_picked_avatar_stays_when_faction_changes():
+    user = ChatUser(
+        "Kovboy", faction=FactionsEnum.Duty, avatar="crc_icon_actor_dolg_5"
+    )
+
+    user.faction = FactionsEnum.Freedom
+
+    assert user.avatar == "crc_icon_actor_dolg_5"
 
 
 def test_we_never_send_our_own_texture_name():

@@ -208,7 +208,7 @@ def test_death_report_with_a_made_up_faction_is_anonymous(state):
 
 
 def test_channel_message_keeps_the_avatar_a_player_picked(state):
-    picked = "crc_icon_actor_freedom_9"
+    picked = "crc_icon_actor_freedom_3"
     otgel = ChatUser("Otgel", faction=FactionsEnum.Freedom, avatar=picked)
     state.chat_users["Otgel"] = otgel
     message = IncomingMessage(

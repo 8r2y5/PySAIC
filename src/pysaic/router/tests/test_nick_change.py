@@ -15,6 +15,7 @@ from pysaic.entities import (
 from pysaic.enums import FactionsEnum, IrcEvents
 from pysaic.handlers import handle_welcome_message
 from pysaic.router.irc_event_router import IrcEventRouter
+from pysaic.use_cases.avatar import calculate_icon_based_on_faction_and_name
 
 IRC = "pysaic.router.irc_event_router"
 
@@ -70,6 +71,41 @@ def test_other_user_rename_keeps_data_and_drops_old_nick(
     removed.assert_called_once_with("Old_Nick")
     added.assert_called_once_with(renamed)
     trade.handle_user_renamed.assert_called_once_with("Old_Nick", "New_Nick")
+
+
+def test_rename_keeps_a_picked_avatar(
+    mock_state, mock_config, mock_ui, chat_users, game_calls
+):
+    picked = "crc_icon_actor_dolg_3"
+    chat_users["Old_Nick"] = ChatUser(
+        "Old_Nick", faction=FactionsEnum.Freedom, avatar=picked
+    )
+
+    rename(mock_state, mock_config, mock_ui, "Old_Nick", "New_Nick")
+
+    assert chat_users["New_Nick"].avatar == picked
+
+
+def test_rename_updates_an_automatic_avatar(
+    mock_state, mock_config, mock_ui, chat_users, game_calls
+):
+    freedom = FactionsEnum.Freedom
+    # their app sends the automatic avatar's id like any other
+    chat_users["Old_Nick"] = ChatUser(
+        "Old_Nick",
+        faction=freedom,
+        avatar=calculate_icon_based_on_faction_and_name(
+            freedom.value, "Old_Nick"
+        ),
+    )
+
+    rename(mock_state, mock_config, mock_ui, "Old_Nick", "New_Nick")
+
+    assert chat_users[
+        "New_Nick"
+    ].avatar == calculate_icon_based_on_faction_and_name(
+        freedom.value, "New_Nick"
+    )
 
 
 def test_rename_of_unknown_user_leaves_no_old_entry(
