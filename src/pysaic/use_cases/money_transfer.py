@@ -24,6 +24,24 @@ incoming_money_transfer_regexp = re.compile(
 
 logger = logging.getLogger(__name__)
 
+# players whose money waits for my game at once: a flood of made-up nicks
+# can't fill the memory
+MAX_PENDING_SENDERS = 100
+
+
+def give_pending_money(state: State) -> None:
+    """Money that came while the game was AFK or loading."""
+    for nick, amount in list(state.pending_money.items()):
+        taken = add_money_to_user(
+            nick,
+            str(state.player.reputation),
+            str(state.player.rank),
+            str(amount),
+        )
+        if taken is False:
+            return
+        del state.pending_money[nick]
+
 
 class IncomingMoneyTransferUseCase(UiUseCase):
     def execute(self):
@@ -64,9 +82,19 @@ class IncomingMoneyTransferUseCase(UiUseCase):
             HistoryMessageEnum.money_recv, history_user, str(amount)
         )
 
-        add_money_to_user(
+        taken = add_money_to_user(
             self.event.author.nick, user.reputation, user.rank, amount
         )
+        if taken is False:
+            self._keep_for_later(self.event.author.nick, int(amount))
+
+    def _keep_for_later(self, nick: str, amount: int):
+        """The game is AFK or loading: it gets the money on the next sync."""
+        pending = self.state.pending_money
+        if nick not in pending and len(pending) >= MAX_PENDING_SENDERS:
+            logger.warning("Too much money waiting, %s's is dropped", nick)
+            return
+        pending[nick] = pending.get(nick, 0) + amount
 
     def _add_message_to_ui(self, amount):
         text = f"have send you {amount} RUB."
@@ -146,6 +174,16 @@ def send_money_use_case(
         )
         return False
 
+    # first take it: nothing is sent while the game is AFK or loading
+    if remove_money_from_player(state.player, target, amount) is False:
+        incoming_queue.put_nowait(
+            IncomingEvent.create_information_event(
+                "Your game can't pay right now (AFK or loading), "
+                "nothing was sent."
+            )
+        )
+        return False
+
     logger.debug("Sending money %r to %r", amount, target)
     outgoing_queue.put_nowait(
         OutgoingMessage(
@@ -160,5 +198,4 @@ def send_money_use_case(
     user = state.chat_users.get(target) or state.player.create_chat_user()
     user.name = target
     state.add_message(HistoryMessageEnum.money_sent, user, str(amount))
-    remove_money_from_player(state.player, target, amount)
     return True

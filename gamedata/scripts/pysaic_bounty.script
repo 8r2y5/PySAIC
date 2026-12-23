@@ -22,7 +22,8 @@
 --|   Bounty/Died/<contract>/<npc id>/<npc section>/<killer>/<cause>
 --|   Bounty/Killed/<contract>             (this squad killed the player: contract over)
 --|   Bounty/KilledByOther/<contract>      (another bounty squad did while this one was out: contract over too)
---|   Bounty/Wiped/<contract>
+--|   Bounty/Wiped/<contract>              (all dead, the player or their companions killed some)
+--|   Bounty/DiedOnTheWay/<contract>       (all dead, but only by others: no money for the player)
 --|   Bounty/Despawned/<contract>
 --|   Bounty/Moved/<contract>/<size>       (Follow: respawning on the new map)
 --|   Bounty/Failed/<contract>/<reason>
@@ -142,6 +143,12 @@ end
 local function close_contract(contract_id)
 	contracts[contract_id] = nil
 	remember_finished(contract_id)
+end
+
+-- the whole squad is dead
+local function finish_dead_squad(contract_id, contract)
+	send(contract.player_killed_some and "Bounty/Wiped/%s" or "Bounty/DiedOnTheWay/%s", contract_id)
+	close_contract(contract_id)
 end
 
 local MAX_MAP_RULES_LENGTH = 2000
@@ -665,14 +672,15 @@ local function on_map_change(contract_id, contract, here)
 			release_contract(contract_id, contract)
 			return true
 		end
+		-- waves still to come (or to come back after a storm) follow too
 		local survivors = alive_count(contract) + (contract.storm_lost or 0)
 		for _, group in ipairs(contract.groups) do
+			if not group.spawned then survivors = survivors + group.size end
 			local squad = group.squad_id and alife_object(group.squad_id)
 			if squad and squad:section_name() == group.section then squad:remove_squad() end
 		end
 		if survivors == 0 then
-			send("Bounty/Wiped/%s", contract_id)
-			close_contract(contract_id)
+			finish_dead_squad(contract_id, contract)
 			return true
 		end
 		-- survivors plus one reinforcement, up to the size paid for
@@ -793,8 +801,7 @@ local function update_contract(contract_id, contract)
 			add_storm_respawn(contract, contract.storm_lost)
 			contract.storm_lost = 0
 		elseif contract.first_spawn_ms then
-			send("Bounty/Wiped/%s", contract_id)
-			close_contract(contract_id)
+			finish_dead_squad(contract_id, contract)
 			return
 		end
 	end
@@ -868,15 +875,8 @@ end
 -- no reputation or goodwill change for killing bounty NPCs
 -------------------------------------------------------------------------------
 
-local function actor_real_faction()
-	if gameplay_disguise and gameplay_disguise.get_default_comm then
-		return gameplay_disguise.get_default_comm()
-	end
-	return character_community(db.actor):gsub("^actor_", "")
-end
-
 local function take_snapshot()
-	local real = actor_real_faction()
+	local real = real_faction()
 	local snapshot = {
 		time = time_global(),
 		reputation = db.actor:character_reputation(),
@@ -949,7 +949,7 @@ local function on_npc_before_hit(npc, shit, bone_id, flags)
 	end
 end
 
--- Every hunter carries a PDA about the contract, naming who paid. It is the
+-- The leader of each wave carries a PDA about the contract, naming who paid. It is the
 -- PDA the game itself puts on dead stalkers (device_pda_* is the player's own
 -- kind and can't show messages).
 local PDA_SECTION = "itm_pda_common"
@@ -1102,12 +1102,19 @@ local function on_actor_death(who_id)
 	end
 end
 
+local function is_player_or_companion(se_killer)
+	if not se_killer then return false end
+	if se_killer.id == AC_ID then return true end
+	return IsStalker(nil, se_killer:clsid()) and axr_companions.companion_squads[se_killer.group_id] ~= nil
+end
+
 -- online and offline deaths; storm kills come with the victim (or nobody) as killer
 local function on_squad_npc_death(squad, se_npc, se_killer)
 	for contract_id, contract in pairs(contracts) do
 		for _, group in ipairs(contract.groups) do
 			if group.squad_id == squad.id then
 				local storm_death = is_storm() and (not se_killer or se_killer.id == se_npc.id)
+				if is_player_or_companion(se_killer) then contract.player_killed_some = true end
 				local killer = describe_killer(se_npc, se_killer)
 				local cause = storm_death and "storm" or (se_npc.online and "online" or "offline")
 				printf("[PySAIC Bounty] %s (%s) member %s %s died, killer=%s, cause=%s", contract_id, contract.faction, se_npc.id, se_npc:section_name(), killer, cause)

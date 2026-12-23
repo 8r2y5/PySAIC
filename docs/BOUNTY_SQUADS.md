@@ -62,6 +62,7 @@ flowchart TD
     W -. squad never appears<br/>within the refund time .-> R[Called off,<br/>PlayerA gets<br/>the money back]
     H[The squad hunts PlayerB] --> O{What happens?}
     O -- PlayerB kills the whole squad --> RW[PlayerB gets the bounty]
+    O -- Others kill the whole squad --> DW[Contract over,<br/>nobody gets the money]
     O -- The squad kills PlayerB --> K[Contract over,<br/>no refund]
     O -- PlayerB changes map --> F{Follow?}
     F -- yes --> FM[Survivors follow,<br/>plus one reinforcement] --> H
@@ -238,4 +239,4 @@ Each profile is a small file in the `bounty_prices` folder, named after the prof
   ![A contract on a dead Duty squad leader's PDA: Kovboy paid, brzys is hunted](bounty_message_pda.png)
 
 - Killing bounty squad members doesn't change your goodwill or reputation.
-- **Wipe out the whole squad and the bounty is yours.** The money comes 90 seconds to 3 minutes later, so it doesn't give away that the last one is dead. A stalker who has nothing to do with the squad brings it, with a message that says who paid for the squad, in case you never found the PDA.
+- **Wipe out the whole squad and the bounty is yours.** You or your companions have to kill at least one of them. If the army, mutants or anyone else kills them all, you get nothing, PlayerA is told that the squad died on the way, and there is no refund. The money comes 90 seconds to 3 minutes later, so it doesn't give away that the last one is dead. A stalker who has nothing to do with the squad brings it, with a message that says who paid for the squad, in case you never found the PDA.

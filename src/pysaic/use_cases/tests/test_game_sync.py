@@ -46,6 +46,11 @@ from pysaic.use_cases.game_sync import (
     sync_game,
 )
 from pysaic.use_cases.irc_mode_to_user_type import parsed_mode_to_name
+from pysaic.use_cases.money_transfer import (
+    MAX_PENDING_SENDERS,
+    IncomingMoneyTransferUseCase,
+    give_pending_money,
+)
 from pysaic.use_cases.ui.add_message import AddMessageUseCase
 
 
@@ -270,10 +275,36 @@ def test_chat_lines_wait_while_the_game_is_away(state):
 
     assert add_to_crc_input_file("Message/x") is False
     assert add_to_crc_input_file("History/x") is False
-    # money, items, trade and settings still go through
-    assert add_to_crc_input_file("MoneyRecv/x") is True
+    # a loading game would lose the money
+    assert add_to_crc_input_file("Money/x") is False
+    assert add_to_crc_input_file("MoneyRecv/x") is False
+    # items, trade and settings still go through
     assert add_to_crc_input_file("Item/add/x") is True
     assert add_to_crc_input_file("Setting/Handshake/1") is True
+
+
+def test_money_sent_to_me_while_afk_waits_for_the_game(state):
+    transfer = IncomingMoneyTransferUseCase.__new__(
+        IncomingMoneyTransferUseCase
+    )
+    transfer.state = state
+    state.player.afk = True
+    state.game_away_since = T0
+    transfer._keep_for_later("bob", 500)
+    transfer._keep_for_later("bob", 250)
+    for number in range(MAX_PENDING_SENDERS + 5):
+        transfer._keep_for_later(f"flood{number}", 1)
+    assert len(state.pending_money) == MAX_PENDING_SENDERS
+    give_pending_money(state)  # still AFK: nothing is lost
+    assert state.pending_money["bob"] == 750
+
+    state.player.afk = False
+    sync_game(state, _config())
+    sync_game(state, _config())
+    money = [line for line in _lines(state) if line.startswith("MoneyRecv/")]
+    assert len(money) == MAX_PENDING_SENDERS
+    assert money[0].split("/")[2] == "bob" and money[0].endswith("/750")
+    assert state.pending_money == {}
 
 
 def test_away_keeps_the_earliest_time_and_forgets_the_sync(state):

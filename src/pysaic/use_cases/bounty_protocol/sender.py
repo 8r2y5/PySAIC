@@ -85,17 +85,21 @@ def _end_pause(state: State, config: Config):
 
 def give_up_unanswered(state: State):
     """My request got no OFFER or NO in time: the target is off, offline,
-    blocked me or was flooded. The dialog says so itself."""
+    blocked me or was flooded. The dialog says so itself. The same after I
+    confirmed: a target that stays silent must not lock me out."""
     bounty_book = book(state)
     request = bounty_book.sent
     if (
         request is None
-        or request.contract_id is not None
+        or (request.contract_id is not None and not request.confirmed)
         or time.time() - request.sent_at <= NO_ANSWER_SECONDS
     ):
         return
     bounty_book.sent = None
-    if request.dialog_ask is None:
+    if request.confirmed:
+        _to_dialog(request, "Refused", request.dialog_ask)
+        _info(f"No answer from {request.target}, nothing was paid.")
+    elif request.dialog_ask is None:
         _info(random.choice(REFUSALS))
 
 
@@ -271,6 +275,7 @@ def _confirm(state: State):
         _info(f"You don't have {request.price:,} RU.")
         return
     request.confirmed = True
+    request.sent_at = now
     _send(
         state,
         request.target,
@@ -358,7 +363,7 @@ def _sender_accepted(
     )
     if paid is False:
         _send(state, request.target, Action.cancel, contract_id)
-        _info("Bounty cancelled: your game wasn't running to pay it.")
+        _info("Bounty cancelled: your game can't pay now (AFK or loading).")
         return
     bounty_book.paid[contract_id] = PaidContract(
         target=request.target,
@@ -385,6 +390,7 @@ STATUS_TEXT = {
     "killed": "the squad got them",
     "killed_by_other": "another squad got them first",
     "wiped": "the squad was wiped out",
+    "died_on_the_way": "the squad died on the way",
     "despawned": "the squad gave up",
 }
 
@@ -399,7 +405,11 @@ def _sender_status(author: IrcUser, fields_: list[str], state: State):
         or not same_player(author, paid.target, paid.target_user)
     ):
         return
-    if fields_[1] != "spawned":  # all others end it
+    if fields_[1] == "spawned":
+        if paid.spawned:
+            return
+        paid.spawned = True
+    else:  # all others end it
         paid.finished = True
         book(state).save_paid()
     _info(f"Your bounty on {paid.target}: {text}.")
@@ -420,14 +430,16 @@ def _sender_refund(author: IrcUser, fields_: list[str], state: State):
         return
     if price_text != str(paid.price):
         return
-    paid.finished = True
-    book(state).save_paid()
-    game_controller.add_money_to_user(
+    taken = game_controller.add_money_to_user(
         paid.target,
         str(state.player.reputation),
         str(state.player.rank),
         str(paid.price),
     )
+    if taken is False:
+        return  # my game is away: the target sends it again in a minute
+    paid.finished = True
+    book(state).save_paid()
     _send(state, author.nick, Action.refunded, contract_id)
     _info(
         f"Your bounty on {paid.target} was called off, "

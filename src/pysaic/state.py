@@ -362,6 +362,9 @@ class State:
         # items from a finished trade the game couldn't receive yet
         # (kwargs for add_item_to_inventory), retried when it reconnects
         self.pending_trade_deliveries: list[dict[str, str]] = []
+        # nick -> money they sent me that the game couldn't take yet (AFK,
+        # loading), given on the next sync
+        self.pending_money: dict[str, int] = {}
         # travel message waiting for the region of the new map
         self.pending_travel: Optional[TravelInfo] = None
         # the game's bounty info; None (stale) until the game sends it after

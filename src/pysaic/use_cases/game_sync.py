@@ -30,6 +30,7 @@ from pysaic.settings import MAX_MESSAGE_LOG_LENGTH, MISSED_MESSAGES_POPUP_LIMIT
 from pysaic.state import HistoryEntry, State
 from pysaic.ui.history.renderer import faction_tag
 from pysaic.use_cases.bounty_protocol.target import resend_active_contracts
+from pysaic.use_cases.money_transfer import give_pending_money
 from pysaic.use_cases.ui.utils import normalize_content
 
 logger = logging.getLogger(__name__)
@@ -140,6 +141,7 @@ def sync_game(state: State, config: Config) -> bool:
     # was away (AFK closes its socket, so their updates were lost)
     ask_for_actor_status()
     resend_active_contracts(state)
+    give_pending_money(state)
     state.synced_transport = state.game_transport
     return True
 

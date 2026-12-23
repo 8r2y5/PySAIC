@@ -54,6 +54,7 @@ from pysaic.use_cases.bounty_state import (
 )
 from pysaic.use_cases.tests.test_bounty_state import GOOD_INFO
 
+REAL_PAY = game_controller.remove_money_from_player
 BREAKDOWN = "0.80,1.00,1.15,1.20,1.10,1.00,2.64,1.00,1.25"
 SENDER = IrcUser("Wolf", "wolfpc", "1.1.1.1")
 TARGET = IrcUser("Fox", "foxpc", "2.2.2.2")
@@ -604,6 +605,84 @@ def test_sender_that_cannot_pay_cancels(network):
     ):
         bounty(network, "confirm")
     assert not list(network.target.bounty.store.open_contracts())
+
+
+@pytest.mark.parametrize("gone", ["afk", "loading"])
+def test_no_free_squad_while_my_game_is_away(network, gone):
+    bounty(network, "Fox duty veteran")
+    network.sender.game_transport = None if gone == "loading" else Mock()
+    network.sender.player.afk = gone == "afk"
+    network.pay.side_effect = REAL_PAY
+    with patch.object(State, "game_location", "anomaly"):
+        bounty(network, "confirm")
+    assert "Bounty cancelled" in network.notices[-1]
+    assert network.sender.bounty.paid == {}
+    assert not list(network.target.bounty.store.open_contracts())
+
+
+def test_a_refund_waits_until_my_game_can_take_it(network):
+    bounty(network, "Fox duty veteran")
+    bounty(network, "confirm")
+    contract = only_contract(network)
+    network.refund.return_value = False  # loading a save
+    refund = f"SAICBOUNTY.REFUND 1/{contract.contract_id}/{contract.price}"
+    network.outgoing.clear()
+    for _ in range(2):
+        handle_incoming_ctcp(
+            TARGET,
+            refund,
+            state=network.sender,
+            config=network.sender.test_config,
+        )
+        assert not network.sender.bounty.paid[contract.contract_id].finished
+    assert network.outgoing == []  # no REFUNDED: the target sends it again
+    network.refund.return_value = True
+    handle_incoming_ctcp(
+        TARGET,
+        refund,
+        state=network.sender,
+        config=network.sender.test_config,
+    )
+    assert network.sender.bounty.paid[contract.contract_id].finished
+    assert "REFUNDED" in network.outgoing[0].content
+
+
+def test_a_target_silent_after_confirm_does_not_lock_me_out(network):
+    bounty(network, "Fox duty veteran")
+    handle_bounty_command(
+        "confirm", state=network.sender, config=network.sender.test_config
+    )
+    accepted = network.sender.bounty.sent
+    network.outgoing.clear()  # Fox went offline
+    give_up_unanswered(network.sender)
+    assert network.sender.bounty.sent is accepted  # not at once
+    accepted.sent_at -= NO_ANSWER_SECONDS + 1
+    give_up_unanswered(network.sender)
+    assert network.sender.bounty.sent is None
+    assert "nothing was paid" in network.notices[-1]
+    # a yes that comes too late costs nothing
+    handle_incoming_ctcp(
+        TARGET,
+        f"SAICBOUNTY.ACCEPTED 1/{accepted.contract_id}/{accepted.price}",
+        state=network.sender,
+        config=network.sender.test_config,
+    )
+    network.pay.assert_not_called()
+
+
+def test_the_target_cannot_flood_me_with_spawned(network):
+    bounty(network, "Fox duty veteran")
+    bounty(network, "confirm")
+    contract = only_contract(network)
+    network.notices.clear()
+    for _ in range(3):
+        handle_incoming_ctcp(
+            TARGET,
+            f"SAICBOUNTY.STATUS 1/{contract.contract_id}/spawned",
+            state=network.sender,
+            config=network.sender.test_config,
+        )
+    assert len(network.notices) == 1
 
 
 def test_self_bounty_needs_the_dev_switch(network, monkeypatch):
@@ -1829,6 +1908,27 @@ def test_a_kill_ends_the_contract(network):
         config=network.target.test_config,
     )
     assert network.lines_to_game == [f"Bounty/Cancel/{contract.contract_id}"]
+
+
+def test_a_squad_killed_by_others_pays_me_nothing(network):
+    bounty(network, "Fox duty veteran")
+    bounty(network, "confirm")
+    contract = only_contract(network)
+    network.notices.clear()
+    network.game_news.clear()
+    handle_game_status(
+        f"DiedOnTheWay/{contract.contract_id}",
+        state=network.target,
+        config=network.target.test_config,
+    )
+    assert contract.status == ContractStatus.finished
+    pay_rewards(network)
+    network.refund.assert_not_called()  # neither a bounty nor a refund
+    assert network.game_news == []
+    network.deliver("Fox")
+    assert network.notices == [
+        "Your bounty on Fox: the squad died on the way."
+    ]
 
 
 def test_a_squad_that_came_second_is_over_too(network):

@@ -248,6 +248,8 @@ class PaidContract:
     target: str
     price: int
     finished: bool = False
+    # told that the squad is out (once, however often the target says it)
+    spawned: bool = False
     # the target's IRC user: its refund and news count under a new nick
     target_user: str = ""
 

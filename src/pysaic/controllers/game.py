@@ -354,7 +354,8 @@ def add_money_to_user(author: str, reputation: str, rank: str, amount: str):
 
 @ensure_game_is_running
 def remove_money_from_player(player: ChatUser, receiver: str, amount: str):
-    add_to_crc_input_file(
+    """False when the game can't take it now (AFK, loading a save)."""
+    return add_to_crc_input_file(
         f"Money/{time_now()}/{player.name}/{player.reputation}/{player.rank}/{receiver}/{amount}"
     )
 
@@ -498,7 +499,7 @@ def send_trade_abort_to_game(session_id: str, reason: str = "cancelled"):
 
 # chat lines the game can't show while it's away (loading a save or changing
 # map); they are replayed from State.last_messages on the next sync instead.
-# Money, items, trade and settings still go through.
+# Items, trade and settings still go through.
 CHAT_LINE_TYPES = frozenset(
     (
         "Message",
@@ -512,15 +513,21 @@ CHAT_LINE_TYPES = frozenset(
 )
 
 
-def _is_chat_line(content: str) -> bool:
-    return content.split("/", 1)[0] in CHAT_LINE_TYPES
+# a game that's loading would lose the money: whoever sends these lines
+# tries again later
+MONEY_LINE_TYPES = frozenset(("Money", "MoneyRecv"))
+
+
+def _waits_for_game(content: str) -> bool:
+    line_type = content.split("/", 1)[0]
+    return line_type in CHAT_LINE_TYPES or line_type in MONEY_LINE_TYPES
 
 
 @inject.autoparams("state")
 def add_to_crc_input_file(content: str, state: State) -> bool:
     """Sends one line to the game. Returns True if it was written."""
-    if state.game_away_since is not None and _is_chat_line(content):
-        logger.debug("Game is away, keeping chat line for later: %r", content)
+    if state.game_away_since is not None and _waits_for_game(content):
+        logger.debug("Game is away, line not sent: %r", content)
         return False
 
     content = (

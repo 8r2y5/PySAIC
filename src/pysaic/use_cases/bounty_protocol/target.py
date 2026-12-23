@@ -785,7 +785,8 @@ def handle_game_status(rest: str, state: State, config: Config) -> None:
                 )
         case "Near":
             _announce_squad(state, contract)
-        case "Wiped" | "Despawned":
+        case "Wiped" | "DiedOnTheWay" | "Despawned":
+            # only a squad I (or my companions) fought pays me its price
             if action == "Wiped":
                 # not at once: it would tell me that the last one is dead
                 contract.reward_at = time.time() + random.uniform(
@@ -799,7 +800,11 @@ def handle_game_status(rest: str, state: State, config: Config) -> None:
                 contract.sender_nick,
                 Action.status,
                 contract_id,
-                action.lower(),
+                (
+                    "died_on_the_way"
+                    if action == "DiedOnTheWay"
+                    else action.lower()
+                ),
             )
             dispatch_queued(state, config)
         case "Failed":

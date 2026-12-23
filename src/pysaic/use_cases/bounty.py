@@ -213,6 +213,8 @@ def describe_status(rest: str) -> Optional[str]:
             )
         case "Wiped" if len(args) == 1:
             return f"{label} wiped out."
+        case "DiedOnTheWay" if len(args) == 1:
+            return f"{label} died on the way."
         case "Despawned" if len(args) == 1:
             return f"{label} gave up and left."
         case "Failed" if len(args) == 2:
