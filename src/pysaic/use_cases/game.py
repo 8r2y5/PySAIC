@@ -315,7 +315,13 @@ class ConnectionLostUseCase:
         ):
             logger.info("No reason for reconnect, ignoring")
             add_signal_state(str(state.fake_disconnect))
+            was_under_network_destruction = state.is_under_network_destruction
             state.network_destruction_reason = NetworkDestroyReasonEnum.none
+            if was_under_network_destruction:
+                # we stayed in the channel, so others still show the old state
+                # noinspection argument-list
+                send_saic_state()
+                self._refresh_user_list()
             return
 
         if state.network_destruction_reason == self.entity.reason:
@@ -324,8 +330,14 @@ class ConnectionLostUseCase:
             return
 
         state.network_destruction_reason = self.entity.reason
+        self._refresh_user_list()
         # noinspection argument-list
         self._handle_network_destruction()
+
+    def _refresh_user_list(self):
+        self.incoming_queue.create_app_event(
+            AppEventEnum.UPDATE_UI_USERS_LIST, None
+        )
 
     @inject.autoparams()
     def _do_full_disconnect(self, state: State, loop: AbstractEventLoop):

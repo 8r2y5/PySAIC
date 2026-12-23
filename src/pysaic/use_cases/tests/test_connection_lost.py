@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 
+from pysaic.enums import AppEventEnum
 from pysaic.enums import NetworkDestroyReasonEnum as Reason
 from pysaic.script_reader.entities import ConnectionLost
 from pysaic.use_cases.game import ConnectionLostUseCase
@@ -44,6 +45,36 @@ async def test_no_reason_while_in_channel_is_ignored(
     assert mock_state.network_destruction_reason == Reason.none
     case._dont_disconnect.assert_not_called()
     case._do_full_disconnect.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("was_active", [True, False])
+async def test_end_of_hazard_in_channel_is_told_to_others_once(
+    use_case, mock_state, game_calls, was_active
+):
+    mock_state.is_in_channel.is_set.return_value = True
+    mock_state.is_under_network_destruction = was_active
+    case = use_case(False, Reason.none)
+
+    with patch(f"{GAME}.send_saic_state") as send_state:
+        await case.execute(state=mock_state)
+
+    assert send_state.call_count == int(was_active)
+    assert case.incoming_queue.create_app_event.call_count == int(was_active)
+
+
+@pytest.mark.asyncio
+async def test_start_of_hazard_refreshes_user_list(
+    use_case, mock_state, game_calls
+):
+    mock_state.network_destruction_reason = Reason.none
+    case = use_case(True, Reason.psy_storm)
+
+    await case.execute(state=mock_state)
+
+    case.incoming_queue.create_app_event.assert_called_once_with(
+        AppEventEnum.UPDATE_UI_USERS_LIST, None
+    )
 
 
 @pytest.mark.asyncio

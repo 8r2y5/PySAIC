@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 
-from pysaic.entities import IncomingEvent, OutgoingPart
+from pysaic.entities import ChatUser, IncomingEvent, OutgoingPart
 from pysaic.enums import (
     AppEventEnum,
     DisconnectOnNetworkDestructionSetting,
@@ -131,6 +131,22 @@ def test_state_picks_strategy_and_player_state(real_state, reason, strategy):
     real_state.network_destruction_reason = NetworkDestroyReasonEnum.none
     assert real_state.is_under_network_destruction is False
     assert real_state.network_destruction_handler is None
+
+
+@pytest.mark.parametrize("reason", ACTIVE_REASONS)
+def test_our_own_user_list_entry_follows_the_reason(real_state, reason):
+    real_state.chat_users.add_user("me", ChatUser(name="me", in_game=True))
+    real_state.chat_users.add_user("other", ChatUser(name="other"))
+
+    real_state.network_destruction_reason = reason
+    assert real_state.chat_users["me"].state is reason.saic_state
+    assert real_state.chat_users["other"].state is SAICStateEnum.ok
+    # used when our entry is made again, e.g. after a reconnect
+    assert real_state.player.state is reason.saic_state
+
+    real_state.network_destruction_reason = NetworkDestroyReasonEnum.none
+    assert real_state.chat_users["me"].state is SAICStateEnum.ok
+    assert real_state.player.state is SAICStateEnum.ok
 
 
 def test_state_accepts_enum_value_string(real_state):

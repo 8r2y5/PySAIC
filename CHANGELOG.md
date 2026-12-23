@@ -53,6 +53,7 @@
  - **User list:** the player tooltip now shows only when you hover over a player, not over the empty space below the list.
  - **Chat history in game:** a damaged chat history line from the app no longer causes a script error in game; it is skipped with a notice instead.
  - **User list:** players caught in a psy storm now show the same lightning icon as players caught in an emission, and the icons use the **Emission / Psy storm** and **Underground** colors from your theme.
+ - **User list:** your own icon now changes too when you are caught in an emission or psy storm, or go underground. If you stay in the chat during it, other players now see your icon go back to normal as soon as it ends.
  - **Commands:** `/blockword del <word>` removes the word again (before, nothing happened), and `/help blockword` and `/help whowas` show the right description.
  - **Private chats:** in your earlier private messages, the player you wrote to now shows with their real spelling (not all lowercase) and their faction color, and your own nick is colored when you are the one receiving the message.
  - **Private chats:** earlier private messages now color both players by the faction they had back then, not the faction they have now.

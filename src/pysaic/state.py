@@ -288,6 +288,10 @@ class State:
         # instead of silently storing a stray string
         value = NetworkDestroyReasonEnum(value)
         self._network_destruction_reason = value
+        # our own entry on the user list: nobody sends us our own SAICSTATE
+        self.player.state = value.saic_state
+        if self.nick in self.chat_users:
+            self.chat_users[self.nick].state = value.saic_state
         if value.is_hazard:
             config_value = self.config.disconnect_when_emission
         elif value == NetworkDestroyReasonEnum.underground:
