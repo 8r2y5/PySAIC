@@ -14,7 +14,7 @@ from pysaic.entities import (
     IrcEvent,
     IrcUser,
 )
-from pysaic.enums import FactionsEnum, IrcEvents
+from pysaic.enums import FactionsEnum, IrcEvents, RankEnum
 from pysaic.history.db import open_connection
 from pysaic.history.migrations import migrate
 from pysaic.history.service import ChatHistory
@@ -91,9 +91,11 @@ def _message(content, author=None, target="#crcr", **kwargs):
 def test_channel_message_is_stored_with_faction_and_address(
     state, config, history
 ):
+    state.chat_users["Wolf"].rank = RankEnum.veteran
     AddMessageUseCase(state, config, Mock(), _message("Hello Me")).execute()
 
     (row,) = _rows(history, "#crcr")
+    assert (row.rank, row.reputation) == ("veteran", None)
     assert row.msg_type == "chat"
     assert row.content == "Hello Me"
     assert (row.nick, row.username, row.host) == ("Wolf", "wolf", "duty.base")

@@ -143,6 +143,7 @@ class OurMessageUseCase:
             author=self.state.nick,
             faction=user.faction,
             created_at=outgoing_message.created_at,
+            chat_user=user,
         )
 
         if target:

@@ -82,6 +82,7 @@ class AddDmMessage(UiUseCase):
             author=self.event.author,
             faction=self._author_faction(self.event.author.nick),
             created_at=self.event.created_at,
+            chat_user=self.chat_users.get(self.event.author.nick),
         )
 
     def _add_dm_message_to_game(self):

@@ -131,6 +131,19 @@ function complete_nick(text, users)
     return text:sub(1, start_position - 1) .. at_sign .. found_nick
 end
 
+--- Fills the time of a chat message. Messages from other days carry the date
+--- too ("12-22 14:05"), so the title moves right to make room for it.
+--- @param time_text CUITextWnd
+--- @param title CUIStatic
+function set_message_time(time_text, title, time)
+	time_text:SetText(time or "")
+	if time and #time > 5 then
+		time_text:AdjustWidthToText()
+		local title_x = time_text:GetWndPos().x + time_text:GetWidth() + 5
+		title:SetWndPos(vector2():set(title_x, title:GetWndPos().y))
+	end
+end
+
 function pairsByKeys(t, f)
 	local a = {}
 	for n in pairs(t) do

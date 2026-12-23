@@ -16,7 +16,7 @@ SECONDS_PER_DAY = 24 * 60 * 60
 
 _ROW_COLUMNS = """
     m.id, m.timestamp, m.server, m.channel, m.msg_type, m.content,
-    m.faction, m.display_name, m.hidden, m.user_id,
+    m.faction, m.display_name, m.hidden, m.user_id, m.rank, m.reputation,
     u.nick, u.username, u.host, u.hits,
     (
         SELECT MAX(o.hits) FROM users o
@@ -69,6 +69,8 @@ def _to_row(record: sqlite3.Row) -> HistoryRow:
         display_name=record["display_name"],
         hidden=bool(record["hidden"]),
         user_id=record["user_id"],
+        rank=record["rank"],
+        reputation=record["reputation"],
         nick=record["nick"],
         username=record["username"],
         host=record["host"],
@@ -204,14 +206,16 @@ class HistoryRepository:
         faction: Optional[str] = None,
         display_name: Optional[str] = None,
         hidden: bool = False,
+        rank: Optional[str] = None,
+        reputation: Optional[str] = None,
     ) -> int:
         return self.connection.execute(
             """
             INSERT INTO messages (
                 timestamp, server, channel, user_id, faction, msg_type,
-                content, display_name, hidden
+                content, display_name, hidden, rank, reputation
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 _now() if timestamp is None else int(timestamp),
@@ -223,6 +227,8 @@ class HistoryRepository:
                 content,
                 display_name,
                 int(bool(hidden)),
+                rank,
+                reputation,
             ),
         ).lastrowid
 

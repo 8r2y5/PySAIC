@@ -63,6 +63,9 @@ class HistoryRow:
     username: Optional[str] = None
     host: Optional[str] = None
     hits: Optional[int] = None
+    # RankEnum / ReputationEnum value the author had then, None if unknown
+    rank: Optional[str] = None
+    reputation: Optional[str] = None
     # most hits of any other user@host seen with the same nick
     other_hits: Optional[int] = None
     # private messages: the faction the other side of the conversation

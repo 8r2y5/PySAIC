@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from pysaic.history.db import checkpoint, storage_size_bytes
-from pysaic.history.migrations import open_and_migrate
+from pysaic.history.migrations import delete_backups, open_and_migrate
 from pysaic.history.repository import HistoryRepository
 from pysaic.history.types import (
     AuthorSuggestion,
@@ -45,6 +45,13 @@ def _faction_name(faction) -> Optional[str]:
     if isinstance(faction, Enum):
         return faction.name
     return str(faction)
+
+
+def _standing(value) -> Optional[str]:
+    """Rank or reputation as stored; None while we don't know it."""
+    if value is None or str(value).lower() == "unknown":
+        return None
+    return str(value)
 
 
 def _timestamp(created_at: Optional[datetime]) -> Optional[int]:
@@ -128,10 +135,12 @@ class ChatHistory:
         display_name: Optional[str] = None,
         hidden: bool = False,
         created_at: Optional[datetime] = None,
+        chat_user=None,
     ) -> Optional[int]:
         """
         Store a message. `author` is an IrcUser or a nick (None for app
-        notices). Returns the new message id.
+        notices), `chat_user` their ChatUser, if known, whose rank and
+        reputation are kept. Returns the new message id.
         """
         if not channel:
             return None
@@ -152,6 +161,8 @@ class ChatHistory:
                 display_name if display_name and display_name != nick else None
             ),
             hidden=hidden,
+            rank=_standing(getattr(chat_user, "rank", None)),
+            reputation=_standing(getattr(chat_user, "reputation", None)),
         )
 
     @_never_breaks_chat(default=list)
@@ -238,6 +249,12 @@ class ChatHistory:
         self.repository.clear()
         # VACUUM wrote the whole database into the -wal file
         checkpoint(self.connection)
+        if self.path is not None:
+            # copies made before an upgrade hold the same messages
+            try:
+                delete_backups(self.path)
+            except OSError:
+                logger.exception("Could not delete old chat history copy")
         logger.info("Chat history cleared")
         return True
 

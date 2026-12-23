@@ -424,8 +424,9 @@ function CRCPda:update_messages()
 		if pysaic_config.option.userDisplayStyle == pysaic_constants.UserDisplayStyleEnum.PySAIC_Card then
 			set_message_badges(message_node_name, messageData, message)
 		end
-		xml:InitStatic(message_node_name .. ":time", message):TextControl():SetText(messageData.time)
-		xml:InitStatic(message_node_name .. ":caption_static", message):TextControl():SetText(messageData.title)
+		local caption = xml:InitStatic(message_node_name .. ":caption_static", message)
+		caption:TextControl():SetText(messageData.title)
+		pysaic_utils.set_message_time(xml:InitTextWnd(message_node_name .. ":time", message), caption, messageData.time)
 		xml:InitStatic(message_node_name .. ":text_static", message):TextControl():SetText(messageData.text)
 
 		self.message_list:AddWindow(message, true)

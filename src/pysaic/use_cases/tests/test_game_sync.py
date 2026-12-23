@@ -20,7 +20,12 @@ from pysaic.entities import (
     IrcUser,
     OutgoingQueue,
 )
-from pysaic.enums import FactionsEnum, HistoryMessageEnum
+from pysaic.enums import (
+    FactionsEnum,
+    HistoryMessageEnum,
+    RankEnum,
+    ReputationEnum,
+)
 from pysaic.history.service import ChatHistory
 from pysaic.history.types import MessageType
 from pysaic.script_reader.entities import Handshake
@@ -507,11 +512,49 @@ def test_saved_chat_goes_to_the_game_log_silently(state, saved_history):
     send_history_to_game(state)
 
     lines = _lines(state)
+    # not from today, so the date is there too
     assert _types(lines) == ["HistoryClear"] + ["History"] * 3
     assert [line.split("/")[1:4] for line in lines[1:]] == [
-        ["14:00", FactionsEnum.Duty.value, "Wolf"],
-        ["14:01", str(state.player.faction), "me"],
-        ["14:05", FactionsEnum.Freedom.value, "Vasya"],
+        ["12-01 14:00", FactionsEnum.Duty.value, "Wolf"],
+        ["12-01 14:01", str(state.player.faction), "me"],
+        ["12-01 14:05", FactionsEnum.Freedom.value, "Vasya"],
+    ]
+
+
+def test_todays_history_lines_show_only_the_time(state):
+    now = datetime.now()
+    state.add_message(HistoryMessageEnum.channel, ChatUser("Wolf"), "hi")
+
+    send_history_to_game(state)
+
+    # either side of a minute change
+    assert _lines(state)[1].split("/")[1] in {
+        f"{now:%H:%M}",
+        f"{datetime.now():%H:%M}",
+    }
+
+
+def test_saved_messages_keep_rank_and_reputation(state, saved_history):
+    wolf = ChatUser(
+        "Wolf",
+        rank=RankEnum.veteran,
+        reputation=ReputationEnum.st_reputation_good,
+    )
+    me = ChatUser("me", rank=RankEnum.novice)
+    chat, private = MessageType.chat, MessageType.pm
+    _save(saved_history, "#main", chat, "hi", "Wolf", chat_user=wolf)
+    _save(saved_history, "#main", chat, "hello", "me", 1, chat_user=me)
+    _save(saved_history, "Wolf", private, "psst", "me", 2, chat_user=me)
+    _save(saved_history, "#main", chat, "before the upgrade", "Fox", 3)
+
+    _load_saved(state)
+    send_history_to_game(state)
+
+    assert [line.split("/")[5:7] for line in _lines(state)[1:]] == [
+        ["Good", "veteran"],
+        ["Unknown", "novice"],
+        ["Unknown", "novice"],
+        ["Unknown", "unknown"],
     ]
 
 

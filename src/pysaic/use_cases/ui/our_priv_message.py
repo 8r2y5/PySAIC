@@ -66,6 +66,7 @@ class OurPrivMessageUseCase:
                 author=self.chat_user.name,
                 faction=self.chat_user.faction,
                 created_at=self.outgoing_message.created_at,
+                chat_user=self.chat_user,
             )
 
     def _add_message_date(self):

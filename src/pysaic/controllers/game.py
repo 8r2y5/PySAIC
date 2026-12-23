@@ -202,6 +202,13 @@ def _get_message_metadata(
             return f"{message_type},"
 
 
+def _get_history_time(entry: HistoryEntry) -> str:
+    """The time, with the date in front when it isn't from today."""
+    if entry.received_at.date() == datetime.now().date():
+        return entry.time
+    return f"{entry.received_at:%m-%d} {entry.time}"
+
+
 @ensure_game_is_running
 def add_message_history(history: Iterable[HistoryEntry], clear: bool = True):
     """
@@ -224,7 +231,7 @@ def add_message_history(history: Iterable[HistoryEntry], clear: bool = True):
             "/".join(
                 (
                     "History",
-                    entry.time,
+                    _get_history_time(entry),
                     str(_get_chat_user_faction(source.faction)),
                     _get_clear_nick(source),
                     str(source.avatar),

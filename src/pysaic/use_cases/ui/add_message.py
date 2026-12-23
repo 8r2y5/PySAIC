@@ -72,6 +72,8 @@ class AddMessageUseCase(UiUseCase):
             msg_type = MessageType.death
             faction = line.author_tags[0]
             display_name = line.author
+            # told by a made-up stalker, not by the player who sent it
+            chat_user = None
         else:
             msg_type = (
                 MessageType.travel
@@ -80,6 +82,7 @@ class AddMessageUseCase(UiUseCase):
             )
             faction = self._author_faction(self.event.author.nick)
             display_name = None
+            chat_user = self.chat_users.get(self.event.author.nick)
         self.history.record(
             channel=self.event.target,
             msg_type=msg_type,
@@ -88,6 +91,7 @@ class AddMessageUseCase(UiUseCase):
             faction=faction,
             display_name=display_name,
             created_at=self.event.created_at,
+            chat_user=chat_user,
         )
 
     def _add_channel_message_to_game(self):

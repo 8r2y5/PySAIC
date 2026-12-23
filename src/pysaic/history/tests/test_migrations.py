@@ -12,6 +12,7 @@ from pysaic.history.migrations import (
     migrate,
     open_and_migrate,
 )
+from pysaic.history.service import ChatHistory
 
 
 def _tables(connection):
@@ -23,12 +24,12 @@ def _tables(connection):
     }
 
 
-def test_new_file_gets_v1_schema_and_settings(tmp_path):
+def test_new_file_gets_current_schema_and_settings(tmp_path):
     path = tmp_path / "history.db"
     connection, reason = open_and_migrate(path)
 
     assert reason is None
-    assert get_version(connection) == TARGET_VERSION == 1
+    assert get_version(connection) == TARGET_VERSION
     assert {"users", "messages"} <= _tables(connection)
     assert connection.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
     assert connection.execute("PRAGMA foreign_keys").fetchone()[0] == 1
@@ -88,25 +89,49 @@ def test_upgrade_backs_up_and_runs_each_step(tmp_path, monkeypatch):
         " VALUES (1, 's', '#c', 'chat', 'kept')"
     )
 
-    def v2(conn):
+    def next_step(conn):
         conn.execute("ALTER TABLE messages ADD COLUMN extra TEXT")
 
-    def v3(conn):
+    def step_after(conn):
         conn.execute("CREATE TABLE notes (id INTEGER PRIMARY KEY)")
 
-    monkeypatch.setitem(migrations.MIGRATIONS, 2, v2)
-    monkeypatch.setitem(migrations.MIGRATIONS, 3, v3)
-    migrate(connection, path, target_version=3)
+    newest = TARGET_VERSION + 2
+    monkeypatch.setitem(migrations.MIGRATIONS, newest - 1, next_step)
+    monkeypatch.setitem(migrations.MIGRATIONS, newest, step_after)
+    migrate(connection, path, target_version=newest)
 
-    assert get_version(connection) == 3
+    assert get_version(connection) == newest
     assert "notes" in _tables(connection)
-    backup = backup_path(path, 1)
-    assert backup.name == "history.db.v1.bak"
+    backup = backup_path(path, TARGET_VERSION)
+    assert backup.name == f"history.db.v{TARGET_VERSION}.bak"
     copy = sqlite3.connect(backup)
-    assert copy.execute("PRAGMA user_version").fetchone()[0] == 1
+    version = copy.execute("PRAGMA user_version").fetchone()[0]
+    assert version == TARGET_VERSION
     assert copy.execute("SELECT content FROM messages").fetchone()[0] == "kept"
     copy.close()
     connection.close()
+
+
+def test_v1_history_keeps_its_messages_and_clear_deletes_the_copy(tmp_path):
+    path = tmp_path / "history.db"
+    connection = open_connection(path)
+    migrate(connection, target_version=1)
+    connection.execute(
+        "INSERT INTO messages (timestamp, server, channel, msg_type, content)"
+        " VALUES (1, 's', '#c', 'chat', 'old one')"
+    )
+    connection.close()
+
+    history = ChatHistory.open(path, "s")
+
+    assert history.unavailable_reason is None
+    (row,) = history.recent("#c", 10)
+    assert (row.content, row.rank, row.reputation) == ("old one", None, None)
+    assert backup_path(path, 1).exists()
+
+    assert history.clear() is True
+    assert not backup_path(path, 1).exists()
+    history.close()
 
 
 def test_failed_step_rolls_back_and_keeps_version(tmp_path, monkeypatch):
@@ -117,11 +142,12 @@ def test_failed_step_rolls_back_and_keeps_version(tmp_path, monkeypatch):
         conn.execute("CREATE TABLE half_done (id INTEGER)")
         raise sqlite3.OperationalError("boom")
 
-    monkeypatch.setitem(migrations.MIGRATIONS, 2, broken)
+    next_version = TARGET_VERSION + 1
+    monkeypatch.setitem(migrations.MIGRATIONS, next_version, broken)
     with pytest.raises(sqlite3.OperationalError):
-        migrate(connection, path, target_version=2)
+        migrate(connection, path, target_version=next_version)
 
-    assert get_version(connection) == 1
+    assert get_version(connection) == TARGET_VERSION
     assert "half_done" not in _tables(connection)
     connection.close()
 

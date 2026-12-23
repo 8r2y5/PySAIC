@@ -19,7 +19,12 @@ from pysaic.controllers.game import (
     set_ingame_display_setting_order_setting,
 )
 from pysaic.entities import ChatUser
-from pysaic.enums import FactionsEnum, HistoryMessageEnum
+from pysaic.enums import (
+    FactionsEnum,
+    HistoryMessageEnum,
+    RankEnum,
+    ReputationEnum,
+)
 from pysaic.history.types import HistoryRow, MessageType
 from pysaic.settings import MAX_MESSAGE_LOG_LENGTH, MISSED_MESSAGES_POPUP_LIMIT
 from pysaic.state import HistoryEntry, State
@@ -58,11 +63,25 @@ def load_saved_messages(state: State, config: Config):
     logger.info("Loaded %d saved messages for the game", len(rows))
 
 
+def _with_saved_standing(user: ChatUser, row: HistoryRow) -> ChatUser:
+    """A copy of the user with the rank and reputation they had then."""
+    user = user.copy()
+    user.rank = RankEnum.unknown
+    if row.rank in RankEnum:
+        user.rank = RankEnum(row.rank)
+    user.reputation = ReputationEnum.unknown
+    if row.reputation in ReputationEnum:
+        user.reputation = ReputationEnum(row.reputation)
+    return user
+
+
 def _saved_row_to_entry(
     row: HistoryRow, me: ChatUser, partner_nicks: dict[str, str]
 ) -> HistoryEntry:
     sent_by_us = row.nick == me.name
     faction = FactionsEnum[faction_tag(row.faction)]
+    if sent_by_us:
+        me = _with_saved_standing(me, row)
     message_type = HistoryMessageEnum.channel
     if row.msg_type == MessageType.pm:
         message_type = (
@@ -80,7 +99,9 @@ def _saved_row_to_entry(
     elif sent_by_us and row.msg_type != MessageType.death:
         source = me
     else:
-        source = ChatUser(row.author or "?", faction=faction)
+        source = _with_saved_standing(
+            ChatUser(row.author or "?", faction=faction), row
+        )
 
     return HistoryEntry(
         row.created_at.strftime("%H:%M"),

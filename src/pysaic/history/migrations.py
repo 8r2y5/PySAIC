@@ -15,7 +15,7 @@ from pysaic.history.db import open_connection
 
 logger = logging.getLogger(__name__)
 
-TARGET_VERSION = 1
+TARGET_VERSION = 2
 
 
 def _create_v1(connection: sqlite3.Connection):
@@ -66,9 +66,16 @@ def _create_v1(connection: sqlite3.Connection):
     )
 
 
+def _add_author_standing_v2(connection: sqlite3.Connection):
+    """Rank and reputation the author had when they sent the message."""
+    connection.execute("ALTER TABLE messages ADD COLUMN rank TEXT")
+    connection.execute("ALTER TABLE messages ADD COLUMN reputation TEXT")
+
+
 # version -> step that upgrades the previous version to it
 MIGRATIONS: dict[int, Callable[[sqlite3.Connection], None]] = {
     1: _create_v1,
+    2: _add_author_standing_v2,
 }
 
 
@@ -95,6 +102,12 @@ def _run_step(connection: sqlite3.Connection, version: int):
 
 def backup_path(path: Path, version: int) -> Path:
     return path.with_name(f"{path.name}.v{version}.bak")
+
+
+def delete_backups(path: Path):
+    for backup in path.parent.glob(f"{path.name}.v*.bak"):
+        logger.info("Deleting old chat history copy %s", backup)
+        backup.unlink(missing_ok=True)
 
 
 def _backup(connection: sqlite3.Connection, path: Path, version: int):
