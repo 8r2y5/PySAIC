@@ -20,7 +20,7 @@
 --|   Bounty/Alive/<contract>/<alive>/<size>
 --|   Bounty/StormLoss/<contract>/<count>
 --|   Bounty/Died/<contract>/<npc id>/<npc section>/<killer>/<cause>
---|   Bounty/Killed/<contract>             (a squad member killed the player: contract over)
+--|   Bounty/Killed/<contract>             (a bounty squad killed the player: sent for every squad that is out, contract over)
 --|   Bounty/Wiped/<contract>
 --|   Bounty/Despawned/<contract>
 --|   Bounty/Moved/<contract>/<size>       (Follow: respawning on the new map)
@@ -1078,21 +1078,26 @@ local function on_actor_hit(obj, amount, local_direction, who, bone_index)
 	end
 end
 
--- The squad got the player: only the sender hears about it, and the contract
--- is over. Noted down at once, the player's next step is loading a save.
+-- A squad got the player: the contracts of all squads that are out are over,
+-- or the others would be there again after loading a save. Squads that have
+-- not arrived yet still come. Noted down at once, the save is loaded next.
 local function on_actor_death(who_id)
 	local contract_id = who_id and member_contract[who_id]
 	if not contract_id and last_bounty_hit and time_global() - last_bounty_hit.time <= KILL_CREDIT_MS then
 		contract_id = last_bounty_hit.contract
 	end
 	last_bounty_hit = nil
-	local contract = contract_id and contracts[contract_id]
-	if contract and not contract.leave_ms then
-		printf("[PySAIC Bounty] %s killed the player", contract_id)
-		send("Bounty/Killed/%s", contract_id)
-		remember_finished(contract_id)
-		-- some mods revive the player without loading a save
-		contract.leave_ms = play_ms + LEAVE_AFTER_KILL_MS
+	local killer_contract = contract_id and contracts[contract_id]
+	if not killer_contract or killer_contract.leave_ms then return end
+	printf("[PySAIC Bounty] %s killed the player", contract_id)
+	for out_id, contract in pairs(contracts) do
+		if contract.first_spawn_ms and not contract.leave_ms then
+			printf("[PySAIC Bounty] %s: over, the player was killed", out_id)
+			send("Bounty/Killed/%s", out_id)
+			remember_finished(out_id)
+			-- some mods revive the player without loading a save
+			contract.leave_ms = play_ms + LEAVE_AFTER_KILL_MS
+		end
 	end
 end
 
