@@ -163,6 +163,11 @@ def network(tmp_path):
             "random_name_based_on_faction",
             side_effect=lambda actor: f"Petro of {actor}",
         ),
+        patch.object(
+            sender_module,
+            "random_name_based_on_faction",
+            side_effect=lambda actor: f"Ivan of {actor}",
+        ),
     ):
         net.pay = pay
         net.refund = refund
@@ -221,7 +226,7 @@ def test_full_contract(network):
         config=network.target.test_config,
     )
     network.deliver("Fox")
-    assert "the squad found them" in network.notices[-2]
+    assert "the squad is out hunting them" in network.notices[-2]
     # the target earns the price for wiping the squad out
     network.refund.assert_not_called()  # not at once
     pay_rewards(network)
@@ -345,6 +350,53 @@ def test_cooldown_after_a_contract_ends(network):
     network.target.bounty.last_quote_request.clear()
     bounty(network, "Fox duty veteran")
     assert network.notices[-1] in protocol.REFUSALS
+
+
+def say_ready(net):
+    handle_bounty_command(
+        "ready", state=net.target, config=net.target.test_config
+    )
+    return net.notices[-1]
+
+
+def test_ready_ends_the_pause_but_not_the_payout(network):
+    bounty(network, "Fox duty veteran")
+    bounty(network, "confirm")
+    contract = only_contract(network)
+    while_hunted = say_ready(network)
+    # no way out: the squad is still after me, and the answer doesn't tell
+    assert contract.status == ContractStatus.active
+    handle_game_status(
+        f"Wiped/{contract.contract_id}",
+        state=network.target,
+        config=network.target.test_config,
+    )
+    network.deliver("Fox")
+    assert say_ready(network) == while_hunted
+    # it holds after a restart
+    network.target.bounty = BountyBook(
+        store_path=network.target.bounty.store_path
+    )
+    bounty(network, "Fox duty veteran")
+    assert "/bounty confirm" in network.notices[-1]
+    pay_rewards(network)
+    network.refund.assert_called_once()
+    # the next squad starts a new pause
+    bounty(network, "confirm")
+    handle_game_status(
+        f"Killed/{only_contract(network).contract_id}",
+        state=network.target,
+        config=network.target.test_config,
+    )
+    network.deliver("Fox")
+    network.target.bounty.last_quote_request.clear()
+    bounty(network, "Fox duty veteran")
+    assert network.notices[-1] in protocol.REFUSALS
+
+
+def test_ready_with_bounties_off_says_so(network):
+    network.target.test_config.bounty_enabled = False
+    assert "Bounty squads are off" in say_ready(network)
 
 
 def test_new_info_voids_the_quote(network):
@@ -951,12 +1003,22 @@ def test_flavour_for_both_sides(network):
                 state=network.target,
                 config=network.target.test_config,
             )
-    # the sender in the chat, the target in its game from a made-up stalker
-    flavour = [text for text in network.notices if text.startswith("The ")]
-    assert flavour == ["The Duty came for Fox in Yantar."]
+    # both in their game from a made-up stalker, never from PySAIC
+    assert not any(text.startswith("The ") for text in network.notices)
     assert network.game_news == [
-        ("Petro of actor_dolg", "The Duty came for Fox in Cordon.")
+        ("Ivan of actor_dolg", "The Duty came for Fox in Yantar."),
+        ("Petro of actor_dolg", "The Duty came for Fox in Cordon."),
     ]
+
+
+def test_self_bounty_has_no_line_for_the_sender(network):
+    network.sender.test_config.bounty_self_test = True
+    with patch.object(common, "load_by_key", return_value=["The $faction."]):
+        bounty(network, f"{network.sender.nick} duty novice 4")
+        bounty(network, "confirm")
+    assert any("accepted" in text for text in network.notices)
+    assert "The Duty." not in network.notices
+    assert network.game_news == []
 
 
 def test_missing_flavour_file_is_quiet(network):
@@ -1793,6 +1855,7 @@ def test_the_target_learns_who_paid_only_at_the_end(network):
     bounty(network, "Fox duty veteran")
     bounty(network, "confirm")
     contract = only_contract(network)
+    network.game_news.clear()  # the sender's own line
     network.notices.clear()
     handle_game_status(
         f"Near/{contract.contract_id}",
@@ -1825,6 +1888,7 @@ def test_the_reward_waits_for_the_game_and_survives_a_restart(network):
     bounty(network, "Fox duty veteran")
     bounty(network, "confirm")
     contract = only_contract(network)
+    network.game_news.clear()  # the sender's own line
     handle_game_status(
         f"Wiped/{contract.contract_id}",
         state=network.target,
@@ -1855,6 +1919,7 @@ def test_the_squad_is_news_only_a_while_after_it_got_close(network):
     bounty(network, "Fox duty veteran 8")
     bounty(network, "confirm")
     contract = only_contract(network)
+    network.game_news.clear()  # the sender's own line
     waiting = []
 
     def game_says(line):

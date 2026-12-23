@@ -140,7 +140,7 @@ All commands that need a nick can use `@` for nick completion.
 | `/smite`     | Alias for `/kick`                               | `/smite [nick] [reason]`         |                                                                                                                                  |
 | `/trade`     | Starts or accepts a trade with a user           | `/trade [nick]`                  | Both need to be in-game. `/trade cancel` cancels your trade. Unblock trades in `Options` first.                                |
 | `/export`    | Saves the chat as a text or Markdown file       | `/export [txt/md]`               | Opens a window where you pick what to save.                                                                                      |
-| `/bounty`    | Sends a bounty squad after a user               | `/bounty [nick]`                 | Both need to be in-game. Opens the Place Bounty window in game. The other player must allow bounties in `Options`.               |
+| `/bounty`    | Sends a bounty squad after a user               | `/bounty [nick]`                 | Both need to be in-game. Opens the Place Bounty window in game. The other player must allow bounties in `Options`. `/bounty ready` ends the pause after a squad that came for you.               |
 
 
 # Blocking players and words

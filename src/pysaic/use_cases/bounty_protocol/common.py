@@ -25,9 +25,10 @@ from pysaic.entities import (
     OutgoingCTCP,
     OutgoingQueue,
 )
-from pysaic.enums import IrcEvents, LocationEnum
+from pysaic.enums import IrcEvents, LocationEnum, RankEnum, ReputationEnum
 from pysaic.settings import DEBUG, PROJECT_PATH
 from pysaic.state import State
+from pysaic.use_cases.avatar import calculate_icon_based_on_faction_and_name
 from pysaic.use_cases.bounty import FACTION_NAMES
 from pysaic.use_cases.bounty_penalty import punished
 from pysaic.use_cases.bounty_pricing import PRICE_CAP, LocationMode
@@ -44,6 +45,7 @@ from pysaic.use_cases.bounty_state import (
     MAX_USER_LENGTH,
     BountyContractStore,
 )
+from pysaic.use_cases.irc_mode_to_user_type import ModeNames
 
 logger = logging.getLogger(__name__)
 
@@ -118,7 +120,8 @@ USAGE = (
     "Usage: /bounty <nick> opens the Place Bounty window in game, or "
     "/bounty <nick> <faction> <novice|advanced|veteran|alpha> "
     "[size 1-20] [current|next|map:<map>] [follow], then /bounty confirm "
-    "or /bounty cancel"
+    "or /bounty cancel. /bounty ready ends the pause after a squad that "
+    "came for you"
 )
 
 
@@ -405,6 +408,21 @@ def _send(state: State, target: str, action: Action, *parts: object):
 def _info(text: str):
     inject.instance(IncomingQueue).put_nowait(
         IncomingEvent.create_information_event(text)
+    )
+
+
+def _stalker_news(actor: str, author: str, text: str):
+    """A message in my game only, told by a made-up stalker, not PySAIC."""
+    game_controller.add_channel_message_to_game(
+        faction_actor=actor,
+        author=author,
+        icon_id=calculate_icon_based_on_faction_and_name(actor, author),
+        reputation_author=str(ReputationEnum.unknown),
+        rank_author=str(RankEnum.unknown),
+        highlight="True",
+        # never empty: the game reads the line by its fields
+        user_type=str(ModeNames.NORMAL),
+        content=text,
     )
 
 

@@ -185,7 +185,8 @@ class CommandUseCase:
         """
         Sends a bounty squad after another player.
         Usage: /bounty <nick> <faction> <novice|advanced|veteran|alpha>
-        [size 1-20], then /bounty confirm (or /bounty cancel)
+        [size 1-20], then /bounty confirm (or /bounty cancel).
+        /bounty ready ends the pause after a squad that came for you.
         """
         from pysaic.use_cases.bounty_protocol import handle_bounty_command
 

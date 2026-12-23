@@ -14,9 +14,7 @@ from pysaic.config import Config
 from pysaic.controllers import game as game_controller
 from pysaic.crc_strings.use_case import random_name_based_on_faction
 from pysaic.entities import IrcUser
-from pysaic.enums import RankEnum, ReputationEnum
 from pysaic.state import State
-from pysaic.use_cases.avatar import calculate_icon_based_on_faction_and_name
 from pysaic.use_cases.bounty import FACTION_NAMES, TIERS
 from pysaic.use_cases.bounty_notes import (
     BountyNoteUseCase,
@@ -53,6 +51,7 @@ from pysaic.use_cases.bounty_protocol.common import (
     Quote,
     QuoteAsk,
     _send,
+    _stalker_news,
     book,
     flavour_line,
     known_map_id,
@@ -81,7 +80,6 @@ from pysaic.use_cases.bounty_state import (
     ContractStatus,
     price_for_target,
 )
-from pysaic.use_cases.irc_mode_to_user_type import ModeNames
 
 logger = logging.getLogger(__name__)
 
@@ -123,8 +121,17 @@ def cooldown_until(
     store: BountyContractStore, settings: ProfileSettings
 ) -> float:
     """Cooldown starts when a contract ends (squad wiped out or gone); the
-    rule that would accept the new squad says how long it is."""
-    ended = last_squad_ended(store)
+    rule that would accept the new squad says how long it is. /bounty ready
+    ends it early."""
+    ended = max(
+        (
+            contract.updated_at
+            for contract in store.all_contracts()
+            if contract.status == ContractStatus.finished
+            and not contract.pause_over
+        ),
+        default=0.0,
+    )
     if not ended:
         return 0.0
     return ended + settings.cooldown_minutes * 60
@@ -950,20 +957,6 @@ def _squad_news(state: State, contract: BountyContract, text: str):
     Who paid for the squad is only said when it killed me."""
     _stalker_news(
         f"actor_{contract.faction}", _informant(state, contract), text
-    )
-
-
-def _stalker_news(actor: str, author: str, text: str):
-    game_controller.add_channel_message_to_game(
-        faction_actor=actor,
-        author=author,
-        icon_id=calculate_icon_based_on_faction_and_name(actor, author),
-        reputation_author=str(ReputationEnum.unknown),
-        rank_author=str(RankEnum.unknown),
-        highlight="True",
-        # never empty: the game reads the line by its fields
-        user_type=str(ModeNames.NORMAL),
-        content=text,
     )
 
 

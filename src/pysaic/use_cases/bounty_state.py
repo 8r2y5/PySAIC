@@ -179,6 +179,8 @@ class BountyContract:
     paid: bool = False
     # I wiped the squad out: when its price reaches me (0 = nothing to pay)
     reward_at: float = 0.0
+    # it ended and I said /bounty ready: no pause after it any more
+    pause_over: bool = False
 
     @property
     def is_open(self) -> bool:
@@ -241,6 +243,7 @@ class BountyContract:
             and bool(MAP_RULES_PATTERN.match(self.map_rules))
             and isinstance(self.all_at_once, bool)
             and isinstance(self.paid, bool)
+            and isinstance(self.pause_over, bool)
             and all(
                 type(getattr(self, name)) is int
                 and low <= getattr(self, name) <= high
@@ -349,6 +352,14 @@ class BountyContractStore:
             contract.spawned = True
             contract.updated_at = time.time()
             self.save()
+
+    def end_pause(self) -> None:
+        """New squads may come now. Contracts that are still open are left
+        alone, and so are the payout and refund of closed ones."""
+        for contract in self._contracts.values():
+            if contract.status == ContractStatus.finished:
+                contract.pause_over = True
+        self.save()
 
     def refunds_due(self) -> list[BountyContract]:
         return [

@@ -10,6 +10,7 @@ import inject
 
 from pysaic.config import Config
 from pysaic.controllers import game as game_controller
+from pysaic.crc_strings.use_case import random_name_based_on_faction
 from pysaic.entities import IrcUser
 from pysaic.enums import LocationEnum
 from pysaic.state import State
@@ -34,6 +35,7 @@ from pysaic.use_cases.bounty_protocol.common import (
     _info,
     _mode_text,
     _send,
+    _stalker_news,
     _to_dialog,
     book,
     flavour_line,
@@ -60,10 +62,25 @@ def handle_bounty_command(
             _confirm(state)
         case "cancel" if len(words) == 1:
             _drop_request(state)
+        case "ready" if len(words) == 1:
+            _end_pause(state, config)
         case _ if len(words) == 1:
             _open_dialog(words[0], state, config)
         case _:
             _request_quote(words, state, config)
+
+
+def _end_pause(state: State, config: Config):
+    """I want new squads right away. The answer never depends on the squads
+    after me, or it would tell me whether there are any."""
+    if not config.bounty_enabled:
+        _info(
+            "Bounty squads are off: tick Let other players send bounty "
+            "squads after me in Options, Players."
+        )
+        return
+    book(state).store.end_pause()
+    _info("Your pause is over, you're open for new contracts.")
 
 
 def give_up_unanswered(state: State):
@@ -355,12 +372,16 @@ def _sender_accepted(
         watch_my_settings(config, request.settings_when_asked)
     _to_dialog(request, "Accepted", request.dialog_ask, request.price)
     _info(f"Contract on {request.target} accepted, {request.price:,} RU paid.")
+    if request.target.lower() == state.nick.lower():
+        return  # testing on myself: it reads like the target's warning
     if line := flavour_line(request.faction, request.target, request.map_id):
-        _info(line)
+        # story, not a report: one of the hired faction tells it
+        actor = f"actor_{request.faction}"
+        _stalker_news(actor, random_name_based_on_faction(actor), line)
 
 
 STATUS_TEXT = {
-    "spawned": "the squad found them",
+    "spawned": "the squad is out hunting them",
     "killed": "the squad got them",
     "wiped": "the squad was wiped out",
     "despawned": "the squad gave up",
