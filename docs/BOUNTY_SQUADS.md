@@ -2,6 +2,7 @@
 
 PlayerA pays rubles to send a hostile squad after PlayerB. PlayerB's game decides everything: whether it takes the contract, the price, and when and where the squad comes.
 
+
 ## Sending a squad (PlayerA)
 
 Only players who can be hunted can hunt: PlayerA needs **Let other players send bounty squads after me** ticked too (see [Being hunted](#being-hunted-playerb)).
@@ -24,7 +25,7 @@ sequenceDiagram
         PlayerA->>PlayerB: Paid
         PlayerB->>Squad: Sends the squad when its turn comes
         alt PlayerB wipes out the whole squad
-            Note over PlayerB: PlayerB gets the money PlayerA paid
+            Note over PlayerB: PlayerB gets the money PlayerA paid<br/>a few minutes later
         else The squad never finds PlayerB in time
             PlayerB-->>PlayerA: Money back (sent again until PlayerA's game says it got it)
         end
@@ -38,7 +39,7 @@ sequenceDiagram
 | Option | What it does |
 |---|---|
 | **Where** | *Current map*: wherever PlayerB is when the squad's turn comes. *Next map*: an ambush at the entrance, 90 seconds after PlayerB arrives on the next map. *Map*: the squad waits until PlayerB goes to the map you pick. |
-| **Follow** | The squad keeps hunting PlayerB across maps until it is wiped out. Costs 2.5 times as much and is never refunded. |
+| **Follow** | The squad keeps hunting PlayerB across maps until it is wiped out or gets them. Costs 2.5 times as much and is never refunded. |
 | **Faction** | Who you hire. How the faction feels about PlayerB changes the price; hiring PlayerB's own faction costs double. |
 | **Squad** | Novice, Advanced, Veteran or Alpha. A squad far above PlayerB's rank costs extra (up to double). |
 | **Size** | 1 to 20 men, as far as both players' rules allow (see [Fair by default](#fair-by-default)). |
@@ -61,13 +62,14 @@ flowchart TD
     W -. squad never appears<br/>within the refund time .-> R[Called off,<br/>PlayerA gets<br/>the money back]
     H[The squad hunts PlayerB] --> O{What happens?}
     O -- PlayerB kills the whole squad --> RW[PlayerB gets the bounty]
+    O -- The squad kills PlayerB --> K[Contract over,<br/>no refund]
     O -- PlayerB changes map --> F{Follow?}
     F -- yes --> FM[Survivors follow,<br/>plus one reinforcement] --> H
     F -- no --> G[Squad gives up,<br/>no refund]
     O -- 30 minutes pass, no Follow --> G
 ```
 
-Follow squads never give up and are never refunded: they hunt until they are wiped out. During an emission or psy storm nothing spawns; the squad waits until it's over.
+Follow squads never give up and are never refunded: they hunt until they are wiped out or get PlayerB. During an emission or psy storm nothing spawns; the squad waits until it's over.
 
 ## The price
 
@@ -224,8 +226,16 @@ Each profile is a small file in the `bounty_prices` folder, named after the prof
 - It heads straight for you and fights anything hostile on the way, but it doesn't stop to chase far-off mutants.
 - Squads never come during an emission or psy storm; they wait until it's over. Members killed by the storm itself are replaced.
 - A squad that hasn't got you after 30 minutes gives up (Follow squads never do).
-- Each faction has its own short line about the contract: PlayerA sees it when the contract is accepted, PlayerB when the squad arrives.
-- PlayerB hears about the squad in game from a stalker of the hired faction, never from PySAIC, and only learns who paid for it at the end: when the squad is wiped out or gets PlayerB. When it gets PlayerB, PlayerA is told so too. Nobody gets money for that, it's just for fun.
-- Every hunter carries a PDA about the contract that names who paid and who is hunted ("I got info from PlayerA: PlayerB is heading towards Yantar. Get them there and don't blow the disguise, don't follow them."). Loot one and you know who sent them. Like death messages, the notes are put together from pieces that fit the hired faction, how it feels about PlayerB, the squad's tier and the order (wait on this map, the next one or a chosen one, follow or not). Add your own lines to the `bounty_*.xml` files in PySAIC's `res` folder (`%APPDATA%\PySAIC\res`); each file says what goes in it, and updates keep files you edited.
+- Once a squad kills you, its contract is over, Follow or not. A finished squad never comes back, even if you load a save made while it was hunting you. A squad that is still after you finds you again after a load, even in a save from before it arrived.
+- Each faction has its own short line about the contract: PlayerA sees it when the contract is accepted, PlayerB 90 seconds to 3 minutes after the last wave has arrived.
+- PlayerB hears about the squad in game from a stalker of the hired faction, never from PySAIC, and only learns who paid for it from the leader's PDA or at the end: when the squad gets PlayerB, or with the bounty after wiping it out. When it gets PlayerB, PlayerA is told so too. Nobody gets money for that, it's just for fun.
+
+  ![A loner tells brzys in the chat that some loners in Dark Valley are looking for them](bounty_message_preview.png)
+
+- The members stay with their leader, who waits for them when they fall too far behind.
+- The leader of each wave carries a PDA about the contract that names who paid and who is hunted ("I got info from PlayerA: PlayerB is heading towards Yantar. Get them there and don't blow the disguise, don't follow them."). Loot it and you know who sent them. Like death messages, the notes are put together from pieces that fit the hired faction, how it feels about PlayerB, the squad's tier and the order (wait on this map, the next one or a chosen one, follow or not). Add your own lines to the `bounty_*.xml` files in PySAIC's `res` folder (`%APPDATA%\PySAIC\res`); each file says what goes in it, and updates keep files you edited.
+
+  ![A contract on a dead Duty squad leader's PDA: Kovboy paid, brzys is hunted](bounty_message_pda.png)
+
 - Killing bounty squad members doesn't change your goodwill or reputation.
-- **Wipe out the whole squad and the bounty is yours.**
+- **Wipe out the whole squad and the bounty is yours.** The money comes 90 seconds to 3 minutes later, so it doesn't give away that the last one is dead. A stalker who has nothing to do with the squad brings it, with a message that says who paid for the squad, in case you never found the PDA.

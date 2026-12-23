@@ -9,17 +9,17 @@
 --|       each rule "r" (refuse) or "a" (accept) + "&is:<map>,<map>&not:<map>";
 --|       the first rule that holds on a map decides (the default rule closes Rostok)
 --|     members per wave: 3-20 (4 if left out); the squad comes in waves this big
---|     who paid: the sender's nick, named on the hunters' PDAs (may be left out)
+--|     who paid: the sender's nick, named on the squad leaders' PDAs (may be left out)
 --|   Bounty/Cancel/<contract>
 --|   Bounty/Note/<contract>/<text>
---|     sent when the squad arrives (again after a Follow move): a dead hunter's PDA carries one of them
+--|     sent when the squad arrives (again after a Follow move): a dead squad leader's PDA carries one of them
 --|   Bounty/Dialog|Offer|Refused|Accepted/...  (Place Bounty dialog, pysaic_bounty_dialog)
 --| To PySAIC:
---|   Bounty/Spawned/<contract>/<group>/<members>
+--|   Bounty/Spawned/<contract>/<group>/<members>/<waves still to come>
 --|   Bounty/Alive/<contract>/<alive>/<size>
 --|   Bounty/StormLoss/<contract>/<count>
 --|   Bounty/Died/<contract>/<npc id>/<npc section>/<killer>/<cause>
---|   Bounty/Killed/<contract>             (a squad member killed the player)
+--|   Bounty/Killed/<contract>             (a squad member killed the player: contract over)
 --|   Bounty/Wiped/<contract>
 --|   Bounty/Despawned/<contract>
 --|   Bounty/Moved/<contract>/<size>       (Follow: respawning on the new map)
@@ -49,6 +49,11 @@ local SNAPSHOT_MAX_AGE_MS = 1000          -- hit snapshot must be this fresh to 
 local SNAPSHOT_REUSE_MS = 250             -- hits closer together share one snapshot
 local NEXT_MAP_DELAY_MS = 90000           -- Next map: spawn this long after arriving
 local MIN_ENTRANCE_DISTANCE = 60          -- entrance spawn points (next map, small/underground maps)
+local LEAVE_AFTER_KILL_MS = 10000         -- the squad is gone this long after killing the player
+local REGROUP_DISTANCE = 25               -- a leader waits for members farther behind than this (m)
+local REGROUPED_DISTANCE = 12             -- ...until all of them are this close
+local MAX_REGROUP_MS = 30000              -- ...but not longer than this at once
+local MAX_FINISHED = 50                   -- finished contracts remembered
 local MODES = { current = true, next = true, map = true }
 
 local FACTIONS = {
@@ -91,11 +96,50 @@ local last_info = nil        -- last Info line sent to PySAIC
 local entrance_cache = {}    -- level name -> level changer positions on it
 local hunting_squads = {}    -- squad id -> true while it goes after the player (rebuilt on tick)
 local commander_was_at = {}  -- squad id -> its commander's place at the last debug line
-local contract_pdas = {}     -- dead hunter's id -> what every PDA found on them says
+local finished_ids = nil     -- ids of finished contracts, oldest first (read when first needed)
+local contract_pdas = {}     -- dead squad leader's id -> what every PDA found on them says
 
 -------------------------------------------------------------------------------
 -- helpers
 -------------------------------------------------------------------------------
+
+-- Finished contracts are remembered outside the saves (axr_options.ltx), so
+-- an older save can't bring a squad back: someone who saved with hunters
+-- around would be killed by the same squad after every load.
+local function read_finished()
+	if finished_ids then return finished_ids end
+	finished_ids = {}
+	local options_file = axr_main and axr_main.config
+	local ok, saved = pcall(function() return options_file:r_value("pysaic", "finished_bounties") end)
+	for contract_id in (ok and tostring(saved or "") or ""):gmatch("[%w_%-]+") do
+		finished_ids[#finished_ids + 1] = contract_id
+	end
+	return finished_ids
+end
+
+local function is_finished(contract_id)
+	for _, finished_id in ipairs(read_finished()) do
+		if finished_id == contract_id then return true end
+	end
+	return false
+end
+
+local function remember_finished(contract_id)
+	if is_finished(contract_id) then return end
+	table.insert(finished_ids, contract_id)
+	while #finished_ids > MAX_FINISHED do table.remove(finished_ids, 1) end
+	local ok, err = pcall(function()
+		axr_main.config:w_value("pysaic", "finished_bounties", table.concat(finished_ids, ","))
+		axr_main.config:save()
+	end)
+	if not ok then printf("[PySAIC Bounty] could not save finished contracts: %s", tostring(err)) end
+end
+
+-- the only way a contract ends
+local function close_contract(contract_id)
+	contracts[contract_id] = nil
+	remember_finished(contract_id)
+end
 
 local MAX_MAP_RULES_LENGTH = 2000
 local parsed_map_rules = {}   -- map rules text -> list of rules (cache)
@@ -404,7 +448,15 @@ local function give_up_group(contract_id, contract, group, reason)
 		return
 	end
 	send("Bounty/Failed/%s/%s", contract_id, reason)
-	contracts[contract_id] = nil
+	close_contract(contract_id)
+end
+
+local function unspawned_groups(contract)
+	local count = 0
+	for _, group in ipairs(contract.groups) do
+		if not group.spawned then count = count + 1 end
+	end
+	return count
 end
 
 local function spawn_group(contract_id, contract, group_index)
@@ -447,7 +499,7 @@ local function spawn_group(contract_id, contract, group_index)
 	contract.first_spawn_ms = contract.first_spawn_ms or play_ms
 	contract.level = level.name()
 	printf("[PySAIC Bounty] %s group %s: %s x%s at %s (%s m)", contract_id, group_index, section, squad:npc_count(), pick.smart:name(), math.floor(pick.distance))
-	send("Bounty/Spawned/%s/%s/%s", contract_id, group_index, squad:npc_count())
+	send("Bounty/Spawned/%s/%s/%s/%s", contract_id, group_index, squad:npc_count(), unspawned_groups(contract))
 	return true
 end
 
@@ -471,13 +523,6 @@ local function can_spawn_now(contract_id, contract)
 	return true
 end
 
-local function has_unspawned_groups(contract)
-	for _, group in ipairs(contract.groups) do
-		if not group.spawned then return true end
-	end
-	return false
-end
-
 local function spawn_due_groups(contract_id, contract)
 	for index, group in ipairs(contract.groups) do
 		if not group.spawned then
@@ -491,7 +536,7 @@ local function spawn_due_groups(contract_id, contract)
 	end
 	local waited_too_long = contract.hold_since_ms
 		and play_ms - contract.hold_since_ms >= MAX_HOLD_MS
-	if has_unspawned_groups(contract) and not waited_too_long then return end
+	if unspawned_groups(contract) > 0 and not waited_too_long then return end
 	release_held_groups(contract_id, contract)
 end
 
@@ -503,12 +548,12 @@ end
 -- (bases, camps) are closed to stalkers without a job there. With the player
 -- in such a place no route is found and the whole squad stands still. Hunters
 -- on the player's map walk there directly instead; the others follow.
-local function walk_to_player(npc, storage)
-	local distance = npc:position():distance_to(db.actor:position())
+local function run_to(npc, storage, target)
+	local distance = npc:position():distance_to(target:position())
 	local now = time_global()
 	-- a new route is costly from far away: look for one less often there
 	if not storage.pysaic_route or now >= storage.pysaic_next_route_ms then
-		storage.pysaic_route = db.actor:level_vertex_id()
+		storage.pysaic_route = target:level_vertex_id()
 		storage.pysaic_next_route_ms = now + math.min(math.max(distance * 20, 500), 5000)
 	end
 	npc:set_sight(look.path_dir, nil, 0)
@@ -516,18 +561,59 @@ local function walk_to_player(npc, storage)
 	local vertex_id = utils_obj.send_to_nearest_accessible_vertex(npc, storage.pysaic_route, "pysaic_bounty")
 	npc:set_desired_position(level.vertex_position(vertex_id))
 	npc:set_movement_type(move.run)
-	npc:set_mental_state(distance <= 100 and anim.danger or anim.free)
+	local near_player = npc:position():distance_to(db.actor:position()) <= 100
+	npc:set_mental_state(near_player and anim.danger or anim.free)
+end
+
+local function furthest_member_distance(squad, leader)
+	local furthest = 0
+	for member in squad:squad_members() do
+		local npc = db.storage[member.id] and db.storage[member.id].object
+		if npc and npc:alive() then
+			furthest = math.max(furthest, npc:position():distance_to(leader:position()))
+		end
+	end
+	return furthest
+end
+
+-- A leader who got too far ahead stops until the squad is together again. One
+-- member stuck somewhere can't hold the others up for long.
+local function is_waiting_for_squad(npc, storage, squad)
+	local now = time_global()
+	local furthest = furthest_member_distance(squad, npc)
+	if storage.pysaic_wait_until_ms then
+		if furthest > REGROUPED_DISTANCE and now < storage.pysaic_wait_until_ms then return true end
+		storage.pysaic_wait_until_ms = nil
+		storage.pysaic_next_wait_ms = now + (furthest > REGROUPED_DISTANCE and MAX_REGROUP_MS or 0)
+	elseif furthest > REGROUP_DISTANCE and now >= (storage.pysaic_next_wait_ms or 0) then
+		storage.pysaic_wait_until_ms = now + MAX_REGROUP_MS
+		return true
+	end
+	return false
 end
 
 local function patch_reach_task()
 	local action = xr_reach_task and xr_reach_task.action_reach_task_location
 	local commander_execute = action and action.commander_execute
-	if not commander_execute then return end
+	local soldier_execute = action and action.soldier_execute
+	if not (commander_execute and soldier_execute) then return end
 	action.commander_execute = function(self, squad)
-		if hunting_squads[squad.id] and db.actor and not self.object:is_talking() then
-			walk_to_player(self.object, self.st)
-		else
+		if not hunting_squads[squad.id] or not db.actor or self.object:is_talking() then
 			commander_execute(self, squad)
+		elseif is_waiting_for_squad(self.object, self.st, squad) then
+			self.object:set_movement_type(move.stand)
+		else
+			run_to(self.object, self.st, db.actor)
+		end
+	end
+	-- members far behind run straight to their leader (the game's own way
+	-- makes them stand still whenever the leader stands)
+	action.soldier_execute = function(self, squad)
+		local leader = db.storage[squad:commander_id()] and db.storage[squad:commander_id()].object
+		if hunting_squads[squad.id] and db.actor and leader and self.object:position():distance_to(leader:position()) > REGROUPED_DISTANCE then
+			run_to(self.object, self.st, leader)
+		else
+			soldier_execute(self, squad)
 		end
 	end
 end
@@ -556,7 +642,7 @@ local function release_contract(contract_id, contract)
 			squad:remove_squad()
 		end
 	end
-	contracts[contract_id] = nil
+	close_contract(contract_id)
 end
 
 local function add_storm_respawn(contract, count)
@@ -584,7 +670,7 @@ local function on_map_change(contract_id, contract, here)
 		end
 		if survivors == 0 then
 			send("Bounty/Wiped/%s", contract_id)
-			contracts[contract_id] = nil
+			close_contract(contract_id)
 			return true
 		end
 		-- survivors plus one reinforcement, up to the size paid for
@@ -625,6 +711,15 @@ local function on_map_change(contract_id, contract, here)
 end
 
 local function update_contract(contract_id, contract)
+	if contract.leave_ms then
+		-- it killed the player, or an older save brought it back
+		if play_ms >= contract.leave_ms then
+			printf("[PySAIC Bounty] %s: contract is over, squad removed", contract_id)
+			send("Bounty/Despawned/%s", contract_id)
+			release_contract(contract_id, contract)
+		end
+		return
+	end
 	local here = level.name()
 	local expected = contract.level or ((contract.mode == "current" or contract.mode == "next") and contract.map)
 	if expected and expected ~= here and on_map_change(contract_id, contract, here) then
@@ -638,6 +733,8 @@ local function update_contract(contract_id, contract)
 		if squad and squad:section_name() == group.section then
 			protect_squad(squad)
 			aim_squad(squad, group)
+			-- the first leader carries the contract PDA, not whoever takes over
+			group.leader_id = group.leader_id or squad:commander_id()
 			hunting_squads[squad.id] = squad.rush_to_target or nil
 			if simulation_objects.is_on_the_same_level(se_actor, squad) then
 				squad.force_online = true
@@ -666,7 +763,7 @@ local function update_contract(contract_id, contract)
 				local walked = npc and was_at and math.floor(npc:position():distance_to(was_at)) or "?"
 				commander_was_at[squad.id] = npc and vector():set(npc:position())
 				local state = string.format("online=%s, action=%s, target=%s, smart=%s, scheme=%s, enemy=%s", tostring(squad.online), tostring(squad.current_action), tostring(squad.assigned_target_id), tostring(squad.smart_id), tostring(commander and commander.active_scheme), enemy and enemy:section() or "none")
-				printf("[PySAIC Bounty] %s group %s: %s m away, %s, members=%s, walked=%s m", contract_id, index, math.floor(distance), state, squad:npc_count(), walked)
+				printf("[PySAIC Bounty] %s group %s: %s m away, %s, members=%s, walked=%s m, furthest member=%s m", contract_id, index, math.floor(distance), state, squad:npc_count(), walked, npc and math.floor(furthest_member_distance(squad, npc)) or "?")
 			end
 		end
 	end
@@ -684,13 +781,13 @@ local function update_contract(contract_id, contract)
 		return
 	end
 
-	if alive == 0 and not has_unspawned_groups(contract) then
+	if alive == 0 and unspawned_groups(contract) == 0 then
 		if (contract.storm_lost or 0) > 0 then
 			add_storm_respawn(contract, contract.storm_lost)
 			contract.storm_lost = 0
 		elseif contract.first_spawn_ms then
 			send("Bounty/Wiped/%s", contract_id)
-			contracts[contract_id] = nil
+			close_contract(contract_id)
 			return
 		end
 	end
@@ -722,6 +819,11 @@ end
 
 function send_info(force)
 	if not db.actor then return end
+	if force then
+		-- PySAIC (re)connected: say again which squads are out, so it can
+		-- call off the ones that are over
+		for _, contract in pairs(contracts) do contract.last_alive = nil end
+	end
 	local base = real_faction()
 	local pairs_text = {}
 	for index, faction in ipairs(INFO_FACTIONS) do
@@ -896,15 +998,29 @@ local function contract_pda_info(victim, contract)
 	}
 end
 
+local function set_random_battery(section, pda_id)
+	alife_process_item(section, pda_id, { cond = math.random(10, 95) / 100 })
+end
+
+local function is_squad_leader(contract, npc_id)
+	for _, group in ipairs(contract.groups) do
+		if group.leader_id == npc_id then return true end
+	end
+	return false
+end
+
 local function give_contract_pda(victim, contract)
 	local info = contract_pda_info(victim, contract)
 	contract_pdas[victim:id()] = { name = victim:name(), info = info }
 	local se_pda = ini_sys:section_exist(PDA_SECTION) and alife_create_item(PDA_SECTION, victim)
-	if se_pda then se_save_var(se_pda.id, nil, "info", info) end
+	if se_pda then
+		se_save_var(se_pda.id, nil, "info", info)
+		set_random_battery(PDA_SECTION, se_pda.id)
+	end
 end
 
--- The game may put a PDA of its own on the body too: it tells the same story,
--- so the player can't pick up the wrong one.
+-- The game may put a PDA of its own on the leader's body too: it tells the
+-- same story, so the player can't pick up the wrong one.
 local function patch_register_pda()
 	local register_pda = ui_pda_npc_tab and ui_pda_npc_tab.register_pda
 	if not register_pda then return end
@@ -912,6 +1028,7 @@ local function patch_register_pda()
 		local contract_pda = contract_pdas[npc:id()]
 		if contract_pda and contract_pda.name == npc:name() then
 			se_save_var(pda_id, nil, "info", contract_pda.info)
+			set_random_battery(section, pda_id)
 		else
 			register_pda(npc, section, pda_id)
 		end
@@ -922,7 +1039,7 @@ local function on_npc_death(victim, killer)
 	local victim_id = victim:id()
 	if not member_contract[victim_id] then return end
 	local contract = contracts[member_contract[victim_id]]
-	if contract then
+	if contract and is_squad_leader(contract, victim_id) then
 		local ok, err = pcall(give_contract_pda, victim, contract)
 		if not ok then printf("[PySAIC Bounty] no contract PDA: %s", tostring(err)) end
 	end
@@ -955,16 +1072,21 @@ local function on_actor_hit(obj, amount, local_direction, who, bone_index)
 	end
 end
 
--- the squad got the player: only the sender hears about it
+-- The squad got the player: only the sender hears about it, and the contract
+-- is over. Noted down at once, the player's next step is loading a save.
 local function on_actor_death(who_id)
 	local contract_id = who_id and member_contract[who_id]
 	if not contract_id and last_bounty_hit and time_global() - last_bounty_hit.time <= KILL_CREDIT_MS then
 		contract_id = last_bounty_hit.contract
 	end
 	last_bounty_hit = nil
-	if contract_id and contracts[contract_id] then
+	local contract = contract_id and contracts[contract_id]
+	if contract and not contract.leave_ms then
 		printf("[PySAIC Bounty] %s killed the player", contract_id)
 		send("Bounty/Killed/%s", contract_id)
+		remember_finished(contract_id)
+		-- some mods revive the player without loading a save
+		contract.leave_ms = play_ms + LEAVE_AFTER_KILL_MS
 	end
 end
 
@@ -1023,6 +1145,11 @@ local function handle_spawn(rest)
 	end
 	if contracts[contract_id] then
 		return   -- repeated line, already have it
+	end
+	if is_finished(contract_id) then
+		-- PySAIC missed the end of it
+		send("Bounty/Despawned/%s", contract_id)
+		return
 	end
 	if count_table(contracts) >= MAX_CONTRACTS then
 		send("Bounty/Failed/%s/too_many", contract_id)
@@ -1126,8 +1253,9 @@ local function load_state(m_data)
 	if data then
 		contracts = data.contracts or {}
 		play_ms = data.play_ms or 0
-		for _, contract in pairs(contracts) do
+		for contract_id, contract in pairs(contracts) do
 			contract.used_points = contract.used_points or {}
+			if is_finished(contract_id) then contract.leave_ms = 0 end
 		end
 	end
 	loaded_at_ms = play_ms

@@ -5,6 +5,7 @@ through captured CTCPs, with the game calls patched.
 
 import asyncio
 import time
+from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -170,6 +171,13 @@ def network(tmp_path):
     inject.clear()
 
 
+def pay_rewards(net):
+    """The sweep a while after the squad was wiped out."""
+    later = time.time() + target_module.NEWS_DELAY_SECONDS[1]
+    with patch.object(target_module.time, "time", return_value=later):
+        target_module.pay_due_rewards(net.target)
+
+
 def bounty(net, params):
     handle_bounty_command(
         params, state=net.sender, config=net.sender.test_config
@@ -215,9 +223,11 @@ def test_full_contract(network):
     network.deliver("Fox")
     assert "the squad found them" in network.notices[-2]
     # the target earns the price for wiping the squad out
-    assert "RU is yours" in network.game_news[-1][1]
+    network.refund.assert_not_called()  # not at once
+    pay_rewards(network)
+    payer = network.game_news[-1][0]
     network.refund.assert_called_once_with(
-        "Wolf", "Neutral", "experienced", str(price)
+        payer, "Neutral", "experienced", str(price)
     )
     assert "wiped out" in network.notices[-1]
     assert network.sender.bounty.paid[contract.contract_id].finished
@@ -816,6 +826,7 @@ def test_despawned_squad_pays_no_reward(network):
         state=network.target,
         config=network.target.test_config,
     )
+    pay_rewards(network)
     network.refund.assert_not_called()
 
 
@@ -1718,7 +1729,7 @@ def test_unknown_refund_is_answered_but_pays_nothing(network):
     assert "REFUNDED 1/abc123" in answer.content
 
 
-def test_kill_is_news_for_the_sender_only(network):
+def test_a_kill_ends_the_contract(network):
     bounty(network, "Fox duty veteran follow")
     bounty(network, "confirm")
     contract = only_contract(network)
@@ -1735,15 +1746,47 @@ def test_kill_is_news_for_the_sender_only(network):
     )
     network.deliver("Fox")
     assert network.notices == ["Your bounty on Fox: the squad got them."]
-    # the squad keeps hunting: a later wipe still reaches the sender
+    # over even with Follow: loading a save made with hunters around must
+    # not start it again, and wiping them out then pays nothing
+    assert contract.status == ContractStatus.finished
+    news = len(network.game_news)
+    network.notices.clear()
     handle_game_status(
         f"Wiped/{contract.contract_id}",
         state=network.target,
         config=network.target.test_config,
     )
-    network.notices.clear()
     network.deliver("Fox")
-    assert network.notices == ["Your bounty on Fox: the squad was wiped out."]
+    assert network.notices == []
+    assert len(network.game_news) == news
+    # a game that still has the squad is told to call it off
+    network.lines_to_game.clear()
+    handle_game_status(
+        f"Alive/{contract.contract_id}/4/8",
+        state=network.target,
+        config=network.target.test_config,
+    )
+    assert network.lines_to_game == [f"Bounty/Cancel/{contract.contract_id}"]
+
+
+def test_active_squads_are_sent_again_after_the_game_reconnects(network):
+    bounty(network, "Fox duty veteran")
+    bounty(network, "confirm")
+    contract = only_contract(network)
+    assert contract.status == ContractStatus.active
+    network.lines_to_game.clear()
+    protocol.target.resend_active_contracts(network.target)
+    (line,) = network.lines_to_game
+    assert line.startswith(f"Bounty/Spawn/{contract.contract_id}/dolg/")
+    # over by now: never sent again
+    handle_game_status(
+        f"Killed/{contract.contract_id}",
+        state=network.target,
+        config=network.target.test_config,
+    )
+    network.lines_to_game.clear()
+    protocol.target.resend_active_contracts(network.target)
+    assert network.lines_to_game == []
 
 
 def test_the_target_learns_who_paid_only_at_the_end(network):
@@ -1761,14 +1804,90 @@ def test_the_target_learns_who_paid_only_at_the_end(network):
         state=network.target,
         config=network.target.test_config,
     )
-    assert network.notices == []
-    (arrival_author, arrival), (end_author, end) = network.game_news
-    assert arrival_author == end_author == "Petro of actor_dolg"
+    # nothing says that the last hunter is dead
+    ((arrival_author, arrival),) = network.game_news
+    assert arrival_author == "Petro of actor_dolg"
     assert "Wolf" not in arrival
-    assert end == (
-        f"You wiped them out. Wolf paid for that squad: "
-        f"{contract.price:,} RU is yours."
+    target_module.pay_due_rewards(network.target)
+    assert len(network.game_news) == 1
+
+    pay_rewards(network)
+    payer, message = network.game_news[-1]
+    assert payer.startswith("Petro of actor_")
+    assert "Wolf" in message and "$" not in message
+    assert network.refund.call_args.args[0] == payer
+    assert network.notices == []
+    pay_rewards(network)  # only once
+    network.refund.assert_called_once()
+
+
+def test_the_reward_waits_for_the_game_and_survives_a_restart(network):
+    bounty(network, "Fox duty veteran")
+    bounty(network, "confirm")
+    contract = only_contract(network)
+    handle_game_status(
+        f"Wiped/{contract.contract_id}",
+        state=network.target,
+        config=network.target.test_config,
     )
+    low, high = target_module.NEWS_DELAY_SECONDS
+    assert low - 1 <= contract.reward_at - time.time() <= high
+    # a new app reads it from the file
+    network.target.bounty = BountyBook(
+        store_path=network.target.bounty.store_path
+    )
+    network.target.bounty.store.load()
+    network.target.game_away_since = datetime.now()  # loading a save
+    pay_rewards(network)
+    network.refund.assert_not_called()
+    network.target.game_away_since = None
+    network.refund.return_value = False  # the game isn't connected
+    pay_rewards(network)
+    assert network.game_news == []
+    network.refund.return_value = True
+    pay_rewards(network)
+    assert len(network.game_news) == 1
+    pay_rewards(network)
+    assert network.refund.call_count == 2
+
+
+def test_the_squad_is_news_only_a_while_after_its_last_wave(network):
+    bounty(network, "Fox duty veteran 8")
+    bounty(network, "confirm")
+    contract = only_contract(network)
+    waiting = []
+
+    def spawned(wave, waves_left):
+        handle_game_status(
+            f"Spawned/{contract.contract_id}/{wave}/4/{waves_left}",
+            state=network.target,
+            config=network.target.test_config,
+        )
+
+    with patch.object(
+        target_module,
+        "_later",
+        side_effect=lambda seconds, callback, *args: waiting.append(
+            (seconds, callback, args)
+        ),
+    ):
+        spawned(1, 1)
+        assert waiting == []
+        spawned(2, 0)
+        spawned(1, 0)  # Follow on the next map: no second message
+    ((seconds, callback, args),) = waiting
+    assert 90 <= seconds <= 180
+    assert network.game_news == []
+    callback(*args)
+    assert len(network.game_news) == 1
+    # dead before the message was due: nobody talks about it any more
+    handle_game_status(
+        f"Wiped/{contract.contract_id}",
+        state=network.target,
+        config=network.target.test_config,
+    )
+    callback(*args)
+    assert len(network.game_news) == 1
 
 
 def test_pda_notes_go_to_the_game_when_the_squad_arrives(network):
@@ -1820,7 +1939,8 @@ def test_a_broken_sender_nick_is_left_off_the_spawn_line(network):
     assert line.endswith("/-/4")
 
 
-def test_news_lines_have_no_empty_field(network):
+@pytest.mark.parametrize("ending", ["Killed/{}", "Wiped/{}"])
+def test_news_lines_have_no_empty_field(network, ending):
     # the game script reads nine fields: an empty one crashed the game
     lines = []
     with patch.object(
@@ -1831,13 +1951,14 @@ def test_news_lines_have_no_empty_field(network):
         contract = contract_from(
             network, "Bear", "bandit novice 4 current - 0"
         )
-        for status in ("Spawned/{}/1/4", "Killed/{}", "Wiped/{}"):
+        for status in ("Spawned/{}/1/4", ending):
             handle_game_status(
                 status.format(contract.contract_id),
                 state=network.target,
                 config=network.target.test_config,
             )
-    assert len(lines) == 3
+        pay_rewards(network)
+    assert len(lines) == 2
     assert all(value for line in lines for value in line.values())
 
 

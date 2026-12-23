@@ -194,7 +194,7 @@ def describe_status(rest: str) -> Optional[str]:
     action, args = parts[0], parts[1:]
     label = squad_label(args[0]) if args else "Bounty squad"
     match action:
-        case "Spawned" if len(args) == 3:
+        case "Spawned" if len(args) in (3, 4):
             return f"{label}: wave {args[1]} arrived ({args[2]} members)."
         case "Alive" if len(args) == 3:
             return f"{label}: {args[1]} of {args[2]} left."

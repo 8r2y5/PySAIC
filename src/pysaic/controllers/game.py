@@ -347,7 +347,7 @@ def remove_user_from_game(nick: str):
 
 @ensure_game_is_running
 def add_money_to_user(author: str, reputation: str, rank: str, amount: str):
-    add_to_crc_input_file(
+    return add_to_crc_input_file(
         f"MoneyRecv/{time_now()}/{author}/{reputation}/{rank}/{amount}"
     )
 

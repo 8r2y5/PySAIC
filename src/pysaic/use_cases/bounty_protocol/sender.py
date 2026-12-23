@@ -377,7 +377,7 @@ def _sender_status(author: IrcUser, fields_: list[str], state: State):
         or not same_player(author, paid.target, paid.target_user)
     ):
         return
-    if fields_[1] in ("wiped", "despawned"):
+    if fields_[1] in ("killed", "wiped", "despawned"):
         paid.finished = True
         book(state).save_paid()
     _info(f"Your bounty on {paid.target}: {text}.")

@@ -4,8 +4,12 @@ messages: a format from bounty_formats.xml with its tags filled from the
 other bounty_*.xml files in res (see the comments in each file).
 
 The app writes a few when the squad arrives and sends them to the game,
-which puts one on the PDA of every hunter who dies. Every note names who
-paid and who is hunted.
+which puts one on the PDA of each squad leader who dies. Every note names
+who paid and who is hunted.
+
+The message that comes with the bounty after a wiped out squad is built the
+same way from bounty_payouts.xml. It names who paid, for players who never
+found the PDA.
 """
 
 import logging
@@ -22,6 +26,7 @@ logger = logging.getLogger(__name__)
 FORMATS_FILE = "bounty_formats.xml"
 CRIMES_FILE = "bounty_crimes.xml"
 REMARKS_FILE = "bounty_remarks.xml"
+PAYOUTS_FILE = "bounty_payouts.xml"
 # tag -> file whose lines are keyed (any / faction id / <faction>_<key>)
 KEYED_FILES = {
     "source": "bounty_sources.xml",
@@ -30,9 +35,8 @@ KEYED_FILES = {
     "relation": "bounty_relations.xml",
     "crew": "bounty_crews.xml",
 }
-REQUIRED_TAGS = ("attacker", "target")
 NICK_TAGS = ("attacker", "target")
-NOTES_PER_CONTRACT = 4  # the game picks one for each dead hunter
+NOTES_PER_CONTRACT = 4  # the game picks one for each dead leader
 MAX_NOTE_LENGTH = 400
 TAG_PATTERN = re.compile(r"\$(\w+)")
 SENTENCE_START = re.compile(r"(^|[.!?]\s+)([a-z])")
@@ -108,6 +112,8 @@ def _map_name(map_id: str) -> str:
 
 
 class BountyNoteUseCase:
+    required_tags: tuple[str, ...] = ("attacker", "target")
+
     def __init__(self, order: Order, faction_names: dict[str, str]):
         self.order = order
         follow = "follow" if order.follow else "stay"
@@ -137,15 +143,17 @@ class BountyNoteUseCase:
             "size": str(order.size),
             "price": f"{order.price:,} RU",
         }
-        self.formats = self._formats()
+        self.formats = self._usable(_file_lines(FORMATS_FILE).get("", []))
 
-    def _formats(self) -> list[str]:
+    def _usable(self, formats: list[str]) -> list[str]:
         usable = []
-        for text in _file_lines(FORMATS_FILE).get("", []):
+        for text in formats:
             tags = set(TAG_PATTERN.findall(text))
-            if not all(tag in tags for tag in REQUIRED_TAGS):
+            if not all(tag in tags for tag in self.required_tags):
                 logger.warning(
-                    "Bounty format without $attacker or $target: %s", text
+                    "Bounty format without %s: %s",
+                    " or ".join(f"${tag}" for tag in self.required_tags),
+                    text,
                 )
                 continue
             if all(
@@ -197,6 +205,19 @@ class BountyNoteUseCase:
         return written
 
 
+class BountyPayoutUseCase(BountyNoteUseCase):
+    """The message with the money, from a stalker who isn't in the squad."""
+
+    required_tags = ("attacker",)
+
+    def __init__(self, order: Order, faction_names: dict[str, str]):
+        super().__init__(order, faction_names)
+        lines = _file_lines(PAYOUTS_FILE)
+        formats = lines.pop("format", [])
+        self.pieces.update(lines)
+        self.formats = self._usable(formats)
+
+
 if __name__ == "__main__":
     import inject
 
@@ -243,3 +264,5 @@ if __name__ == "__main__":
         print(order)
         for note in BountyNoteUseCase(order, FACTION_NAMES).notes():
             print(" ", note)
+        for payout in BountyPayoutUseCase(order, FACTION_NAMES).notes():
+            print("  payout:", payout)

@@ -126,7 +126,7 @@ def price_for_target(
 class ContractStatus(StrEnum):
     accepted = "accepted"  # paid, waiting for its spawn
     active = "active"  # squad spawned and hunting
-    finished = "finished"  # wiped out, despawned or Current map over
+    finished = "finished"  # wiped out, killed me, despawned or map over
     cancelled = "cancelled"  # refunded
 
 
@@ -177,6 +177,8 @@ class BountyContract:
     wave_size: int = 4
     # the sender's app said it paid (PAID): only then the squad goes out
     paid: bool = False
+    # I wiped the squad out: when its price reaches me (0 = nothing to pay)
+    reward_at: float = 0.0
 
     @property
     def is_open(self) -> bool:
@@ -231,6 +233,7 @@ class BountyContract:
             and self.price > 0
             and isinstance(self.created_at, (int, float))
             and isinstance(self.updated_at, (int, float))
+            and isinstance(self.reward_at, (int, float))
             and isinstance(self.refund_due, bool)
             and isinstance(self.spawned, bool)
             and isinstance(self.follow, bool)

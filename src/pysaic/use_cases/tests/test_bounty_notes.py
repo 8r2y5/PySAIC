@@ -5,7 +5,11 @@ import pytest
 from pysaic.crc_strings.use_case import XMLFileController
 from pysaic.use_cases import bounty_notes
 from pysaic.use_cases.bounty import FACTION_NAMES, TIERS
-from pysaic.use_cases.bounty_notes import BountyNoteUseCase, Order
+from pysaic.use_cases.bounty_notes import (
+    BountyNoteUseCase,
+    BountyPayoutUseCase,
+    Order,
+)
 
 
 def order(**changes):
@@ -47,6 +51,13 @@ def test_the_bundled_files_name_both_players_in_every_note():
                         assert "wolf" in note and "Fox" in note, note
                         assert "$" not in note, note
                         assert not note[0].islower() or note.startswith("wolf")
+
+
+def test_the_bundled_payout_messages_name_who_paid():
+    messages = BountyPayoutUseCase(order(), FACTION_NAMES).notes(count=100)
+    assert len(messages) == 100
+    for message in messages:
+        assert "wolf" in message and "$" not in message, message
 
 
 @pytest.fixture
@@ -109,7 +120,19 @@ def test_formats_without_both_nicks_or_lines_are_skipped(res):
     assert notes == ["wolf wants Fox dead around Yantar. No selfies."]
 
 
+def test_payout_formats_must_name_who_paid(res):
+    res(
+        "bounty_payouts.xml",
+        "<format><string>$gift, $target.</string>"
+        "<string>$attacker lost $price. $gift.</string></format>"
+        "<gift><string>yours now</string></gift>",
+    )
+    messages = BountyPayoutUseCase(order(), FACTION_NAMES).notes()
+    assert messages == ["wolf lost 120,000 RU. Yours now."]
+
+
 def test_no_files_no_notes(res):
+    assert BountyPayoutUseCase(order(), FACTION_NAMES).execute() is None
     assert BountyNoteUseCase(order(), FACTION_NAMES).notes() == []
 
 

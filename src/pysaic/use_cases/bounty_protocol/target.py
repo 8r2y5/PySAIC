@@ -3,6 +3,7 @@ reports about squads on me."""
 
 import asyncio
 import logging
+import random
 import time
 import uuid
 from typing import Optional
@@ -17,7 +18,11 @@ from pysaic.enums import RankEnum, ReputationEnum
 from pysaic.state import State
 from pysaic.use_cases.avatar import calculate_icon_based_on_faction_and_name
 from pysaic.use_cases.bounty import FACTION_NAMES, TIERS
-from pysaic.use_cases.bounty_notes import BountyNoteUseCase, Order
+from pysaic.use_cases.bounty_notes import (
+    BountyNoteUseCase,
+    BountyPayoutUseCase,
+    Order,
+)
 from pysaic.use_cases.bounty_penalty import punished
 from pysaic.use_cases.bounty_price_profiles import active_tables
 from pysaic.use_cases.bounty_pricing import (
@@ -652,20 +657,34 @@ def dispatch_queued(state: State, config: Config) -> None:
         one_by_one = not contract.all_at_once
         if one_by_one and not next_squad_due(store, contract, now):
             continue
-        limit = 1 if one_by_one else GAME_MAX_CONTRACTS
-        age = int(min(max(now - contract.created_at, 0), MAX_AGE_SECONDS))
-        line = (
-            f"Bounty/Spawn/{contract.contract_id}/{contract.faction}/"
-            f"{contract.tier}/{contract.size}/{contract.mode}/"
-            f"{contract.map_id}/{age}/{limit}/"
-            f"{int(contract.follow)}/{contract.map_rules}/"
-            f"{contract.wave_size}"
-        )
-        if NICK_PATTERN.match(contract.sender_nick):
-            line += f"/{contract.sender_nick}"  # for the last hunter's PDA
-        if game_controller.send_bounty_line_to_game(line) is False:
+        if _send_spawn(contract, now) is False:
             return
         store.set_status(contract.contract_id, ContractStatus.active)
+
+
+def _send_spawn(contract: BountyContract, now: float):
+    limit = GAME_MAX_CONTRACTS if contract.all_at_once else 1
+    age = int(min(max(now - contract.created_at, 0), MAX_AGE_SECONDS))
+    line = (
+        f"Bounty/Spawn/{contract.contract_id}/{contract.faction}/"
+        f"{contract.tier}/{contract.size}/{contract.mode}/"
+        f"{contract.map_id}/{age}/{limit}/"
+        f"{int(contract.follow)}/{contract.map_rules}/"
+        f"{contract.wave_size}"
+    )
+    if NICK_PATTERN.match(contract.sender_nick):
+        line += f"/{contract.sender_nick}"  # for the hunters' PDAs
+    return game_controller.send_bounty_line_to_game(line)
+
+
+def resend_active_contracts(state: State) -> None:
+    """After the game (re)connects: an older save may not have a squad that
+    is out, and the contract would stay open for good. The game skips the
+    ones it still has."""
+    now = time.time()
+    for contract in list(book(state).store.open_contracts()):
+        if contract.status == ContractStatus.active:
+            _send_spawn(contract, now)
 
 
 def _cancel_with_refund(state: State, contract: BountyContract):
@@ -746,15 +765,10 @@ def handle_game_status(rest: str, state: State, config: Config) -> None:
         case "Spawned":
             first_spawn = not contract.spawned
             store.mark_spawned(contract_id)
-            if first_spawn and (
-                line := flavour_line(
-                    contract.faction, state.nick, state.player.location.name
-                )
-            ):
-                _later(
-                    ARRIVAL_NEWS_SECONDS, _squad_news, state, contract, line
-                )
-            first_wave = tail.split("/")[1:2] == ["1"]
+            wave_fields = tail.split("/")
+            if wave_fields[3:] in ([], ["0"]):  # no more waves to come
+                _announce_squad(state, contract)
+            first_wave = wave_fields[1:2] == ["1"]
             if first_wave:
                 # again after each Follow move, naming the new map
                 _send_pda_notes(state, contract, moved=not first_spawn)
@@ -766,9 +780,14 @@ def handle_game_status(rest: str, state: State, config: Config) -> None:
                     "spawned",
                 )
         case "Wiped" | "Despawned":
-            store.set_status(contract_id, ContractStatus.finished)
             if action == "Wiped":
-                _pay_bounty_reward(state, contract)
+                # not at once: it would tell me that the last one is dead
+                contract.reward_at = time.time() + random.uniform(
+                    NEWS_DELAY_SECONDS[0],
+                    NEWS_DELAY_SECONDS[1] - SWEEP_SECONDS,
+                )
+            store.set_status(contract_id, ContractStatus.finished)
+            book(state).informants.pop(contract_id, None)
             _send(
                 state,
                 contract.sender_nick,
@@ -781,12 +800,16 @@ def handle_game_status(rest: str, state: State, config: Config) -> None:
             _cancel_with_refund(state, contract)
             dispatch_queued(state, config)
         case "Killed":
-            # the squad got me: now I may learn who paid for it
+            # the squad got me: the contract is over, or loading a save made
+            # with hunters around would get me killed by them again and
+            # again. Now I may learn who paid for it.
+            store.set_status(contract_id, ContractStatus.finished)
             _squad_news(
                 state,
                 contract,
                 f"They got you. {contract.sender_nick} paid for that squad.",
             )
+            book(state).informants.pop(contract_id, None)
             _send(
                 state,
                 contract.sender_nick,
@@ -799,15 +822,24 @@ def handle_game_status(rest: str, state: State, config: Config) -> None:
 def _send_pda_notes(
     state: State, contract: BountyContract, moved: bool = False
 ):
-    """The notes the game puts on the PDAs of hunters who die, each
+    """The notes the game puts on the PDAs of squad leaders who die, each
     naming who paid."""
-    attacker = contract.sender_nick
-    if not NICK_PATTERN.match(attacker):
+    if not NICK_PATTERN.match(contract.sender_nick):
         return  # the game's own note then
+    order = _order(state, contract, moved)
+    for note in BountyNoteUseCase(order, FACTION_NAMES).notes():
+        game_controller.send_bounty_line_to_game(
+            f"Bounty/Note/{contract.contract_id}/{note}"
+        )
+
+
+def _order(
+    state: State, contract: BountyContract, moved: bool = False
+) -> Order:
     info = state.bounty_info
     standing = info.standings.get(contract.faction) if info else None
-    order = Order(
-        attacker=attacker,
+    return Order(
+        attacker=contract.sender_nick,
         target=state.nick,
         faction=contract.faction,
         target_faction=info.base_faction if info else "stalker",
@@ -820,31 +852,53 @@ def _send_pda_notes(
         size=contract.size,
         price=contract.price,
     )
-    for note in BountyNoteUseCase(order, FACTION_NAMES).notes():
-        game_controller.send_bounty_line_to_game(
-            f"Bounty/Note/{contract.contract_id}/{note}"
+
+
+# who may bring the money: these talk to strangers
+PAYER_FACTIONS = [
+    faction
+    for faction in FACTION_NAMES
+    if faction not in ("monolith", "greh", "isg")
+]
+
+
+def pay_due_rewards(state: State) -> None:
+    """Wiping out a squad earns its price; the sender paid it at accept. It
+    comes a while later from a made-up stalker, with a message that names
+    who paid for the squad, in case its PDA was never found."""
+    if state.game_away_since is not None:
+        return  # it would miss the message
+    store = book(state).store
+    now = time.time()
+    for contract in store.all_contracts():
+        if not contract.reward_at or now < contract.reward_at:
+            continue
+        actor = f"actor_{random.choice(PAYER_FACTIONS)}"
+        author = random_name_based_on_faction(actor)
+        sent = game_controller.add_money_to_user(
+            author,
+            str(state.player.reputation),
+            str(state.player.rank),
+            str(contract.price),
+        )
+        if sent is False:
+            return  # the game can't take it now, the next sweep tries again
+        contract.reward_at = 0.0
+        store.save()
+        order = _order(state, contract)
+        _stalker_news(
+            actor,
+            author,
+            BountyPayoutUseCase(order, FACTION_NAMES).execute()
+            or f"{contract.sender_nick} paid for that squad. "
+            "The money is yours now.",
         )
 
 
-def _pay_bounty_reward(state: State, contract: BountyContract):
-    """Wiping out a squad earns its price; the sender paid it at accept."""
-    game_controller.add_money_to_user(
-        contract.sender_nick,
-        str(state.player.reputation),
-        str(state.player.rank),
-        str(contract.price),
-    )
-    _squad_news(
-        state,
-        contract,
-        f"You wiped them out. {contract.sender_nick} paid for that squad: "
-        f"{contract.price:,} RU is yours.",
-    )
-    book(state).informants.pop(contract.contract_id, None)
-
-
-# the news that a squad is out comes a little after its first wave
-ARRIVAL_NEWS_SECONDS = 5
+# News about a squad comes this long after it (from, to), so it doesn't
+# help me: that a squad is out after its last wave, the money and who paid
+# after the last hunter died
+NEWS_DELAY_SECONDS = (90, 180)
 
 
 def _later(seconds: float, callback, *args):
@@ -858,18 +912,46 @@ def _later(seconds: float, callback, *args):
     loop.call_later(seconds, callback, *args)
 
 
-def _squad_news(state: State, contract: BountyContract, text: str):
-    """News about a squad on me, in my game only, like a death report: a
-    made-up stalker of the hired faction tells it, never PySAIC itself.
-    Who paid for the squad is only said at the end (wiped out or killed
-    me)."""
-    actor = f"actor_{contract.faction}"
+def _announce_squad(state: State, contract: BountyContract):
+    """Once per squad, also when Follow brings it to another map."""
+    if contract.contract_id in book(state).informants:
+        return
+    _informant(state, contract)
+    _later(random.uniform(*NEWS_DELAY_SECONDS), _arrival_news, state, contract)
+
+
+def _arrival_news(state: State, contract: BountyContract):
+    if not contract.is_open:
+        return  # dead or gone already
+    line = flavour_line(
+        contract.faction, state.nick, state.player.location.name
+    )
+    if line:
+        _squad_news(state, contract, line)
+
+
+def _informant(state: State, contract: BountyContract) -> str:
+    """The made-up stalker of the hired faction who tells about a squad."""
     informants = book(state).informants
     if contract.contract_id not in informants:
         while len(informants) >= MAX_QUOTES:
             del informants[next(iter(informants))]
-        informants[contract.contract_id] = random_name_based_on_faction(actor)
-    author = informants[contract.contract_id]
+        informants[contract.contract_id] = random_name_based_on_faction(
+            f"actor_{contract.faction}"
+        )
+    return informants[contract.contract_id]
+
+
+def _squad_news(state: State, contract: BountyContract, text: str):
+    """News about a squad on me, in my game only, like a death report: a
+    made-up stalker of the hired faction tells it, never PySAIC itself.
+    Who paid for the squad is only said when it killed me."""
+    _stalker_news(
+        f"actor_{contract.faction}", _informant(state, contract), text
+    )
+
+
+def _stalker_news(actor: str, author: str, text: str):
     game_controller.add_channel_message_to_game(
         faction_actor=actor,
         author=author,
@@ -932,6 +1014,7 @@ async def bounty_sweep_task():
             expire_contracts()
             give_up_unanswered(state)
             send_due_refunds(state)
+            pay_due_rewards(state)
             dispatch_queued()
         except Exception:
             logger.exception("Bounty sweep failed")

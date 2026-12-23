@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-	Contract notes on the PDAs of dead bounty hunters, built like death
+	Contract notes on the PDAs of dead bounty squad leaders, built like death
 	messages: one of these formats is picked and every tag is filled from
-	its own file. Every hunter's PDA gets one, so every format must name
+	its own file. Every leader's PDA gets one, so every format must name
 	who paid ($attacker) and who is hunted ($target); others are skipped.
 	A format whose tag has no fitting lines is skipped too.
 

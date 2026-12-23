@@ -2,7 +2,7 @@
 
 **PySAIC** is a standalone, feature-rich in-game IRC chat and multiplayer interaction client for *S.T.A.L.K.E.R.: Anomaly*, built from scratch in Python. While it is a separate project and **not** a fork or continuation of [CRCR / Chernobyl Relay Chat Rebirth](https://github.com/8r2y5/Chernobyl-Relay-Chat-Rebirth), it is protocol-compatible with CRCR so players using either client can see and chat with each other seamlessly.
 
-Beyond basic chat, PySAIC adds deep gameplay integration—including **cross-modpack item trading**, **money transfers**, **synced emissions**, **dynamic radio signal loss**, and **travel/death reports**. Compatible with any *S.T.A.L.K.E.R.: Anomaly* version and modpacks.
+Beyond basic chat, PySAIC adds deep gameplay integration—including **cross-modpack item trading**, **money transfers**, **synced emissions**, **dynamic radio signal loss**, and **travel/death reports**. Made for *S.T.A.L.K.E.R.: Anomaly* 1.5.3 and modpacks based on it.
 
 ![preview](preview1.png)
 
@@ -14,17 +14,20 @@ Beyond basic chat, PySAIC adds deep gameplay integration—including **cross-mod
 # Guides
 | Guide | What's inside |
 |---|---|
+| [Installation and troubleshooting](docs/INSTALLATION.md) | What to pick in the installer, mod order, updating, and what to do when something doesn't work |
+| [Chatting in game](docs/CHATTING_IN_GAME.md) | Whispering, muting pop-ups, older messages, keyboard layouts |
 | [Trading](docs/TRADING.md) | Swapping items with other players, step by step |
 | [Bounty squads](docs/BOUNTY_SQUADS.md) | Sending hostile squads, prices, and rules for squads sent after you |
 | [Emissions and signal loss](docs/EMISSIONS_AND_SIGNAL.md) | Emissions shared between players, and what they do to your chat |
 | [Blocking](docs/BLOCKING.md) | Blocking players and words, and trying a block out first |
 | [Chat history](docs/CHAT_HISTORY.md) | Reading, searching and saving your old messages |
+| [Writing your own messages](docs/CUSTOM_MESSAGES.md) | Your own death, travel and bounty texts, and names for places and maps |
 | [Servers and Twitch](docs/SERVERS.md) | Using your own server or channel, or your Twitch chat |
 
 # Features
 - **Chat in your PDA or in a small chatbox**
   - During installation, you can choose: full PDA chat (with unread message markers and message times) or only the chatbox, without any changes to your PDA.
-- **Works with any version of Stalker Anomaly and modpack that uses it**
+- **Works with Stalker Anomaly 1.5.3 and any modpack based on it**
 - **Patches for:**
   - [Fatal Error](https://github.com/Ncenka/Fatal-Error)
   - [iTheon-PDA-Taskboard](https://github.com/lTheon/iTheon-PDA-Taskboard)
@@ -42,10 +45,11 @@ Beyond basic chat, PySAIC adds deep gameplay integration—including **cross-mod
   - Send money to other players in-game with `/pay`.
 - **Private Messaging**
   - Send private messages to other players in-game with `/msg`, or right-click a player in the in-game chat window. New private messages also show up in your main chat, so you don't miss them.
+  - `/w [nick]` keeps you whispering to that player until you type `/s`: [Chatting in game](docs/CHATTING_IN_GAME.md#whispering).
 - **Death reports**
   - When a player dies, chat tells everyone who or what killed them and where, e.g. "in Cordon near Rookie Village".
   - If a mutant or NPC hurt you in the last few seconds before you died (or the last minute if you bled out), they get the blame, not radiation or an anomaly.
-  - Maps from map mods are called by their name. Places PySAIC doesn't have a name for can be named by you, see [Naming places yourself](#naming-places-yourself).
+  - Maps from map mods are called by their name. Places PySAIC doesn't have a name for can be named by you, and you can write your own death and travel messages: [Writing your own messages](docs/CUSTOM_MESSAGES.md).
 - **Travel messages**
   - Chat announces when players move to another map, in many different ways, e.g. "brzys left Rookie Village behind and just showed up in Garbage."
   - They can say where the player arrived on the new map and where they left from on the old one.
@@ -76,7 +80,7 @@ Beyond basic chat, PySAIC adds deep gameplay integration—including **cross-mod
 - **Block players and words**
   - Hide messages from players you don't want to hear from, or messages with words you don't want to see. Type `/block` to open the block list, where you can try a block out before adding it.
   - More: [Blocking guide](docs/BLOCKING.md).
-- **Popup notifications** for new messages.
+- **Popup notifications** for new messages. In game you can set a key that mutes them: [Chatting in game](docs/CHATTING_IN_GAME.md#muting-pop-ups).
 - **Handy chat**
   - Nickname completion (press it again to cycle through matches), clickable links (single click), `Ctrl+Backspace` to delete a whole word, and `Ctrl+F` to find words in the chat.
 - **Command Support**
@@ -154,17 +158,11 @@ Patterns, testing and all the commands: [Blocking guide](docs/BLOCKING.md).
 </div>
 
 # Installation
-## Mod Organizer 2 (recommended)
-Install the downloaded zip like any other mod in Mod Organizer 2. The installer walks you through the options, e.g. full PDA chat or chatbox only, and patches for other mods.
+You need the [modded exes](https://github.com/themrdemonized/xray-monolith) for Anomaly. Many modpacks, like GAMMA, already come with them.
 
-## By hand
-If you don't use a mod manager, here is how to install it directly into Anomaly:
-1. Extract the contents of the zip wherever you like, preferably inside Anomaly's game directory.
-2. Copy the folders inside `00_Core` (`bin`, `gamedata`, `res`, `pysaic`) to your Anomaly directory.
-    - `bin` -> `Anomaly\bin`
-    - `gamedata` -> `Anomaly\gamedata`
-    - `res` -> `Anomaly\res`
-    - `pysaic` -> `Anomaly\pysaic`
+**Mod Organizer 2 (recommended):** install the downloaded archive like any other mod. The installer walks you through the options, e.g. full PDA chat or chatbox only, and patches for other mods.
+
+What to pick, installing by hand, updating, and what to do when something doesn't work: [Installation and troubleshooting](docs/INSTALLATION.md).
 
 # Usage
 Run `pysaic.exe` and keep it running while you play. The game can't reach the chat on its own, the app connects the two. You can start it before or after Anomaly.
@@ -180,10 +178,12 @@ After connecting, click the Options button to change your name and other setting
 Once playing, press Enter (by default) to bring up the chat, Enter again to send your message, or Escape to close without sending.
 You can use text commands in the game or in the app by starting with a `/`. Use `/commands` to see all available commands.
 
-# Naming places yourself
-Some places, mostly from map mods, have no name in PySAIC, so death reports can only say which map you died on.
-You can give them names yourself in `%appdata%\PySAIC\res\death_regions_custom.xml`. The file explains how inside, and updating PySAIC never overwrites it.
-If you name places, please share them on our Discord so everyone can have them.
+Whispering, muting pop-ups, keyboard layouts and more: [Chatting in game](docs/CHATTING_IN_GAME.md).
+
+# Writing your own messages
+You can add your own lines to death reports, travel messages and bounty texts, and name places PySAIC doesn't know. The files are in `%appdata%\PySAIC\res`, and updating PySAIC keeps the ones you changed.
+
+How to edit them: [Writing your own messages](docs/CUSTOM_MESSAGES.md).
 
 # Connecting to different IRC servers
 The server and its channels are set in `server.yml`, in `%appdata%\PySAIC`. Close PySAIC before you edit it.
@@ -200,57 +200,5 @@ Thanks to [JetBrains](https://www.jetbrains.com/lp/mono) for the great font!
 # What changed?
 See [CHANGELOG.md](CHANGELOG.md) for details.
 
----
-
-# For developers: building a release
-*This part is only for people who build PySAIC from source. Players can skip it.*
-
-`build.py` in the repo root builds a release of the mod: the `pysaic.exe` app, the game scripts and a FOMOD installer layout, packed into one `.7z` archive.
-
-## Requirements
-* Windows, Python 3.14+ and the project's virtual environment with the dev dependencies (`poetry install`). PyInstaller must also be installed in it.
-* `upx` in the repo root (used by PyInstaller to compress the exe).
-* `lupa` (a dev dependency) for the Lua syntax check. Without it the check is skipped with a warning.
-* `signtool.exe` from the Windows SDK, only if you sign the exe (see below).
-* run `pre-commit install --hook-type pre-commit --hook-type pre-push` once if you are interested in contributing, this way we will have the same standard for the files
-
-## Running it
-Run it from the repo root with the virtual environment active and `src` on the Python path:
-```powershell
-$env:PYTHONPATH = "src"
-python build.py              # full build, signed, packed into a .7z
-python build.py --no-sign    # full build without code signing
-```
-
-## What it does
-1. Wipes `dist/` and checks that the app and the game script both use port 8008.
-2. Checks the signing certificate (before the slow part, so a bad certificate fails early).
-3. Builds `dist/pysaic/pysaic.exe` with PyInstaller, then signs it.
-4. Copies `bin`, `gamedata`, `res`, `LICENSE`, `README.md` and `preview1.png` into `dist/` and generates the player avatar texture.
-5. Removes `printf` debug lines from the copied `.script` files and checks that each cleaned script still compiles.
-6. Lays out the FOMOD installer (everything goes into `00_Core`, the version is written into `fomod/info.xml`).
-7. Packs `dist/` into `dist/pysaic-<version> <date time>.7z`.
-
-## Arguments
-| Argument | What it does |
-|---|---|
-| `--skip-build` | Reuses the `pysaic.exe` already in `dist/` instead of running PyInstaller. Handy when you only changed scripts or assets. Also skips signing. |
-| `--no-sign` | Doesn't code sign `pysaic.exe`. |
-| `--no-script-cleaning` | Leaves `printf` lines in the release scripts. |
-| `--no-script-validation` | Skips the Lua syntax check of the cleaned scripts. |
-| `--no-archive` | Stops before packing, leaving the result unpacked in `dist/`. |
-| `--compression-level 0-9` | 7-Zip compression level, default 9 (highest). |
-
-## Code signing (optional)
-By default the exe is signed with a `.pfx` certificate file and a DigiCert timestamp. If you don't have a certificate, build with `--no-sign`. These environment variables are all optional:
-
-| Variable | Meaning |
-|---|---|
-| `PYSAIC_PFX` | Path to the `.pfx` file. Default: `pysaic.pfx` in the repo root (it's in `.gitignore`, never commit it). |
-| `PYSAIC_PFX_PASS` | The `.pfx` password. If it's not set, the build asks for it. |
-| `PYSAIC_SIGNTOOL` | Full path to `signtool.exe`. Default: found on `PATH`, else the newest Windows 10 SDK. |
-
-The build warns when the certificate has less than 60 days left and stops if it has expired. In both cases it prints the PowerShell commands to make a new self-signed certificate.
-
-## Debug printf in Lua scripts
-The release build removes every line that **starts** with `printf` (after indentation) from the scripts in `dist/`, so debug `printf` calls can stay in the source. Keep each `printf` as its own statement on its own line. A `printf` after other code on the same line (for example `if x then printf(...) end`) is not removed. A `printf` call that continues over several lines is removed whole, and the syntax check fails the build if cleaning ever breaks a script.
+# For developers
+Building PySAIC from source: [Building a release](docs/BUILDING.md).

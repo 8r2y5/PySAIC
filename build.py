@@ -513,9 +513,9 @@ class CopyAssetsStrategy(BuildStrategy):
             if src_item.is_file():
                 shutil.copyfile(src_item, dst_item)
             else:
-                shutil.copytree(
-                    src_item, dst_item, ignore=self._skip_ignored_files
-                )
+                # the guides in docs show their .png screenshots
+                ignore = None if item == "docs" else self._skip_ignored_files
+                shutil.copytree(src_item, dst_item, ignore=ignore)
 
 
 class GenerateAvatarStrategy(BuildStrategy):

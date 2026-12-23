@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+	The message that comes with the money after you wiped out a bounty
+	squad, from a stalker who has nothing to do with it. Built like death
+	messages: one <format> is picked and every tag is filled from the lines
+	with the same name below. Add your own lines, or a new tag with its
+	lines, and use it in a format.
+
+	Every format must name who paid for the squad ($attacker), for players
+	who never found its leader's PDA; others are skipped.
+
+	Tags below:
+		$rumour    how they know (before $attacker)
+		$grudge    what $attacker did (after $attacker)
+		$outcome   how it went
+		$gift      about the money
+		$farewell  a closing line, a whole sentence with its full stop
+	Plain tags, the same as in bounty_formats.xml:
+		$attacker, $target, $price, $size, $faction, $target_faction, $map, $in_map
+	Sentences start with a capital letter by themselves; nicks keep their case.
+-->
+<root>
+	<eng>
+		<format>
+			<string>$rumour $attacker $grudge. $outcome. $gift.</string>
+			<string>$rumour $attacker $grudge. $gift. $farewell</string>
+			<string>$rumour $attacker $grudge. $outcome. $gift. $farewell</string>
+			<string>$outcome. $rumour $attacker $grudge. $gift.</string>
+			<string>$gift. $rumour $attacker $grudge. $farewell</string>
+			<string>$attacker $grudge. $outcome. $gift. $farewell</string>
+			<string>$price, no questions asked. $rumour $attacker $grudge. $farewell</string>
+		</format>
+		<rumour>
+			<string>word is</string>
+			<string>people around the fire say</string>
+			<string>between us,</string>
+			<string>not my business, but</string>
+			<string>a trader told me</string>
+			<string>I heard</string>
+			<string>somebody talked too much after the third bottle:</string>
+			<string>you didn't hear it from me, but</string>
+		</rumour>
+		<grudge>
+			<string>wanted you dead</string>
+			<string>put a price on your head</string>
+			<string>paid good money to see you gone</string>
+			<string>was looking for somebody to shoot you</string>
+			<string>doesn't like you, and paid to prove it</string>
+			<string>hired some people to pay you a visit</string>
+			<string>was hoping to read about you in the death reports</string>
+		</grudge>
+		<outcome>
+			<string>guess that didn't work out</string>
+			<string>nobody came back to collect</string>
+			<string>money well wasted</string>
+			<string>the Zone had other plans</string>
+			<string>some people should ask for a refund</string>
+			<string>looks like you're still breathing</string>
+		</outcome>
+		<gift>
+			<string>the money was left without an owner, so it's yours</string>
+			<string>take this and forget who sent it</string>
+			<string>call it compensation</string>
+			<string>somebody asked me to pass this on</string>
+			<string>I took my cut, the rest is yours</string>
+			<string>I don't want that money in my stash, you have it</string>
+		</gift>
+		<farewell>
+			<string>We never talked.</string>
+			<string>Watch your back.</string>
+			<string>Don't ask how I know.</string>
+			<string>Delete this message.</string>
+			<string>Next time they'll send better ones.</string>
+			<string>Good hunting, stalker.</string>
+		</farewell>
+	</eng>
+</root>
