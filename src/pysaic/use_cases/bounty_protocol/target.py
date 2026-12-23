@@ -746,9 +746,10 @@ def handle_game_status(rest: str, state: State, config: Config) -> None:
                 _later(
                     ARRIVAL_NEWS_SECONDS, _squad_news, state, contract, line
                 )
-            if first_spawn:
-                _send_pda_notes(state, contract)
-            if tail.split("/")[1:2] == ["1"]:  # first wave only
+            first_wave = tail.split("/")[1:2] == ["1"]
+            if first_wave:
+                # again after each Follow move, naming the new map
+                _send_pda_notes(state, contract, moved=not first_spawn)
                 _send(
                     state,
                     contract.sender_nick,
@@ -787,7 +788,9 @@ def handle_game_status(rest: str, state: State, config: Config) -> None:
             )
 
 
-def _send_pda_notes(state: State, contract: BountyContract):
+def _send_pda_notes(
+    state: State, contract: BountyContract, moved: bool = False
+):
     """The notes the game puts on the PDAs of hunters who die, each
     naming who paid."""
     attacker = contract.sender_nick
@@ -802,7 +805,8 @@ def _send_pda_notes(state: State, contract: BountyContract):
         target_faction=info.base_faction if info else "stalker",
         relation=standing.name if standing else "neutral",
         tier=contract.tier,
-        mode=str(contract.mode),
+        # a squad that followed me hunts where I am now
+        mode="current" if moved else str(contract.mode),
         follow=contract.follow,
         map_id=state.player.location.name,
         size=contract.size,

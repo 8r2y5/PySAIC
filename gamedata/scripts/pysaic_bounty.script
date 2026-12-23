@@ -12,7 +12,7 @@
 --|     who paid: the sender's nick, named on the hunters' PDAs (may be left out)
 --|   Bounty/Cancel/<contract>
 --|   Bounty/Note/<contract>/<text>
---|     sent when the squad arrives: a dead hunter's PDA carries one of them
+--|     sent when the squad arrives (again after a Follow move): a dead hunter's PDA carries one of them
 --|   Bounty/Dialog|Offer|Refused|Accepted/...  (Place Bounty dialog, pysaic_bounty_dialog)
 --| To PySAIC:
 --|   Bounty/Spawned/<contract>/<group>/<members>
@@ -524,6 +524,7 @@ local function on_map_change(contract_id, contract, here)
 		contract.hold_since_ms = nil
 		contract.next_group_ms = nil
 		contract.last_alive = nil
+		contract.notes = nil      -- PySAIC sends new ones naming this map
 		printf("[PySAIC Bounty] %s: following to %s with %s", contract_id, here, new_size)
 		send("Bounty/Moved/%s/%s", contract_id, new_size)
 		return false

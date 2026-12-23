@@ -1724,15 +1724,31 @@ def test_pda_notes_go_to_the_game_when_the_squad_arrives(network):
     bounty(network, "confirm")
     contract = only_contract(network)
     network.lines_to_game.clear()
-    for _ in range(2):  # only on the first spawn
+    prefix = f"Bounty/Note/{contract.contract_id}/"
+
+    def spawned(wave):
         handle_game_status(
-            f"Spawned/{contract.contract_id}/1/4",
+            f"Spawned/{contract.contract_id}/{wave}/4",
             state=network.target,
             config=network.target.test_config,
         )
-    prefix = f"Bounty/Note/{contract.contract_id}/"
-    notes = [line for line in network.lines_to_game if line.startswith(prefix)]
+        notes = [
+            line for line in network.lines_to_game if line.startswith(prefix)
+        ]
+        network.lines_to_game.clear()
+        return notes
+
+    notes = spawned(1)
     assert len(notes) == 4
+    assert spawned(2) == []  # only with the first wave
+    # a Follow squad on my new map: new notes name it
+    network.target.player.location = LocationEnum.l08_yantar
+    with patch.object(
+        target_module.BountyNoteUseCase,
+        "notes",
+        lambda use_case: [use_case.values["map"]],
+    ):
+        assert spawned(1) == [prefix + "Yantar"]
     # every one names who paid and who is hunted
     assert all("Wolf" in note and "Fox" in note for note in notes)
     assert not any("$" in note for note in notes)

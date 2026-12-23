@@ -13,6 +13,8 @@
 			<string>was seen $in_map not long ago</string>
 			<string>is walking around $map like they own it</string>
 			<string>stopped $in_map for a smoke</string>
+			<string>should be $in_map by now</string>
+			<string>was last heard of $in_map</string>
 		</current>
 		<next>
 			<string>will be in $map</string>
