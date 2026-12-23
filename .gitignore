@@ -170,3 +170,4 @@ logging_conf.json
 *.pfx
 res/res_hashes.json
 /bounty_contracts.json
+/bounty_paid.json

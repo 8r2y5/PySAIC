@@ -173,7 +173,7 @@ def network(tmp_path):
 
 def pay_rewards(net):
     """The sweep a while after the squad was wiped out."""
-    later = time.time() + target_module.NEWS_DELAY_SECONDS[1]
+    later = time.time() + target_module.PAYOUT_DELAY_SECONDS[1]
     with patch.object(target_module.time, "time", return_value=later):
         target_module.pay_due_rewards(net.target)
 
@@ -945,9 +945,9 @@ def test_flavour_for_both_sides(network):
         bounty(network, "Fox duty veteran 8 map:Yantar")
         bounty(network, "confirm")
         contract = next(iter(network.target.bounty.store.open_contracts()))
-        for _ in range(2):  # flavour only on the first spawn
+        for _ in range(2):  # told once
             handle_game_status(
-                f"Spawned/{contract.contract_id}/1/4",
+                f"Near/{contract.contract_id}",
                 state=network.target,
                 config=network.target.test_config,
             )
@@ -1795,7 +1795,7 @@ def test_the_target_learns_who_paid_only_at_the_end(network):
     contract = only_contract(network)
     network.notices.clear()
     handle_game_status(
-        f"Spawned/{contract.contract_id}/1/4",
+        f"Near/{contract.contract_id}",
         state=network.target,
         config=network.target.test_config,
     )
@@ -1830,7 +1830,7 @@ def test_the_reward_waits_for_the_game_and_survives_a_restart(network):
         state=network.target,
         config=network.target.test_config,
     )
-    low, high = target_module.NEWS_DELAY_SECONDS
+    low, high = target_module.PAYOUT_DELAY_SECONDS
     assert low - 1 <= contract.reward_at - time.time() <= high
     # a new app reads it from the file
     network.target.bounty = BountyBook(
@@ -1851,15 +1851,15 @@ def test_the_reward_waits_for_the_game_and_survives_a_restart(network):
     assert network.refund.call_count == 2
 
 
-def test_the_squad_is_news_only_a_while_after_its_last_wave(network):
+def test_the_squad_is_news_only_a_while_after_it_got_close(network):
     bounty(network, "Fox duty veteran 8")
     bounty(network, "confirm")
     contract = only_contract(network)
     waiting = []
 
-    def spawned(wave, waves_left):
+    def game_says(line):
         handle_game_status(
-            f"Spawned/{contract.contract_id}/{wave}/4/{waves_left}",
+            line.format(contract.contract_id),
             state=network.target,
             config=network.target.test_config,
         )
@@ -1871,12 +1871,13 @@ def test_the_squad_is_news_only_a_while_after_its_last_wave(network):
             (seconds, callback, args)
         ),
     ):
-        spawned(1, 1)
+        game_says("Spawned/{}/1/4")
+        game_says("Spawned/{}/2/4")
         assert waiting == []
-        spawned(2, 0)
-        spawned(1, 0)  # Follow on the next map: no second message
+        game_says("Near/{}")
+        game_says("Near/{}")  # after loading an older save: no second message
     ((seconds, callback, args),) = waiting
-    assert 90 <= seconds <= 180
+    assert 30 <= seconds <= 60
     assert network.game_news == []
     callback(*args)
     assert len(network.game_news) == 1
@@ -1951,7 +1952,7 @@ def test_news_lines_have_no_empty_field(network, ending):
         contract = contract_from(
             network, "Bear", "bandit novice 4 current - 0"
         )
-        for status in ("Spawned/{}/1/4", ending):
+        for status in ("Near/{}", ending):
             handle_game_status(
                 status.format(contract.contract_id),
                 state=network.target,

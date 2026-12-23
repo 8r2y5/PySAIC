@@ -15,7 +15,8 @@
 --|     sent when the squad arrives (again after a Follow move): a dead squad leader's PDA carries one of them
 --|   Bounty/Dialog|Offer|Refused|Accepted/...  (Place Bounty dialog, pysaic_bounty_dialog)
 --| To PySAIC:
---|   Bounty/Spawned/<contract>/<group>/<members>/<waves still to come>
+--|   Bounty/Spawned/<contract>/<group>/<members>
+--|   Bounty/Near/<contract>               (once: the first hunter got close to the player)
 --|   Bounty/Alive/<contract>/<alive>/<size>
 --|   Bounty/StormLoss/<contract>/<count>
 --|   Bounty/Died/<contract>/<npc id>/<npc section>/<killer>/<cause>
@@ -50,6 +51,7 @@ local SNAPSHOT_REUSE_MS = 250             -- hits closer together share one snap
 local NEXT_MAP_DELAY_MS = 90000           -- Next map: spawn this long after arriving
 local MIN_ENTRANCE_DISTANCE = 60          -- entrance spawn points (next map, small/underground maps)
 local LEAVE_AFTER_KILL_MS = 10000         -- the squad is gone this long after killing the player
+local NEAR_DISTANCE = 150                 -- a hunter this close to the actor is reported (m)
 local REGROUP_DISTANCE = 25               -- a leader waits for members farther behind than this (m)
 local REGROUPED_DISTANCE = 12             -- ...until all of them are this close
 local MAX_REGROUP_MS = 30000              -- ...but not longer than this at once
@@ -451,14 +453,6 @@ local function give_up_group(contract_id, contract, group, reason)
 	close_contract(contract_id)
 end
 
-local function unspawned_groups(contract)
-	local count = 0
-	for _, group in ipairs(contract.groups) do
-		if not group.spawned then count = count + 1 end
-	end
-	return count
-end
-
 local function spawn_group(contract_id, contract, group_index)
 	local group = contract.groups[group_index]
 	local section = squad_section_for(contract.faction, contract.tier)
@@ -499,7 +493,7 @@ local function spawn_group(contract_id, contract, group_index)
 	contract.first_spawn_ms = contract.first_spawn_ms or play_ms
 	contract.level = level.name()
 	printf("[PySAIC Bounty] %s group %s: %s x%s at %s (%s m)", contract_id, group_index, section, squad:npc_count(), pick.smart:name(), math.floor(pick.distance))
-	send("Bounty/Spawned/%s/%s/%s/%s", contract_id, group_index, squad:npc_count(), unspawned_groups(contract))
+	send("Bounty/Spawned/%s/%s/%s", contract_id, group_index, squad:npc_count())
 	return true
 end
 
@@ -523,6 +517,13 @@ local function can_spawn_now(contract_id, contract)
 	return true
 end
 
+local function has_unspawned_groups(contract)
+	for _, group in ipairs(contract.groups) do
+		if not group.spawned then return true end
+	end
+	return false
+end
+
 local function spawn_due_groups(contract_id, contract)
 	for index, group in ipairs(contract.groups) do
 		if not group.spawned then
@@ -536,7 +537,7 @@ local function spawn_due_groups(contract_id, contract)
 	end
 	local waited_too_long = contract.hold_since_ms
 		and play_ms - contract.hold_since_ms >= MAX_HOLD_MS
-	if unspawned_groups(contract) > 0 and not waited_too_long then return end
+	if has_unspawned_groups(contract) and not waited_too_long then return end
 	release_held_groups(contract_id, contract)
 end
 
@@ -746,6 +747,11 @@ local function update_contract(contract_id, contract)
 					npc:force_set_goodwill(-3000, db.actor)
 					hostile_done[member.id] = true
 				end
+				if npc and npc:alive() and not contract.near_sent and not group.held and npc:position():distance_to(db.actor:position()) <= NEAR_DISTANCE then
+					contract.near_sent = true
+					printf("[PySAIC Bounty] %s: first hunter within %s m", contract_id, NEAR_DISTANCE)
+					send("Bounty/Near/%s", contract_id)
+				end
 			end
 		end
 	end
@@ -781,7 +787,7 @@ local function update_contract(contract_id, contract)
 		return
 	end
 
-	if alive == 0 and unspawned_groups(contract) == 0 then
+	if alive == 0 and not has_unspawned_groups(contract) then
 		if (contract.storm_lost or 0) > 0 then
 			add_storm_respawn(contract, contract.storm_lost)
 			contract.storm_lost = 0

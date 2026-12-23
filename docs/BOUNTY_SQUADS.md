@@ -227,7 +227,7 @@ Each profile is a small file in the `bounty_prices` folder, named after the prof
 - Squads never come during an emission or psy storm; they wait until it's over. Members killed by the storm itself are replaced.
 - A squad that hasn't got you after 30 minutes gives up (Follow squads never do).
 - Once a squad kills you, its contract is over, Follow or not. A finished squad never comes back, even if you load a save made while it was hunting you. A squad that is still after you finds you again after a load, even in a save from before it arrived.
-- Each faction has its own short line about the contract: PlayerA sees it when the contract is accepted, PlayerB 90 seconds to 3 minutes after the last wave has arrived.
+- Each faction has its own short line about the contract: PlayerA sees it when the contract is accepted, PlayerB 30 to 60 seconds after the first hunter got within 150 m.
 - PlayerB hears about the squad in game from a stalker of the hired faction, never from PySAIC, and only learns who paid for it from the leader's PDA or at the end: when the squad gets PlayerB, or with the bounty after wiping it out. When it gets PlayerB, PlayerA is told so too. Nobody gets money for that, it's just for fun.
 
   ![A loner tells brzys in the chat that some loners in Dark Valley are looking for them](bounty_message_preview.png)

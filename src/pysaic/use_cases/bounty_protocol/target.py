@@ -765,10 +765,7 @@ def handle_game_status(rest: str, state: State, config: Config) -> None:
         case "Spawned":
             first_spawn = not contract.spawned
             store.mark_spawned(contract_id)
-            wave_fields = tail.split("/")
-            if wave_fields[3:] in ([], ["0"]):  # no more waves to come
-                _announce_squad(state, contract)
-            first_wave = wave_fields[1:2] == ["1"]
+            first_wave = tail.split("/")[1:2] == ["1"]
             if first_wave:
                 # again after each Follow move, naming the new map
                 _send_pda_notes(state, contract, moved=not first_spawn)
@@ -779,12 +776,14 @@ def handle_game_status(rest: str, state: State, config: Config) -> None:
                     contract_id,
                     "spawned",
                 )
+        case "Near":
+            _announce_squad(state, contract)
         case "Wiped" | "Despawned":
             if action == "Wiped":
                 # not at once: it would tell me that the last one is dead
                 contract.reward_at = time.time() + random.uniform(
-                    NEWS_DELAY_SECONDS[0],
-                    NEWS_DELAY_SECONDS[1] - SWEEP_SECONDS,
+                    PAYOUT_DELAY_SECONDS[0],
+                    PAYOUT_DELAY_SECONDS[1] - SWEEP_SECONDS,
                 )
             store.set_status(contract_id, ContractStatus.finished)
             book(state).informants.pop(contract_id, None)
@@ -896,9 +895,10 @@ def pay_due_rewards(state: State) -> None:
 
 
 # News about a squad comes this long after it (from, to), so it doesn't
-# help me: that a squad is out after its last wave, the money and who paid
-# after the last hunter died
-NEWS_DELAY_SECONDS = (90, 180)
+# help me: that a squad is out after its first hunter got close to me, the
+# money and who paid after the last hunter died
+ARRIVAL_DELAY_SECONDS = (30, 60)
+PAYOUT_DELAY_SECONDS = (90, 180)
 
 
 def _later(seconds: float, callback, *args):
@@ -917,7 +917,9 @@ def _announce_squad(state: State, contract: BountyContract):
     if contract.contract_id in book(state).informants:
         return
     _informant(state, contract)
-    _later(random.uniform(*NEWS_DELAY_SECONDS), _arrival_news, state, contract)
+    _later(
+        random.uniform(*ARRIVAL_DELAY_SECONDS), _arrival_news, state, contract
+    )
 
 
 def _arrival_news(state: State, contract: BountyContract):
