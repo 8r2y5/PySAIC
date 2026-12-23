@@ -3,9 +3,10 @@
 through captured CTCPs, with the game calls patched.
 """
 
+import asyncio
 import time
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import inject
 import pytest
@@ -20,6 +21,7 @@ from pysaic.entities import (
     OutgoingQueue,
 )
 from pysaic.enums import LocationEnum, RankEnum, ReputationEnum
+from pysaic.script_reader import handlers
 from pysaic.state import State
 from pysaic.use_cases import bounty_protocol as protocol
 from pysaic.use_cases.bounty_penalty import (
@@ -1816,3 +1818,39 @@ def test_a_broken_sender_nick_is_left_off_the_spawn_line(network):
     )
     (line,) = network.lines_to_game
     assert line.endswith("/-/4")
+
+
+def test_news_lines_have_no_empty_field(network):
+    # the game script reads nine fields: an empty one crashed the game
+    lines = []
+    with patch.object(
+        game_controller,
+        "add_channel_message_to_game",
+        side_effect=lambda **line: lines.append(line),
+    ):
+        contract = contract_from(
+            network, "Bear", "bandit novice 4 current - 0"
+        )
+        for status in ("Spawned/{}/1/4", "Killed/{}", "Wiped/{}"):
+            handle_game_status(
+                status.format(contract.contract_id),
+                state=network.target,
+                config=network.target.test_config,
+            )
+    assert len(lines) == 3
+    assert all(value for line in lines for value in line.values())
+
+
+@pytest.mark.parametrize("debug", [True, False])
+def test_squad_status_lines_are_for_debug_only(network, debug):
+    queue = AsyncMock()
+    with (
+        patch.object(handlers, "DEBUG", debug),
+        patch.object(protocol, "handle_game_status"),
+    ):
+        asyncio.run(
+            handlers._handle_bounty(
+                "Wiped/abc", None, queue, None, network.target
+            )
+        )
+    assert queue.put.await_count == int(debug)

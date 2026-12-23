@@ -21,6 +21,7 @@ from pysaic.script_reader.entities import (
     Region,
     Reputation,
 )
+from pysaic.settings import DEBUG
 from pysaic.state import State
 from pysaic.use_cases.game import (
     ConnectionLostUseCase,
@@ -390,7 +391,8 @@ async def _handle_bounty(
         handle_dialog_line(rest)
         return
     handle_game_status(rest)
-    if text := describe_status(rest):
+    # the hunted player only gets the news in their game, never these
+    if DEBUG and (text := describe_status(rest)):
         await incoming_queue.put(IncomingEvent.create_information_event(text))
 
 

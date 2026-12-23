@@ -274,6 +274,11 @@ end
 
 function parseChannelMessage (body)
 	local time, faction, name, icon_id, reputation, rank, highlight, user_type, message = body:match("([^/]+)/([^/]+)/([^/]+)/([^/]+)/([^/]+)/([^/]+)/([^/]+)/([^/]+)/(.+)")
+	if not message then
+		-- a field is empty: skip the line, never crash the game
+		printf("!PYSAIC bad channel message: %s", body)
+		return
+	end
 	highlight = isTrue(highlight)
 	local icon = handle_icon(name, faction, icon_id, user_type)
 	if chatBox then
@@ -294,6 +299,10 @@ end
 
 function parsePrivateMessage(body)
 	local time, faction, user_type, from, from_icon, reputation, rank, to, message = body:match("([^/]+)/([^/]+)/([^/]+)/([^/]+)/([^/]+)/([^/]+)/([^/]+)/([^/]+)/(.+)")
+	if not message then
+		printf("!PYSAIC bad private message: %s", body)
+		return
+	end
 	local icon = handle_icon(from, faction, from_icon, user_type)
 	if chatBox then
 		chatBox:UpdateUsers()

@@ -76,6 +76,7 @@ from pysaic.use_cases.bounty_state import (
     ContractStatus,
     price_for_target,
 )
+from pysaic.use_cases.irc_mode_to_user_type import ModeNames
 
 logger = logging.getLogger(__name__)
 
@@ -876,7 +877,8 @@ def _squad_news(state: State, contract: BountyContract, text: str):
         reputation_author=str(ReputationEnum.unknown),
         rank_author=str(RankEnum.unknown),
         highlight="True",
-        user_type="",
+        # never empty: the game reads the line by its fields
+        user_type=str(ModeNames.NORMAL),
         content=text,
     )
 

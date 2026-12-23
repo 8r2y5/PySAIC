@@ -76,28 +76,42 @@ class SetupDirectoryStrategy(BuildStrategy):
 
     def execute(self, ctx: BuildContext) -> None:
         if ctx.args.skip_build:
-            if not ctx.dist_path.exists():
-                logger.info(
-                    f"'{ctx.dist_path}' not found. Forcing full initialization."
-                )
-                ctx.dist_path.mkdir(exist_ok=True)
-            else:
-                logger.info(
-                    "Skipping full directory wipe to preserve existing executable."
-                )
-                # Optional: Clean up everything EXCEPT the generated 'pysaic' folder if you want a clean sync
-                for item in ctx.dist_path.iterdir():
-                    if item.name != "pysaic" and not item.name.endswith(".7z"):
-                        if item.is_file():
-                            item.unlink()
-                        else:
-                            shutil.rmtree(item)
+            self._restore_built_exe(ctx.dist_path)
+            logger.info(
+                "Skipping full directory wipe to preserve existing executable."
+            )
+            # Clean up everything except the exe folder and old archives
+            for item in ctx.dist_path.iterdir():
+                if item.name != "pysaic" and not item.name.endswith(".7z"):
+                    if item.is_file():
+                        item.unlink()
+                    else:
+                        shutil.rmtree(item)
             return
 
         if ctx.dist_path.exists():
             logger.info(f"Removing old {ctx.dist_path} directory")
             shutil.rmtree(ctx.dist_path)
         ctx.dist_path.mkdir(exist_ok=True)
+
+    @staticmethod
+    def _restore_built_exe(dist_path: Path) -> None:
+        """
+        A finished build has moved dist/pysaic into dist/00_Core. Move it
+        back, or stop before anything is deleted when there is no exe.
+        """
+        exe_dir = dist_path / "pysaic"
+        if (exe_dir / "pysaic.exe").is_file():
+            return
+        packaged_exe_dir = dist_path / "00_Core" / "pysaic"
+        if not (packaged_exe_dir / "pysaic.exe").is_file():
+            raise SystemExit(
+                f"--skip-build: no pysaic.exe in {exe_dir} or "
+                f"{packaged_exe_dir}. Run a build without --skip-build first."
+            )
+        if exe_dir.exists():
+            shutil.rmtree(exe_dir)
+        shutil.move(packaged_exe_dir, exe_dir)
 
 
 class PyInstallerBuildStrategy(BuildStrategy):

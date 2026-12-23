@@ -32,6 +32,7 @@ local GROUP_SIZE = 4                      -- members per group unless the contra
 local MIN_GROUP_SIZE = 3
 local MAX_SIZE = 20                       -- members per contract
 local MAX_CONTRACTS = 60                  -- contracts this game keeps at once
+local MAX_SPAWN_ATTEMPTS = 5              -- a wave that keeps coming out empty is given up
 local GROUP_DELAY_MS = 5000               -- between waves
 local MAX_HOLD_MS = 60000                 -- spawned groups wait at most this long for the rest
 local LOAD_GRACE_MS = 30000               -- after loading / changing map
@@ -88,6 +89,9 @@ local last_hit_log = {}   -- npc id -> time_global of the last hit written to th
 local last_mutant_hit = {}   -- npc id -> time_global of the last hit taken from a mutant
 local last_info = nil        -- last Info line sent to PySAIC
 local entrance_cache = {}    -- level name -> level changer positions on it
+local hunting_squads = {}    -- squad id -> true while it goes after the player (rebuilt on tick)
+local commander_was_at = {}  -- squad id -> its commander's place at the last debug line
+local contract_pdas = {}     -- dead hunter's id -> what every PDA found on them says
 
 -------------------------------------------------------------------------------
 -- helpers
@@ -368,11 +372,46 @@ local function release_held_groups(contract_id, contract)
 	end
 end
 
+-- The steps of simulation_board:create_squad, done here because modpacks
+-- change that function: GAMMA (ZCP) resizes every new squad at random and
+-- can dissolve a squad of two on the spot.
+local function create_squad(section, smart, size)
+	local squad = alife_create(section, smart.position, smart.m_level_vertex_id, smart.m_game_vertex_id)
+	if not squad then return nil end
+	protect_squad(squad)
+	squad:create_npc(smart)
+	SIMBOARD:assign_squad_to_smart(squad, smart.id)
+	set_group_size(squad, size, smart)
+	for member in squad:squad_members() do
+		local se_obj = alife_object(member.id)
+		if se_obj then
+			SIMBOARD:setup_squad_and_group(se_obj)
+			SendScriptCallback("squad_on_npc_creation", squad, se_obj, smart)
+		end
+	end
+	if squad:npc_count() == 0 then
+		squad:remove_squad()
+		return nil
+	end
+	return squad
+end
+
+-- A wave that can't be made: with no wave out yet the contract fails (the
+-- app refunds it), else the waves already out go on without it.
+local function give_up_group(contract_id, contract, group, reason)
+	if contract.first_spawn_ms then
+		group.spawned = true
+		return
+	end
+	send("Bounty/Failed/%s/%s", contract_id, reason)
+	contracts[contract_id] = nil
+end
+
 local function spawn_group(contract_id, contract, group_index)
 	local group = contract.groups[group_index]
 	local section = squad_section_for(contract.faction, contract.tier)
 	if not section then
-		send("Bounty/Failed/%s/no_squad_section", contract_id)
+		give_up_group(contract_id, contract, group, "no_squad_section")
 		return false
 	end
 	local pick
@@ -386,13 +425,15 @@ local function spawn_group(contract_id, contract, group_index)
 		group.no_point_logged = true
 		return false   -- try again on a later tick
 	end
-	local squad = sim_board.get_sim_board():create_squad(pick.smart, section)
+	local squad = create_squad(section, pick.smart, group.size)
 	if not squad then
-		send("Bounty/Failed/%s/create_failed", contract_id)
+		group.attempts = (group.attempts or 0) + 1
+		printf("[PySAIC Bounty] %s group %s: came out empty, attempt %s", contract_id, group_index, group.attempts)
+		if group.attempts >= MAX_SPAWN_ATTEMPTS then
+			give_up_group(contract_id, contract, group, "create_failed")
+		end
 		return false
 	end
-	protect_squad(squad)
-	set_group_size(squad, group.size, pick.smart)
 	group.squad_id = squad.id
 	group.section = squad:section_name()
 	group.smart_name = pick.smart:name()
@@ -452,6 +493,43 @@ local function spawn_due_groups(contract_id, contract)
 		and play_ms - contract.hold_since_ms >= MAX_HOLD_MS
 	if has_unspawned_groups(contract) and not waited_too_long then return end
 	release_held_groups(contract_id, contract)
+end
+
+-------------------------------------------------------------------------------
+-- walking to the player
+-------------------------------------------------------------------------------
+
+-- The game sends a squad's leader along its map-wide graph, where many places
+-- (bases, camps) are closed to stalkers without a job there. With the player
+-- in such a place no route is found and the whole squad stands still. Hunters
+-- on the player's map walk there directly instead; the others follow.
+local function walk_to_player(npc, storage)
+	local distance = npc:position():distance_to(db.actor:position())
+	local now = time_global()
+	-- a new route is costly from far away: look for one less often there
+	if not storage.pysaic_route or now >= storage.pysaic_next_route_ms then
+		storage.pysaic_route = db.actor:level_vertex_id()
+		storage.pysaic_next_route_ms = now + math.min(math.max(distance * 20, 500), 5000)
+	end
+	npc:set_sight(look.path_dir, nil, 0)
+	npc:set_path_type(game_object.level_path)
+	local vertex_id = utils_obj.send_to_nearest_accessible_vertex(npc, storage.pysaic_route, "pysaic_bounty")
+	npc:set_desired_position(level.vertex_position(vertex_id))
+	npc:set_movement_type(move.run)
+	npc:set_mental_state(distance <= 100 and anim.danger or anim.free)
+end
+
+local function patch_reach_task()
+	local action = xr_reach_task and xr_reach_task.action_reach_task_location
+	local commander_execute = action and action.commander_execute
+	if not commander_execute then return end
+	action.commander_execute = function(self, squad)
+		if hunting_squads[squad.id] and db.actor and not self.object:is_talking() then
+			walk_to_player(self.object, self.st)
+		else
+			commander_execute(self, squad)
+		end
+	end
 end
 
 -------------------------------------------------------------------------------
@@ -560,6 +638,7 @@ local function update_contract(contract_id, contract)
 		if squad and squad:section_name() == group.section then
 			protect_squad(squad)
 			aim_squad(squad, group)
+			hunting_squads[squad.id] = squad.rush_to_target or nil
 			if simulation_objects.is_on_the_same_level(se_actor, squad) then
 				squad.force_online = true
 			end
@@ -583,8 +662,11 @@ local function update_contract(contract_id, contract)
 				local commander = db.storage[squad:commander_id()]
 				local npc = commander and commander.object
 				local enemy = npc and npc:alive() and npc:best_enemy()
+				local was_at = commander_was_at[squad.id]
+				local walked = npc and was_at and math.floor(npc:position():distance_to(was_at)) or "?"
+				commander_was_at[squad.id] = npc and vector():set(npc:position())
 				local state = string.format("online=%s, action=%s, target=%s, smart=%s, scheme=%s, enemy=%s", tostring(squad.online), tostring(squad.current_action), tostring(squad.assigned_target_id), tostring(squad.smart_id), tostring(commander and commander.active_scheme), enemy and enemy:section() or "none")
-				printf("[PySAIC Bounty] %s group %s: %s m away, %s, members=%s", contract_id, index, math.floor(distance), state, squad:npc_count())
+				printf("[PySAIC Bounty] %s group %s: %s m away, %s, members=%s, walked=%s m", contract_id, index, math.floor(distance), state, squad:npc_count(), walked)
 			end
 		end
 	end
@@ -665,6 +747,7 @@ end
 
 local function tick()
 	member_contract = {}
+	hunting_squads = {}
 	send_info(false)
 	for contract_id, contract in pairs(contracts) do
 		update_contract(contract_id, contract)
@@ -757,9 +840,10 @@ local function on_npc_before_hit(npc, shit, bone_id, flags)
 	end
 end
 
--- Every hunter carries a PDA about the contract, like the game's own PDAs on
--- dead stalkers, naming who paid.
-local PDA_SECTION = "device_pda_1"
+-- Every hunter carries a PDA about the contract, naming who paid. It is the
+-- PDA the game itself puts on dead stalkers (device_pda_* is the player's own
+-- kind and can't show messages).
+local PDA_SECTION = "itm_pda_common"
 local MAX_NOTES = 4                       -- notes kept per contract
 local MAX_NOTE_LENGTH = 600               -- bytes
 
@@ -775,10 +859,7 @@ local function random_text(id)
 	return #texts > 0 and texts[math.random(#texts)] or game.translate_string(id)
 end
 
-local function give_contract_pda(victim, contract)
-	if not ini_sys:section_exist(PDA_SECTION) then return end
-	local se_pda = alife_create_item(PDA_SECTION, victim)
-	if not se_pda then return end
+local function contract_pda_info(victim, contract)
 	local target = db.actor and db.actor:character_name() or ""
 	-- PySAIC's notes when it sent them, else the game's own texts
 	local notes = contract.notes or {}
@@ -792,7 +873,17 @@ local function give_contract_pda(victim, contract)
 	end
 	local from = contract.sender or game.translate_string("st_dyn_news_unknown_contact")
 	local ok_date, msg_date = pcall(ui_pda_npc_tab.generate_date, false)
-	se_save_var(se_pda.id, nil, "info", {
+	local message = {
+		msg_date = ok_date and msg_date or "",
+		topic_title = "pysaic_bounty_pda_title",
+		topic = { text },
+		c1_fname = from,
+	}
+	-- the PDA screen looks all of these up
+	for _, key in ipairs({ "fname", "lname", "c1_lname", "c2_fname", "c2_lname", "leader", "base", "trader", "mechanic", "map", "pointer", "directional", "enemy" }) do
+		message[key] = ""
+	end
+	return {
 		state = "default",
 		contact = {
 			name = victim:character_name(),
@@ -801,14 +892,30 @@ local function give_contract_pda(victim, contract)
 			rank = ranks.get_obj_rank_name(victim),
 			repu = victim:character_reputation(),
 		},
-		msg = { {
-			msg_date = ok_date and msg_date or "",
-			topic_title = "pysaic_bounty_pda_title",
-			topic = { text },
-			c1_fname = from,
-			c1_lname = "",
-		} },
-	})
+		msg = { message },
+	}
+end
+
+local function give_contract_pda(victim, contract)
+	local info = contract_pda_info(victim, contract)
+	contract_pdas[victim:id()] = { name = victim:name(), info = info }
+	local se_pda = ini_sys:section_exist(PDA_SECTION) and alife_create_item(PDA_SECTION, victim)
+	if se_pda then se_save_var(se_pda.id, nil, "info", info) end
+end
+
+-- The game may put a PDA of its own on the body too: it tells the same story,
+-- so the player can't pick up the wrong one.
+local function patch_register_pda()
+	local register_pda = ui_pda_npc_tab and ui_pda_npc_tab.register_pda
+	if not register_pda then return end
+	ui_pda_npc_tab.register_pda = function(npc, section, pda_id)
+		local contract_pda = contract_pdas[npc:id()]
+		if contract_pda and contract_pda.name == npc:name() then
+			se_save_var(pda_id, nil, "info", contract_pda.info)
+		else
+			register_pda(npc, section, pda_id)
+		end
+	end
 end
 
 local function on_npc_death(victim, killer)
@@ -1027,6 +1134,8 @@ local function load_state(m_data)
 end
 
 function on_game_start()
+	patch_reach_task()
+	patch_register_pda()
 	RegisterScriptCallback("actor_on_update", actor_on_update)
 	RegisterScriptCallback("npc_on_before_hit", on_npc_before_hit)
 	RegisterScriptCallback("on_enemy_eval", on_enemy_eval)
