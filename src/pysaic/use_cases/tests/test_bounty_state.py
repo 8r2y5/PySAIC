@@ -58,23 +58,23 @@ def target_price(info, **changes):
 
 def test_price_uses_target_faction_and_game_relation():
     info = parse_info(GOOD_INFO)
-    # army on a Loner: lawful, Very Bad 0.85, strength 1.75, hated 0.8
-    # x the game's relation (army:e) 0.85, Cordon 1.25
-    assert target_price(info).total == round(
-        30_000 * 0.85 * 1.75 * 0.8 * 0.85 * 1.25
+    # army on a Loner: lawful, Very Bad 0.90, strength 1.25, hated 0.85
+    # x the game's relation (army:e) 0.85, Novice 0.5 and 0.8, Cordon 1.1
+    assert target_price(info).total == pytest.approx(
+        40_000 * 0.9 * 1.25 * 0.85 * 0.85 * 0.5 * 0.8 * 1.1, abs=1
     )
     friendly = target_price(info, faction="ecolog")  # ecolog:f
-    assert ("standing", 2.0 * 1.25) in friendly.breakdown
+    assert ("standing", 1.4 * 1.25) in friendly.breakdown
     off = dataclasses.replace(DEFAULT_TABLES, use_relations=False)
     friendly = target_price(info, faction="ecolog", tables=off)
-    assert ("standing", 2.0) in friendly.breakdown
+    assert ("standing", 1.4) in friendly.breakdown
 
 
 def test_bad_standings_are_priced_from_the_table_alone():
     info = parse_info("stalker/army:x,zombied:e,dolg:f,dolg:e,,ecolog")
     assert dict(info.standings) == {"dolg": Standing.friendly}
     plain = target_price(info, faction="army")
-    assert ("standing", 0.8) in plain.breakdown
+    assert ("standing", 0.85) in plain.breakdown
 
 
 def test_no_price_while_stale():

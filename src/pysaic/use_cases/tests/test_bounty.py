@@ -139,6 +139,6 @@ def test_describe_price():
         mode=LocationMode.current_map,
     )
     text = describe_price(price)
-    assert text.startswith("Bounty price: 71,250 RU. 30,000 x")
+    assert text.startswith("Bounty price: 27,086 RU. 40,000 x")
     assert "size x2" in text
     assert describe_price(None).startswith("No price")

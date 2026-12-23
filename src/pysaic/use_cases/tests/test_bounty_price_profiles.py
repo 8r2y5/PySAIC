@@ -75,8 +75,8 @@ def test_profile_changes_the_price():
     data["map"]["populated"] = 1
     data["feeling"]["enemy"] = 0.5
     tables = tables_from_dict(data)
-    # 30,000 x 2 x 0.9 (Very Bad, neutral faction) x 0.5 (Loner on Bandit)
-    assert price(tables).total == round(30_000 * 2 * 0.9 * 0.5)
+    # rank 2, Very Bad 0.95, Loners 0.9, Novice squad 0.8, enemy 0.5
+    assert price(tables).total == round(40_000 * 2 * 0.95 * 0.9 * 0.8 * 0.5)
     assert (
         tables_from_dict({"rank": {"legend": 500}}).rank[RankEnum.legend]
         == 100.0
@@ -88,9 +88,9 @@ def test_profile_changes_the_price():
 def test_cap_from_the_profile_never_above_the_protocol_cap():
     assert tables_from_dict({"cap": 10**12}).cap == PRICE_CAP
     assert tables_from_dict({"cap": 5}).cap == 1_000
-    tables = tables_from_dict({"cap": 20_000})
+    tables = tables_from_dict({"cap": 2_000})
     result = price(tables)
-    assert result.total == 20_000
+    assert result.total == 2_000
     assert result.capped
 
 

@@ -67,7 +67,7 @@ def _window(root, tmp_path, config=None, **options):
     )
 
 
-def _expected(tables=DEFAULT_TABLES, base_price=30_000):
+def _expected(tables=DEFAULT_TABLES, base_price=40_000):
     # the preview starts with 4 Duty Advanced on a busy map, no Follow
     return calculate_price(
         rank=RankEnum.veteran,
@@ -131,7 +131,7 @@ def test_new_profile_is_a_file_and_can_be_changed(root, tmp_path):
     rank.insert(0, "500")  # clamped to x100
     window.multipliers_changed()
     assert rank.get() == "100.00"
-    assert box.get() == "2.50"
+    assert box.get() == "1.60"
     saved = load_profiles(tmp_path)["Gamma"]
     assert saved.rank[RankEnum.veteran] == 100.0
     assert window.result.cget("text") == f"Price: {_expected(saved):,} RU"
@@ -216,4 +216,4 @@ def test_game_relations(root, tmp_path):
     saved = load_profiles(tmp_path)["Plain"]
     assert not saved.use_relations
     price = window.preview_price()
-    assert ("standing", 0.8) in price.breakdown  # Military on a Loner
+    assert ("standing", 0.85) in price.breakdown  # Military on a Loner

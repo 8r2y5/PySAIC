@@ -14,20 +14,21 @@ from pysaic.enums import RankEnum, ReputationEnum
 
 logger = logging.getLogger(__name__)
 
-BASE_PRICE = 30_000
-PRICE_CAP = 30_000_000
+# 4 ordinary men: about 10,000 RU each
+BASE_PRICE = 40_000
+PRICE_CAP = 10_000_000
 GROUP_SIZE = 4
 MAX_SIZE = 20
 
 RANK_MULTIPLIERS = {
-    RankEnum.novice: 1.0,
-    RankEnum.trainee: 1.0,
-    RankEnum.experienced: 3.0,
-    RankEnum.professional: 3.0,
-    RankEnum.veteran: 9.0,
-    RankEnum.expert: 18.0,
-    RankEnum.master: 36.0,
-    RankEnum.legend: 74.1,
+    RankEnum.novice: 0.5,
+    RankEnum.trainee: 0.6,
+    RankEnum.experienced: 0.8,
+    RankEnum.professional: 1.0,
+    RankEnum.veteran: 1.5,
+    RankEnum.expert: 2.0,
+    RankEnum.master: 3.0,
+    RankEnum.legend: 4.0,
 }
 
 
@@ -57,15 +58,15 @@ FACTION_ATTITUDES = {
 # reputation -> (lawful, neutral, criminal); every bad reputation is
 # cheaper, criminals care least
 REPUTATION_MULTIPLIERS = {
-    ReputationEnum.st_reputation_terrible: (0.75, 0.80, 0.90),
-    ReputationEnum.st_reputation_really_bad: (0.80, 0.85, 0.90),
-    ReputationEnum.st_reputation_very_bad: (0.85, 0.90, 0.95),
-    ReputationEnum.st_reputation_bad: (0.90, 0.95, 0.95),
-    ReputationEnum.st_reputation_neutral: (1.15, 1.15, 1.05),
-    ReputationEnum.st_reputation_good: (1.50, 1.35, 1.10),
-    ReputationEnum.st_reputation_very_good: (1.80, 1.55, 1.15),
-    ReputationEnum.st_reputation_really_good: (2.20, 1.80, 1.20),
-    ReputationEnum.st_reputation_excellent: (2.60, 2.00, 1.25),
+    ReputationEnum.st_reputation_terrible: (0.85, 0.90, 0.95),
+    ReputationEnum.st_reputation_really_bad: (0.85, 0.90, 0.95),
+    ReputationEnum.st_reputation_very_bad: (0.90, 0.95, 1.00),
+    ReputationEnum.st_reputation_bad: (0.95, 0.95, 1.00),
+    ReputationEnum.st_reputation_neutral: (1.00, 1.00, 1.00),
+    ReputationEnum.st_reputation_good: (1.10, 1.10, 1.00),
+    ReputationEnum.st_reputation_very_good: (1.20, 1.15, 1.05),
+    ReputationEnum.st_reputation_really_good: (1.35, 1.25, 1.05),
+    ReputationEnum.st_reputation_excellent: (1.50, 1.35, 1.10),
 }
 ATTITUDE_COLUMNS = {
     Attitude.lawful: 0,
@@ -75,24 +76,24 @@ ATTITUDE_COLUMNS = {
 
 FACTION_MULTIPLIERS = {
     "bandit": 0.80,
-    "stalker": 1.00,
-    "csky": 1.00,
-    "ecolog": 1.10,
-    "renegade": 1.15,
-    "freedom": 1.15,
-    "killer": 1.35,
-    "dolg": 1.55,
-    "army": 1.75,
-    "monolith": 2.40,
-    "greh": 2.50,
-    "isg": 3.50,
+    "stalker": 0.90,
+    "csky": 0.90,
+    "renegade": 0.90,
+    "ecolog": 1.00,
+    "freedom": 1.00,
+    "killer": 1.10,
+    "dolg": 1.15,
+    "army": 1.25,
+    "monolith": 1.50,
+    "greh": 1.50,
+    "isg": 2.00,
 }
 
 TIER_MULTIPLIERS = {
-    "novice": 1.0,
-    "advanced": 1.3,
-    "veteran": 1.7,
-    "alpha": 2.6,
+    "novice": 0.8,
+    "advanced": 1.0,
+    "veteran": 1.3,
+    "alpha": 1.8,
 }
 TIERS_IN_ORDER = ("novice", "advanced", "veteran", "alpha")
 # the squad tier that matches a target's rank
@@ -120,7 +121,7 @@ class LocationMode(StrEnum):
 
 
 # the squad keeps hunting across map changes until wiped out
-FOLLOW_MULTIPLIER = 2.5
+FOLLOW_MULTIPLIER = 1.6
 
 UNDERGROUND_MAPS = frozenset(
     {
@@ -166,11 +167,11 @@ QUIET_MAPS = {
     "zaton": MapGroup.quiet,
 }
 MAP_MULTIPLIERS = {
-    MapGroup.populated: 1.25,
-    MapGroup.underground: 0.70,
-    MapGroup.power_plant: 0.75,
-    MapGroup.quiet: 0.90,
-    MapGroup.other: 0.85,
+    MapGroup.populated: 1.10,
+    MapGroup.underground: 0.85,
+    MapGroup.power_plant: 0.90,
+    MapGroup.quiet: 0.95,
+    MapGroup.other: 0.95,
 }
 
 
@@ -186,14 +187,14 @@ FRIEND = "friend"  # "every faction has bad apples": allowed, but costly
 OWN = "own"
 CLOSE_KNIT = "close_knit"  # ISG: a few dozen who never turn on each other
 FEELING_MULTIPLIERS = {
-    HATED: 0.80,
-    ENEMY: 1.00,
-    UNEASY: 1.10,
-    NEUTRAL: 1.35,
-    ALLIED: 1.50,
-    FRIEND: 2.00,
-    OWN: 2.00,
-    CLOSE_KNIT: 3.50,
+    HATED: 0.85,
+    ENEMY: 0.90,
+    UNEASY: 1.00,
+    NEUTRAL: 1.00,
+    ALLIED: 1.20,
+    FRIEND: 1.40,
+    OWN: 1.40,
+    CLOSE_KNIT: 1.75,
 }
 TARGET_ORDER = (
     "stalker",
@@ -262,7 +263,7 @@ RELATION_MULTIPLIERS = {
 
 # a price profile can change every multiplier, within these limits
 MULTIPLIER_LIMITS = (0.10, 10.0)
-# rank carries the game's progression (Legend x74.1), so it goes higher
+# a profile may want rank to matter much more, so it goes higher
 RANK_LIMITS = (0.10, 100.0)
 CAP_LIMITS = (1_000, PRICE_CAP)
 

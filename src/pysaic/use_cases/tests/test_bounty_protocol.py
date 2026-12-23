@@ -50,7 +50,7 @@ from pysaic.use_cases.bounty_state import (
 )
 from pysaic.use_cases.tests.test_bounty_state import GOOD_INFO
 
-BREAKDOWN = "3.00,1.15,1.55,1.70,1.25,1.35,2.00,1.00,1.25"
+BREAKDOWN = "0.80,1.00,1.15,1.30,1.10,1.00,2.00,1.00,1.25"
 SENDER = IrcUser("Wolf", "wolfpc", "1.1.1.1")
 TARGET = IrcUser("Fox", "foxpc", "2.2.2.2")
 
@@ -179,12 +179,10 @@ def test_full_contract(network):
     offer = network.notices[-1]
     assert "for " in offer and "/bounty confirm" in offer
     price = network.sender.bounty.sent.price
-    # Experienced 3.0 x Neutral lawful 1.15 x Duty 1.55 x veteran 1.7
-    # x Cordon 1.25 x Duty on a Loner 1.35 x size 2
+    # Experienced 0.8 x Neutral 1 x Duty 1.15 x veteran 1.3
+    # x Cordon 1.1 x Duty on a Loner 1 x size 2
     # x overkill 1.25 (a Veteran squad is one above an Experienced target)
-    assert price == round(
-        30_000 * 3 * 1.15 * 1.55 * 1.7 * 1.25 * 1.35 * 2 * 1.25
-    )
+    assert price == round(40_000 * 0.8 * 1.15 * 1.3 * 1.1 * 2 * 1.25)
 
     bounty(network, "confirm")
 
@@ -649,7 +647,7 @@ def test_follow_costs_more_than_current_map(network):
     bounty(network, "cancel")
     network.target.bounty.last_quote_request.clear()
     bounty(network, "Fox duty veteran follow")
-    assert network.sender.bounty.sent.price == round(current * 2.5)
+    assert network.sender.bounty.sent.price == round(current * 1.6)
 
 
 def test_unknown_map_is_refused_by_the_sender(network):
@@ -783,13 +781,13 @@ def test_target_sets_its_own_base_price(network):
     network.sender.bounty.sent = None
     network.sender.bounty.last_quote_request.clear()
     network.target.bounty.last_quote_request.clear()
-    use_settings(network.target.test_config, base_price=60_000)
+    use_settings(network.target.test_config, base_price=80_000)
 
     dialog(network, "Ask/7/Fox/dolg/veteran/8/current/-/0")
 
     offer = network.lines_to_game[-1].split("/")
     assert offer[3] == str(round(default_price * 2))
-    assert offer[5] == "60000"
+    assert offer[5] == "80000"
 
 
 def test_despawned_squad_pays_no_reward(network):
@@ -818,7 +816,7 @@ def test_dialog_contract(network):
     assert offer[:3] == ["Bounty", "Offer", "7"]
     assert offer[3] == str(price)
     assert offer[4] == BREAKDOWN
-    assert offer[5] == "30000"
+    assert offer[5] == "40000"
     # the dialog shows it: nothing in the chat
     assert not any("/bounty confirm" in text for text in network.notices)
 

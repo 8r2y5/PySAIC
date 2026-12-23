@@ -71,65 +71,73 @@ Follow squads never give up and are never refunded: they hunt until they are wip
 
 ## The price
 
-PlayerB's game works out the price by multiplying the **base price** (30,000 RU unless PlayerB set their own) by each of these. The Place Bounty window shows every step. The price is never more than 30,000,000 RU. These are the **Default** numbers: PlayerB can change any of them for their own game in **Bounty prices** (see below).
+PlayerB's game works out the price by multiplying the **base price** (40,000 RU unless PlayerB set their own) by each of these. The Place Bounty window shows every step. The price is never more than 10,000,000 RU. These are the **Default** numbers: PlayerB can change any of them for their own game in **Bounty prices** (see below).
 
-**PlayerB's rank:** tougher targets cost more.
+**PlayerB's rank:** tougher targets cost more, but not many times more: a kill is a kill.
 
-| Novice, Trainee | Experienced, Professional | Veteran | Expert | Master | Legend |
-|---|---|---|---|---|---|
-| x1 | x3 | x9 | x18 | x36 | x74.1 |
+| Novice | Trainee | Experienced | Professional | Veteran | Expert | Master | Legend |
+|---|---|---|---|---|---|---|---|
+| x0.5 | x0.6 | x0.8 | x1 | x1.5 | x2 | x3 | x4 |
 
 **PlayerB's reputation:** how much the hired faction cares depends on the faction. Lawful factions want more to go after a decent stalker and less for a scumbag; criminals hardly care.
 
 | Reputation | Lawful: Duty, Clear Sky, Military | Neutral: Loners, Ecologists, Freedom, Mercenaries | Criminal: Bandits, Renegades, Monolith, Sin, Unknown Faction |
 |---|---|---|---|
-| Terrible | x0.75 | x0.80 | x0.90 |
-| Dreary | x0.80 | x0.85 | x0.90 |
-| Awful | x0.85 | x0.90 | x0.95 |
-| Bad | x0.90 | x0.95 | x0.95 |
-| Neutral | x1.15 | x1.15 | x1.05 |
-| Good | x1.50 | x1.35 | x1.10 |
-| Great | x1.80 | x1.55 | x1.15 |
-| Brilliant | x2.20 | x1.80 | x1.20 |
-| Excellent | x2.60 | x2.00 | x1.25 |
+| Terrible | x0.85 | x0.9 | x0.95 |
+| Dreary | x0.85 | x0.9 | x0.95 |
+| Awful | x0.9 | x0.95 | x1 |
+| Bad | x0.95 | x0.95 | x1 |
+| Neutral | x1 | x1 | x1 |
+| Good | x1.1 | x1.1 | x1 |
+| Great | x1.2 | x1.15 | x1.05 |
+| Brilliant | x1.35 | x1.25 | x1.05 |
+| Excellent | x1.5 | x1.35 | x1.1 |
 
 **The faction you hire:**
 
-| Bandits | Loners, Clear Sky | Ecologists | Renegades, Freedom | Mercenaries | Duty | Military | Monolith | Sin | Unknown Faction |
-|---|---|---|---|---|---|---|---|---|---|
-| x0.80 | x1 | x1.10 | x1.15 | x1.35 | x1.55 | x1.75 | x2.40 | x2.50 | x3.50 |
+| Bandits | Loners, Clear Sky, Renegades | Ecologists, Freedom | Mercenaries | Duty | Military | Monolith, Sin | Unknown Faction |
+|---|---|---|---|---|---|---|---|
+| x0.8 | x0.9 | x1 | x1.1 | x1.15 | x1.25 | x1.5 | x2 |
 
-**How the hired faction feels about PlayerB's faction:** this goes by what the factions believe in, not by the game's own relations, so the price is the same with every mod pack. Hated x0.8 (happy to do it), enemies x1, leave each other alone x1.1, neutral x1.35, same goals x1.5, friends or their own faction x2 ("every faction has bad apples", but they want paying for it). The Unknown Faction is a few dozen men who never turn on each other: hiring them against one of their own is x3.5. Rows are the faction PlayerA hires, columns PlayerB's faction.
+**How the hired faction feels about PlayerB's faction:** this goes by what the factions believe in, not by the game's own relations, so the price is the same with every mod pack. Hated x0.85 (happy to do it), enemies x0.9, neutral or leaving each other alone x1, same goals x1.2, friends or their own faction x1.4 ("every faction has bad apples", but they want paying for it). The Unknown Faction is a few dozen men who never turn on each other: hiring them against one of their own is x1.75. Rows are the faction PlayerA hires, columns PlayerB's faction.
 
 **PlayerB's game relations:** on top of that table, how the hired faction gets on with PlayerB's faction in PlayerB's own game (which mod packs change) counts too: enemies x0.85, neutral x1, friends x1.25. PlayerB can switch this off, or change the numbers, in **Bounty prices**.
 
 | Hired \ PlayerB | Loner | Duty | Freedom | Clear Sky | Ecologist | Military | Bandit | Merc | Renegade | Monolith | Sin | Unknown |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| **Loners** | x2 | x1.35 | x1.35 | x1.35 | x2 | x1 | x1 | x1.35 | x1 | x1 | x1 | x1 |
-| **Duty** | x1.35 | x2 | x0.8 | x0.8 | x2 | x2 | x0.8 | x1 | x0.8 | x0.8 | x0.8 | x0.8 |
-| **Freedom** | x1.35 | x0.8 | x2 | x1.35 | x1.35 | x1 | x1.35 | x1.35 | x0.8 | x0.8 | x0.8 | x1 |
-| **Clear Sky** | x1.35 | x0.8 | x1.35 | x2 | x2 | x1 | x1 | x1.35 | x0.8 | x0.8 | x0.8 | x1 |
-| **Ecologists** | x2 | x2 | x2 | x2 | x2 | x2 | x1.35 | x1.35 | x1.35 | x1 | x1 | x1.5 |
-| **Military** | x0.8 | x2 | x0.8 | x0.8 | x2 | x2 | x0.8 | x0.8 | x0.8 | x0.8 | x0.8 | x0.8 |
-| **Bandits** | x0.8 | x0.8 | x1 | x1 | x0.8 | x0.8 | x2 | x1 | x2 | x1 | x1 | x1 |
-| **Mercenaries** | x1 | x1 | x1 | x1 | x1 | x1 | x1 | x2 | x1 | x1 | x1 | x1.1 |
-| **Renegades** | x0.8 | x0.8 | x0.8 | x0.8 | x0.8 | x0.8 | x2 | x1 | x2 | x1 | x1 | x1 |
-| **Monolith** | x0.8 | x0.8 | x0.8 | x0.8 | x0.8 | x0.8 | x0.8 | x0.8 | x0.8 | x2 | x1.5 | x0.8 |
-| **Sin** | x0.8 | x0.8 | x0.8 | x0.8 | x0.8 | x0.8 | x0.8 | x0.8 | x0.8 | x1.5 | x2 | x0.8 |
-| **Unknown Faction** | x1 | x1 | x1 | x1 | x1.5 | x1 | x1 | x1.1 | x1 | x0.8 | x0.8 | x3.5 |
+| **Loners** | x1.4 | x1 | x1 | x1 | x1.4 | x0.9 | x0.9 | x1 | x0.9 | x0.9 | x0.9 | x0.9 |
+| **Duty** | x1 | x1.4 | x0.85 | x0.85 | x1.4 | x1.4 | x0.85 | x0.9 | x0.85 | x0.85 | x0.85 | x0.85 |
+| **Freedom** | x1 | x0.85 | x1.4 | x1 | x1 | x0.9 | x1 | x1 | x0.85 | x0.85 | x0.85 | x0.9 |
+| **Clear Sky** | x1 | x0.85 | x1 | x1.4 | x1.4 | x0.9 | x0.9 | x1 | x0.85 | x0.85 | x0.85 | x0.9 |
+| **Ecologists** | x1.4 | x1.4 | x1.4 | x1.4 | x1.4 | x1.4 | x1 | x1 | x1 | x0.9 | x0.9 | x1.2 |
+| **Military** | x0.85 | x1.4 | x0.85 | x0.85 | x1.4 | x1.4 | x0.85 | x0.85 | x0.85 | x0.85 | x0.85 | x0.85 |
+| **Bandits** | x0.85 | x0.85 | x0.9 | x0.9 | x0.85 | x0.85 | x1.4 | x0.9 | x1.4 | x0.9 | x0.9 | x0.9 |
+| **Mercenaries** | x0.9 | x0.9 | x0.9 | x0.9 | x0.9 | x0.9 | x0.9 | x1.4 | x0.9 | x0.9 | x0.9 | x1 |
+| **Renegades** | x0.85 | x0.85 | x0.85 | x0.85 | x0.85 | x0.85 | x1.4 | x0.9 | x1.4 | x0.9 | x0.9 | x0.9 |
+| **Monolith** | x0.85 | x0.85 | x0.85 | x0.85 | x0.85 | x0.85 | x0.85 | x0.85 | x0.85 | x1.4 | x1.2 | x0.85 |
+| **Sin** | x0.85 | x0.85 | x0.85 | x0.85 | x0.85 | x0.85 | x0.85 | x0.85 | x0.85 | x1.2 | x1.4 | x0.85 |
+| **Unknown Faction** | x0.9 | x0.9 | x0.9 | x0.9 | x1.2 | x0.9 | x0.9 | x1 | x0.9 | x0.85 | x0.85 | x1.75 |
 
-**The squad:** Novice x1, Advanced x1.3, Veteran x1.7, Alpha x2.6.
+**The squad:** Novice x0.8, Advanced x1, Veteran x1.3, Alpha x1.8.
 
 **Overkill:** a squad above PlayerB's rank costs extra. The squad that matches is Novice for Novice and Trainee, Advanced for Experienced and Professional, Veteran for Veteran and Expert, and Alpha for Master and Legend. One step above is x1.25, two steps x1.5, three steps (Alpha on a Novice) x2. A squad at or below PlayerB's level adds nothing.
 
-**The map:** busy maps (Cordon, Garbage, Agroprom, Dark Valley, Army Warehouses, Yantar, Dead City, Jupiter, Pripyat, Rostok) x1.25, Wild Territory and Zaton x0.90, any other map x0.85, the Chernobyl NPP x0.75, underground x0.70. *Next map* is always priced at x0.85.
+**The map:** busy maps (Cordon, Garbage, Agroprom, Dark Valley, Army Warehouses, Yantar, Dead City, Jupiter, Pripyat, Rostok) x1.1, the Chernobyl NPP x0.9, underground x0.85, any other map x0.95. *Next map* is always priced at x0.95.
 
 **Size:** men divided by 4, so 4 men x1, 8 men x2, 20 men x5.
 
-**Follow:** x2.5.
+**Follow:** x1.6.
 
 **Example:** PlayerB is an Experienced Loner with a Neutral reputation in Cordon, and Duty is neutral towards Loners. PlayerA hires 8 Duty Veterans:
-30,000 x 3 (rank) x 1.15 (reputation) x 1.55 (Duty) x 1.35 (Duty on a Loner) x 1.7 (Veteran) x 1.25 (overkill, one step up) x 1.25 (Cordon) x 2 (8 men) = **1,150,548 RU**.
+40,000 x 0.8 (rank) x 1 (reputation) x 1.15 (Duty) x 1 (Duty on a Loner) x 1.3 (Veteran) x 1.25 (overkill, one step up) x 1.1 (Cordon) x 2 (8 men) = **131,560 RU**.
+
+**From cheap to dear**, all in Cordon with neutral game relations:
+
+| Squad | Price |
+|---|---|
+| 4 Bandit Novices after a Novice Loner | 11,968 RU |
+| 4 Mercenary Advanced after a Professional Loner | 43,560 RU |
+| 20 Unknown Faction Alphas with Follow after one of their own, a Legend with Excellent reputation | 9,757,440 RU |
 
 ## Being hunted (PlayerB)
 
@@ -172,7 +180,7 @@ Your rule profiles are kept in `bounty_rules.yml`, not in your own settings, so 
 | Pause after a squad is gone | 60 min | No new contracts for this long after a squad is wiped out or gives up. |
 | Refund after | 60 min | A squad that hasn't found you by then is called off and PlayerA gets the money back. |
 | Members per wave | 4 | The squad comes in waves this big (3 to 20). |
-| Base price | 30,000 RU | What the price starts from, before rank, faction, map and so on. **Price preview** next to it shows what squads would cost. |
+| Base price | 40,000 RU | What the price starts from, before rank, faction, map and so on. **Price preview** next to it shows what squads would cost. |
 
 ### Bounty prices
 
