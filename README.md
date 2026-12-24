@@ -21,6 +21,7 @@ Beyond basic chat, PySAIC adds deep gameplay integration—including **cross-mod
 | [Emissions and signal loss](docs/EMISSIONS_AND_SIGNAL.md) | Emissions shared between players, and what they do to your chat |
 | [Blocking](docs/BLOCKING.md) | Blocking players and words, and trying a block out first |
 | [Chat history](docs/CHAT_HISTORY.md) | Reading, searching and saving your old messages |
+| [Colors and themes](docs/COLORS.md) | Changing the app's colors, making and sharing themes |
 | [Writing your own messages](docs/CUSTOM_MESSAGES.md) | Your own death, travel and bounty texts, and names for places and maps |
 | [Servers and Twitch](docs/SERVERS.md) | Using your own server or channel, or your Twitch chat |
 
@@ -74,7 +75,7 @@ Beyond basic chat, PySAIC adds deep gameplay integration—including **cross-mod
   - How both work, with pictures: [Emissions and signal loss](docs/EMISSIONS_AND_SIGNAL.md).
 - **Customizable**
   - Change your nickname, avatar, color theme, font and much more in the options window, which has six pages: `Profile`, `Gameplay`, `Players`, `Chat history`, `Notifications` and `Appearance`. Use the **Search** box at the top to find a setting on any page.
-  - Create, pick and delete color themes, including faction colors and the chat history search colors.
+  - Create, pick and delete color themes, including faction colors and the chat history search colors: [Colors and themes](docs/COLORS.md).
 - **Custom Avatars / Profile Picture**
   - Create your own avatar with the avatar creator in `Options` -> `Profile`. Please note only you can see it.
 - **Block players and words**
