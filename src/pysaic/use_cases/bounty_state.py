@@ -46,6 +46,7 @@ CONTRACT_ID_PATTERN = re.compile(r"^[0-9A-Za-z_-]{1,32}$")
 MAP_RULES_PATTERN = re.compile(r"^(-|[a-z0-9_,:;&]{1,2000})$")
 MAX_NICK_LENGTH = 32
 MAX_USER_LENGTH = 64
+MAX_PDA_OWNER_LENGTH = 64
 MAX_STORED_CONTRACTS = 200
 
 
@@ -181,8 +182,9 @@ class BountyContract:
     reward_at: float = 0.0
     # only others killed it: I hear who paid, but get no money
     died_on_the_way: bool = False
-    # I opened its leader's PDA, so I know who paid
+    # I opened its leader's PDA, so I know who paid; the money comes from it
     pda_opened: bool = False
+    pda_owner: str = ""
     # it ended and I said /bounty ready: no pause after it any more
     pause_over: bool = False
 
@@ -249,6 +251,8 @@ class BountyContract:
             and isinstance(self.paid, bool)
             and isinstance(self.pause_over, bool)
             and isinstance(self.pda_opened, bool)
+            and isinstance(self.pda_owner, str)
+            and len(self.pda_owner) <= MAX_PDA_OWNER_LENGTH
             and isinstance(self.died_on_the_way, bool)
             and all(
                 type(getattr(self, name)) is int

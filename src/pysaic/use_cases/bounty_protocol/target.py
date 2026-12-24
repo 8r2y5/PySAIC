@@ -75,6 +75,7 @@ from pysaic.use_cases.bounty_rules import (
     save_profiles,
 )
 from pysaic.use_cases.bounty_state import (
+    MAX_PDA_OWNER_LENGTH,
     BountyContract,
     BountyContractStore,
     ContractStatus,
@@ -762,9 +763,13 @@ def handle_game_status(rest: str, state: State, config: Config) -> None:
     if contract is None:
         return
     if action == "PdaOpened":
-        # often after the last one died, when the contract is over already
         contract.pda_opened = True
+        contract.pda_owner = tail.partition("/")[2][:MAX_PDA_OWNER_LENGTH]
+        if contract.reward_at:
+            # the whole squad is dead: the money is on that PDA
+            contract.reward_at = time.time()
         store.save()
+        pay_due_rewards(state)
         return
     if not contract.is_open:
         if action in ("Spawned", "Alive", "Moved"):
@@ -899,8 +904,9 @@ PAYER_FACTIONS = [
 def pay_due_rewards(state: State) -> None:
     """Wiping out a squad earns its price; the sender paid it at accept. It
     comes a while later from a made-up stalker, with a message that names
-    who paid for the squad, unless I read that on its leader's PDA. When
-    only others killed the squad, just the message comes."""
+    who paid for the squad. Once I opened the leader's PDA it comes from
+    that PDA, without a message. When only others killed the squad, there
+    is no money, just the message."""
     if state.game_away_since is not None:
         return  # it would miss the message
     store = book(state).store
@@ -911,8 +917,9 @@ def pay_due_rewards(state: State) -> None:
         actor = f"actor_{random.choice(PAYER_FACTIONS)}"
         author = random_name_based_on_faction(actor)
         if not contract.died_on_the_way:
+            owner = contract.pda_owner
             sent = game_controller.add_money_to_user(
-                author,
+                f"{owner}'s PDA" if owner else author,
                 str(state.player.reputation),
                 str(state.player.rank),
                 str(contract.price),

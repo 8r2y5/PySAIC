@@ -2014,22 +2014,54 @@ def test_the_target_learns_who_paid_only_at_the_end(network):
     network.refund.assert_called_once()
 
 
-@pytest.mark.parametrize(
-    "lines", [("PdaOpened/{}", "Wiped/{}"), ("Wiped/{}", "PdaOpened/{}")]
-)
-def test_the_reward_comes_without_a_message_after_opening_the_pda(
-    network, lines
-):
+def test_opening_the_pda_of_a_dead_squad_pays_at_once(network):
     bounty(network, "Fox duty veteran")
     bounty(network, "confirm")
     contract = only_contract(network)
     network.game_news.clear()  # the sender's own line
-    for line in lines:
+    for line in ("Wiped/{}", "PdaOpened/{}/Petro Wolk", "PdaOpened/{}/Petro"):
         handle_game_status(
             line.format(contract.contract_id),
             state=network.target,
             config=network.target.test_config,
         )
+    pay_rewards(network)
+    network.refund.assert_called_once()  # opening it again pays nothing
+    assert network.refund.call_args.args[0] == "Petro Wolk's PDA"
+    assert network.refund.call_args.args[3] == str(contract.price)
+    assert network.game_news == []
+
+
+def test_the_pda_of_a_squad_killed_by_others_has_no_money(network):
+    bounty(network, "Fox duty veteran")
+    bounty(network, "confirm")
+    contract = only_contract(network)
+    network.game_news.clear()  # the sender's own line
+    for line in ("DiedOnTheWay/{}", "PdaOpened/{}/Petro Wolk"):
+        handle_game_status(
+            line.format(contract.contract_id),
+            state=network.target,
+            config=network.target.test_config,
+        )
+    pay_rewards(network)
+    network.refund.assert_not_called()
+    assert network.game_news == []
+
+
+def test_a_pda_opened_too_early_pays_when_the_squad_is_dead(network):
+    bounty(network, "Fox duty veteran")
+    bounty(network, "confirm")
+    contract = only_contract(network)
+    network.game_news.clear()  # the sender's own line
+    for line in ("PdaOpened/{}/Petro Wolk", "Wiped/{}"):
+        handle_game_status(
+            line.format(contract.contract_id),
+            state=network.target,
+            config=network.target.test_config,
+        )
+        target_module.pay_due_rewards(network.target)
+        # not at once: it would tell me that the last one is dead
+        network.refund.assert_not_called()
     # a new app reads it from the file
     network.target.bounty = BountyBook(
         store_path=network.target.bounty.store_path
@@ -2037,6 +2069,7 @@ def test_the_reward_comes_without_a_message_after_opening_the_pda(
     network.target.bounty.store.load()
     pay_rewards(network)
     network.refund.assert_called_once()
+    assert network.refund.call_args.args[0] == "Petro Wolk's PDA"
     assert network.game_news == []
 
 

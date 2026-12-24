@@ -198,7 +198,7 @@ def describe_status(rest: str) -> Optional[str]:
             return f"{label}: wave {args[1]} arrived ({args[2]} members)."
         case "Near" if len(args) == 1:
             return f"{label} is close to you."
-        case "PdaOpened" if len(args) == 1:
+        case "PdaOpened" if len(args) == 2:
             return f"{label}: you opened its leader's PDA."
         case "Alive" if len(args) == 3:
             return f"{label}: {args[1]} of {args[2]} left."

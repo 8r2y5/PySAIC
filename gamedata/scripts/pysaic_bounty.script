@@ -22,7 +22,7 @@
 --|   Bounty/Died/<contract>/<npc id>/<npc section>/<killer>/<cause>
 --|   Bounty/Killed/<contract>             (this squad killed the player: contract over)
 --|   Bounty/KilledByOther/<contract>      (another bounty squad did while this one was out: contract over too)
---|   Bounty/PdaOpened/<contract>          (the player read on the leader's PDA who paid)
+--|   Bounty/PdaOpened/<contract>/<leader's name>   (the player read on the leader's PDA who paid)
 --|   Bounty/Wiped/<contract>              (all dead, the player or their companions killed some)
 --|   Bounty/DiedOnTheWay/<contract>       (all dead, but only by others: no money for the player)
 --|   Bounty/Despawned/<contract>
@@ -1071,14 +1071,15 @@ local function patch_register_pda()
 	end
 end
 
--- Opening the leader's PDA shows who paid: PySAIC needn't tell it again
--- together with the money.
+-- Opening the leader's PDA shows who paid: PySAIC needn't tell it again, and
+-- the money comes from that PDA.
 local function patch_get_ui()
 	local get_ui = ui_pda_npc_tab and ui_pda_npc_tab.get_ui
 	if not get_ui then return end
 	ui_pda_npc_tab.get_ui = function(info)
 		if type(info) == "table" and info.bounty_contract then
-			pysaic_io.send("Bounty/PdaOpened/%s", info.bounty_contract)
+			local leader_name = info.contact.name:gsub("/", "_")
+			pysaic_io.send("Bounty/PdaOpened/%s/%s", info.bounty_contract, leader_name)
 		end
 		return get_ui(info)
 	end
