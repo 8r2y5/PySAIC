@@ -719,19 +719,40 @@ def _sender_nick_now(state: State, contract: BountyContract):
     return None
 
 
+def _tell_sender(state: State, contract: BountyContract, status: str):
+    _send(
+        state,
+        _sender_nick_now(state, contract) or contract.sender_nick,
+        Action.status,
+        contract.contract_id,
+        status,
+    )
+
+
+# refunds sent at once: apps that never answer REFUNDED can't hold up my chat
+MAX_REFUNDS_AT_ONCE = 3
+
+
 def send_due_refunds(state: State):
     """Refunds go out when the sender is online, and again every minute
     until their app says it got it (REFUNDED)."""
     bounty_book = book(state)
     now = time.time()
-    for contract in bounty_book.store.refunds_due():
-        sent_at = bounty_book.refund_sent_at.get(contract.contract_id, 0)
-        if now - sent_at < REFUND_RETRY_SECONDS:
+    sent_at = bounty_book.refund_sent_at
+    sent = 0
+    for contract in sorted(
+        bounty_book.store.refunds_due(),
+        key=lambda contract: sent_at.get(contract.contract_id, 0),
+    ):
+        if sent == MAX_REFUNDS_AT_ONCE:
+            return
+        if now - sent_at.get(contract.contract_id, 0) < REFUND_RETRY_SECONDS:
             continue
         nick = _sender_nick_now(state, contract)
         if nick is None:
             continue
-        bounty_book.refund_sent_at[contract.contract_id] = now
+        sent += 1
+        sent_at[contract.contract_id] = now
         _send(
             state,
             nick,
@@ -773,6 +794,9 @@ def handle_game_status(rest: str, state: State, config: Config) -> None:
         pay_due_rewards(state)
         return
     if not contract.is_open:
+        if action == "Despawned":
+            # a mod revived me without a load, and the squad has left
+            tell_death_news(state)
         if action in ("Spawned", "Alive", "Moved"):
             # refunded or over while the game was away: call it off there
             game_controller.send_bounty_line_to_game(
@@ -787,13 +811,10 @@ def handle_game_status(rest: str, state: State, config: Config) -> None:
             if first_wave:
                 # again after each Follow move, naming the new map
                 _send_pda_notes(state, contract, moved=not first_spawn)
-                _send(
-                    state,
-                    contract.sender_nick,
-                    Action.status,
-                    contract_id,
-                    "spawned",
-                )
+                _tell_sender(state, contract, "spawned")
+        case "Alive":
+            # its Spawned is lost when I was AFK: no refund any more
+            store.mark_spawned(contract_id)
         case "Near":
             _announce_squad(state, contract)
         case "Wiped" | "DiedOnTheWay" | "Despawned":
@@ -807,11 +828,9 @@ def handle_game_status(rest: str, state: State, config: Config) -> None:
                 )
             store.set_status(contract_id, ContractStatus.finished)
             book(state).informants.pop(contract_id, None)
-            _send(
+            _tell_sender(
                 state,
-                contract.sender_nick,
-                Action.status,
-                contract_id,
+                contract,
                 (
                     "died_on_the_way"
                     if contract.died_on_the_way
@@ -833,13 +852,7 @@ def handle_game_status(rest: str, state: State, config: Config) -> None:
                 f"They got you. {contract.sender_nick} paid for that squad.",
             )
             book(state).informants.pop(contract_id, None)
-            _send(
-                state,
-                contract.sender_nick,
-                Action.status,
-                contract_id,
-                "killed",
-            )
+            _tell_sender(state, contract, "killed")
         case "KilledByOther":
             # it was out when somebody or something else got me, so it's over
             # as well
@@ -851,13 +864,7 @@ def handle_game_status(rest: str, state: State, config: Config) -> None:
                 f"{contract.sender_nick} paid for our squad.",
             )
             book(state).informants.pop(contract_id, None)
-            _send(
-                state,
-                contract.sender_nick,
-                Action.status,
-                contract_id,
-                "killed_by_other",
-            )
+            _tell_sender(state, contract, "killed_by_other")
 
 
 def _send_pda_notes(
@@ -948,7 +955,6 @@ def pay_due_rewards(state: State) -> None:
 # money and who paid after the last hunter died
 ARRIVAL_DELAY_SECONDS = (30, 60)
 PAYOUT_DELAY_SECONDS = (90, 180)
-REVIVED_AFTER_SECONDS = 60
 
 
 def _later(seconds: float, callback, *args):
@@ -1005,12 +1011,11 @@ def _squad_news(state: State, contract: BountyContract, text: str):
 def _tell_after_load(state: State, contract: BountyContract, text: str):
     """Nobody has time to read who paid on the death screen, so it's told
     after the save is loaded. Some mods revive the player without a load:
-    then it comes after a while."""
+    then it comes when the game says that the squad has left."""
     book(state).death_news.append(
         f"{_informant(state, contract)}{START_OF_ACTOR_CHARACTER}"
         f"actor_{contract.faction}{END_OF_ACTOR_CHARACTER}{text}"
     )
-    _later(REVIVED_AFTER_SECONDS, tell_death_news, state)
 
 
 def tell_death_news(state: State):
@@ -1038,10 +1043,13 @@ def expire_contracts(state: State, config: Config) -> None:
     for contract in list(store.open_contracts()):
         if not contract.paid:
             if now - contract.created_at > PAY_SECONDS:
-                # the sender's app never said it paid: no squad, no refund
+                # the sender's app never said it paid: no squad. If it did
+                # pay and PAID was lost, it takes the money back.
                 logger.info("Bounty %s never paid", contract.contract_id)
                 store.set_status(
-                    contract.contract_id, ContractStatus.cancelled
+                    contract.contract_id,
+                    ContractStatus.cancelled,
+                    refund_due=True,
                 )
             continue
         if contract.follow:

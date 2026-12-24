@@ -119,7 +119,7 @@ REFUSALS = (
 USAGE = (
     "Usage: /bounty <nick> opens the Place Bounty window in game, or "
     "/bounty <nick> <faction> <novice|advanced|veteran|alpha> "
-    "[size 1-20] [current|next|map:<map>] [follow], then /bounty confirm "
+    "[size 1-20] [current|next|area:<name>] [follow], then /bounty confirm "
     "or /bounty cancel. /bounty ready ends the pause after a squad that "
     "came for you"
 )
@@ -467,12 +467,12 @@ def _map_name(map_id: str) -> str:
 def _mode_text(mode: LocationMode, map_id: str, follow: bool) -> str:
     match mode:
         case LocationMode.next_map:
-            where = "waiting on their next map"
+            where = "waiting where they go next"
         case LocationMode.specific_map:
             where = f"waiting for them in {_map_name(map_id)}"
         case _:
-            where = "on their current map"
-    return f"{where}, then following them across maps" if follow else where
+            where = "where they are now"
+    return f"{where}, then following them across the Zone" if follow else where
 
 
 def flavour_line(faction: str, target: str, map_id: str) -> Optional[str]:

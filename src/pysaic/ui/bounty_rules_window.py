@@ -63,7 +63,7 @@ from pysaic.use_cases.bounty_rules import (
 LIST_ROWS = 5
 
 FIELD_NAMES = {
-    RuleField.map: "Map",
+    RuleField.map: "Area",
     RuleField.squad: "Squad",
     RuleField.faction: "Faction",
     RuleField.size: "Squad size",
@@ -91,7 +91,7 @@ SETTING_NAMES = {
     "cooldown_minutes": "Pause after a squad is gone (minutes)",
     "ttl_minutes": "Refund a squad that can't find me after (minutes)",
     "wave_size": "Members per wave (the squad comes in waves this big)",
-    "base_price": "Base price (RU, before rank, faction, map and so on)",
+    "base_price": "Base price (RU, before rank, faction, area and so on)",
 }
 JOIN_NAMES = ("and", "or")
 STEPS = {

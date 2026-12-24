@@ -33,7 +33,8 @@ sending a squad, the sender's own opt-in, rules and prices are watched for
 Default prices, opt-in or not, whatever their rank (bounty_penalty.py).
 
 Payment and refunds are confirmed: the target sends the squad to its game
-only after PAID (none within 60 s: dropped, no squad), and resends a REFUND
+only after PAID (none within 60 s: no squad, and a REFUND in case PAID got
+lost; an app that never paid just answers REFUNDED), and resends a REFUND
 every minute, to whatever nick the sender's IRC user has now, until that
 IRC user answers REFUNDED. The sender knows the target by its IRC user
 too, so a nick change on either side loses nothing.

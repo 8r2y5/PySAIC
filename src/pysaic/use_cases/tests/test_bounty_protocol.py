@@ -26,6 +26,7 @@ from pysaic.enums import LocationEnum, RankEnum, ReputationEnum
 from pysaic.script_reader import handlers
 from pysaic.state import State
 from pysaic.use_cases import bounty_protocol as protocol
+from pysaic.use_cases import game as game_module
 from pysaic.use_cases.bounty_penalty import (
     punished,
     settings_fingerprint,
@@ -787,6 +788,7 @@ def contract_from(network, nick, params):
         ("next follow", "next", "l01_escape", 1),
         ("map:Yantar", "map", "l08_yantar", 0),
         ("map:Yantar follow", "map", "l08_yantar", 1),
+        ("area:Yantar", "map", "l08_yantar", 0),
         ("map:l02_garbage", "map", "l02_garbage", 0),
     ],
 )
@@ -1742,7 +1744,7 @@ def test_no_squad_before_the_sender_says_it_paid(network, monkeypatch):
         state=network.target, config=network.target.test_config
     )
     assert contract.status == ContractStatus.cancelled
-    assert not contract.refund_due  # never paid, nothing to give back
+    assert contract.refund_due  # in case they paid and PAID got lost
     # a late PAID changes nothing
     handle_incoming_ctcp(
         SENDER,
@@ -1885,6 +1887,7 @@ def test_a_kill_ends_the_contract(network):
         config=network.target.test_config,
     )
     assert network.notices == []  # nothing from PySAIC for the target
+    target_module.tell_death_news(network.target)  # the save is loaded
     assert network.local_chat == [
         "Petro of actor_dolg☻actor_dolg☺"
         "They got you. Wolf paid for that squad."
@@ -1953,6 +1956,7 @@ def test_a_squad_that_came_second_is_over_too(network):
     )
     assert contract.status == ContractStatus.finished
     assert not contract.refund_due and not contract.reward_at
+    target_module.tell_death_news(network.target)  # the save is loaded
     assert network.local_chat == [
         "Petro of actor_dolg☻actor_dolg☺"
         "Someone else got you first. Wolf paid for our squad."
@@ -1965,21 +1969,25 @@ def test_a_squad_that_came_second_is_over_too(network):
     network.refund.assert_not_called()
 
 
-def test_who_paid_is_told_once_after_the_save_is_loaded(network):
+@pytest.mark.parametrize("revived", [False, True])
+def test_who_paid_is_told_once_after_the_save_is_loaded(network, revived):
     bounty(network, "Fox duty veteran")
     bounty(network, "confirm")
-    with patch.object(target_module, "_later") as later:
+    contract = only_contract(network)
+    handle_game_status(
+        f"Killed/{contract.contract_id}",
+        state=network.target,
+        config=network.target.test_config,
+    )
+    assert network.local_chat == []  # I'm on the death screen
+    if revived:  # by a mod, without a load: the squad leaves a bit later
         handle_game_status(
-            f"Killed/{only_contract(network).contract_id}",
+            f"Despawned/{contract.contract_id}",
             state=network.target,
             config=network.target.test_config,
         )
-    assert network.local_chat == []  # I'm on the death screen
+        assert len(network.local_chat) == 1
     target_module.tell_death_news(network.target)  # the game is back
-    assert len(network.local_chat) == 1
-    # a mod that revives me without a load gets it from the timer instead
-    _, callback, state = later.call_args.args
-    callback(state)
     assert len(network.local_chat) == 1
 
 
@@ -2251,3 +2259,135 @@ def test_squad_status_lines_are_for_debug_only(network, debug):
             )
         )
     assert queue.put.await_count == int(debug)
+
+
+def lose_the_payment(network):
+    """My app paid, but PAID never reached the target."""
+    bounty(network, "Fox duty veteran")
+    handle_bounty_command(
+        "confirm", state=network.sender, config=network.sender.test_config
+    )
+    confirm = network.outgoing.pop()
+    for author, state, content in (
+        (SENDER, network.target, confirm.content.strip("\x01")),
+        (TARGET, network.sender, None),
+    ):
+        handle_incoming_ctcp(
+            author,
+            content or network.outgoing.pop().content.strip("\x01"),
+            state=state,
+            config=state.test_config,
+        )
+    assert "PAID" in network.outgoing.pop().content
+    return only_contract(network)
+
+
+def test_money_comes_back_when_the_target_never_heard_i_paid(
+    network, monkeypatch
+):
+    contract = lose_the_payment(network)
+    assert contract.contract_id in network.sender.bounty.paid
+    later = contract.created_at + common.PAY_SECONDS + 1
+    monkeypatch.setattr(time, "time", lambda: later)
+    protocol.expire_contracts(
+        state=network.target, config=network.target.test_config
+    )
+    protocol.send_due_refunds(network.target)
+    network.deliver("Fox")
+    network.refund.assert_called_once()
+    assert not contract.refund_due  # REFUNDED came back
+
+
+def test_nobody_is_refunded_money_they_never_paid(network, monkeypatch):
+    contract = lose_the_payment(network)
+    network.sender.bounty.paid.clear()
+    later = contract.created_at + common.PAY_SECONDS + 1
+    monkeypatch.setattr(time, "time", lambda: later)
+    protocol.expire_contracts(
+        state=network.target, config=network.target.test_config
+    )
+    protocol.send_due_refunds(network.target)
+    network.deliver("Fox")
+    network.refund.assert_not_called()
+    assert not contract.refund_due
+
+
+def test_unanswered_refunds_cannot_fill_my_chat_line(network):
+    network.target.test_config.bounty_rule_profiles["Open"]["settings"] = {
+        "max_hunters": 60
+    }
+    for number in range(10):
+        contract = contract_from(
+            network, f"Flood{number}", "dolg/novice/1/current/-/0"
+        )
+        network.target.chat_users[f"Flood{number}"] = ChatUser(
+            f"Flood{number}"
+        )
+        network.target.bounty.store.set_status(
+            contract.contract_id, ContractStatus.cancelled, refund_due=True
+        )
+    network.outgoing.clear()
+    asked = set()
+    for _ in range(4):
+        protocol.send_due_refunds(network.target)
+        assert len(network.outgoing) <= target_module.MAX_REFUNDS_AT_ONCE
+        asked |= {ctcp.target for ctcp in network.outgoing}
+        network.outgoing.clear()
+    assert len(asked) == 10  # everyone gets a turn
+
+
+def test_i_must_still_have_the_money_when_it_is_accepted(network):
+    bounty(network, "Fox duty veteran")
+    handle_bounty_command(
+        "confirm", state=network.sender, config=network.sender.test_config
+    )
+    network.sender.player.money = 5  # spent since I confirmed
+    network.deliver("Wolf")
+    network.pay.assert_not_called()
+    assert network.sender.bounty.paid == {}
+    assert not list(network.target.bounty.store.open_contracts())
+
+
+def test_news_reach_a_sender_who_changed_nick(network):
+    bounty(network, "Fox duty veteran")
+    bounty(network, "confirm")
+    contract = only_contract(network)
+    del network.target.chat_users["Wolf"]
+    network.target.chat_users["Timber"] = ChatUser(
+        "Timber", irc_user=IrcUser("Timber", "wolfpc", "1.1.1.1")
+    )
+    handle_game_status(
+        f"Wiped/{contract.contract_id}",
+        state=network.target,
+        config=network.target.test_config,
+    )
+    assert [ctcp.target for ctcp in network.outgoing] == ["Timber"]
+
+
+def test_no_refund_for_a_squad_that_arrived_while_i_was_afk(
+    network, monkeypatch
+):
+    bounty(network, "Fox duty veteran")
+    bounty(network, "confirm")
+    contract = only_contract(network)
+    # Spawned was lost, the game only says again who is still alive
+    handle_game_status(
+        f"Alive/{contract.contract_id}/3/4",
+        state=network.target,
+        config=network.target.test_config,
+    )
+    later = contract.created_at + 61 * 60
+    monkeypatch.setattr(time, "time", lambda: later)
+    protocol.expire_contracts(
+        state=network.target, config=network.target.test_config
+    )
+    assert contract.is_open and not contract.refund_due
+
+
+def test_a_death_report_does_not_hold_up_the_game_lines(network, monkeypatch):
+    monkeypatch.setattr(game_module, "randint", lambda low, high: 30)
+    death = game_module.PlayerDiedUseCase(
+        Mock(death_reports=True), Mock(), AsyncMock(), AsyncMock()
+    )
+    with patch.object(game_module, "DeathMessageUseCase"):
+        asyncio.run(asyncio.wait_for(death.execute(network.target), 1))

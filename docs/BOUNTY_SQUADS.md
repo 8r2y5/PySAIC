@@ -38,8 +38,8 @@ sequenceDiagram
 
 | Option | What it does |
 |---|---|
-| **Where** | *Current map*: wherever PlayerB is when the squad's turn comes. *Next map*: an ambush at the entrance, 90 seconds after PlayerB arrives on the next map. *Map*: the squad waits until PlayerB goes to the map you pick. |
-| **Follow** | The squad keeps hunting PlayerB across maps until it is wiped out or gets them. Costs 2.5 times as much and is never refunded. |
+| **Where** | *Where they are now*: wherever PlayerB is when the squad's turn comes. *Where they go next*: an ambush at the entrance, 90 seconds after PlayerB arrives in the next area. *Ambush in a chosen area*: the squad waits until PlayerB goes to the area you pick. |
+| **Follow** | The squad keeps hunting PlayerB across the Zone until it is wiped out or gets them. Costs 1.6 times as much, and there is no refund for a squad that never finds PlayerB. Without Follow the squad goes after PlayerB to one more area, once. |
 | **Faction** | Who you hire. How the faction feels about PlayerB changes the price; hiring PlayerB's own faction costs double. |
 | **Squad** | Novice, Advanced, Veteran or Alpha. A squad far above PlayerB's rank costs extra (up to double). |
 | **Size** | 1 to 20 men, as far as both players' rules allow (see [Fair by default](#fair-by-default)). |
@@ -53,9 +53,9 @@ The price is worked out from these, see [The price](#the-price) below. PlayerA n
 ```mermaid
 flowchart TD
     A[Contract accepted, PlayerA has paid] --> W{Where?}
-    W -- Current map --> C[Squad comes to the map<br/>PlayerB is on when its<br/> turn comes]
-    W -- Next map --> N[Waits for PlayerB to change map,<br/>ambush at the entrance<br/> 90 s later]
-    W -- Map --> M[Waits until PlayerB<br/>goes to that map]
+    W -- Where they are now --> C[Squad comes to the area<br/>PlayerB is in when its<br/> turn comes]
+    W -- Where they go next --> N[Waits for PlayerB to move on,<br/>ambush at the entrance<br/> 90 s later]
+    W -- Chosen area --> M[Waits until PlayerB<br/>goes there]
     C --> H
     N --> H
     M --> H
@@ -64,9 +64,11 @@ flowchart TD
     O -- PlayerB kills the whole squad --> RW[PlayerB gets the bounty]
     O -- Others kill the whole squad --> DW[Contract over,<br/>nobody gets the money]
     O -- The squad kills PlayerB --> K[Contract over,<br/>no refund]
-    O -- PlayerB changes map --> F{Follow?}
+    O -- PlayerB leaves the area --> F{Follow?}
     F -- yes --> FM[Survivors follow,<br/>plus one reinforcement] --> H
-    F -- no --> G[Squad gives up,<br/>no refund]
+    F -- no --> F1{First time?}
+    F1 -- yes --> FO[Survivors come along] --> H
+    F1 -- no --> G[Squad gives up,<br/>no refund]
     O -- 30 minutes pass, no Follow --> G
 ```
 
@@ -125,7 +127,7 @@ PlayerB's game works out the price by multiplying the **base price** (40,000 RU 
 
 **Overkill:** a squad above PlayerB's rank costs extra. The squad that matches is Novice for Novice and Trainee, Advanced for Experienced and Professional, Veteran for Veteran and Expert, and Alpha for Master and Legend. One step above is x1.25, two steps x1.5, three steps (Alpha on a Novice) x2. A squad at or below PlayerB's level adds nothing.
 
-**The map:** busy maps (Cordon, Garbage, Agroprom, Dark Valley, Army Warehouses, Yantar, Dead City, Jupiter, Pripyat, Rostok) x1.1, the Chernobyl NPP x0.9, underground x0.85, any other map x0.95. *Next map* is always priced at x0.95.
+**The area:** busy areas (Cordon, Garbage, Agroprom, Dark Valley, Army Warehouses, Yantar, Dead City, Jupiter, Pripyat, Rostok) x1.1, the Chernobyl NPP x0.9, underground x0.85, any other area x0.95. *Where they go next* is always priced at x0.95.
 
 **Size:** numbers decide a fight, so every extra man costs more than the one before. Up to 4 men it's simply men divided by 4.
 
@@ -193,7 +195,7 @@ In your own profile you decide: let in more, or fewer. Just remember it works bo
 
 #### Your own rules
 
-- A rule is **Refuse when** or **Accept when** plus lines like "Map is Jupiter" or "Squad is Alpha", joined with **and** / **or** ("and" is read first). Lines can check the map, squad, faction, size (more or less than), follow, your rank and your reputation.
+- A rule is **Refuse when** or **Accept when** plus lines like "Area is Jupiter" or "Squad is Alpha", joined with **and** / **or** ("and" is read first). Lines can check the area, squad, faction, size (more or less than), follow, your rank and your reputation.
 - The first true rule decides. If none is, **Everything else** decides.
 - **Blocked players** never get a squad through. **Who can attack**, if not empty, lets only those players send squads. Both pick players from your chat history and match their nick, user and IP.
 
@@ -209,11 +211,11 @@ Your rule profiles are kept in `bounty_rules.yml`, not in your own settings, so 
 | Pause after a squad is gone | 60 min | No new contracts for this long after a squad is wiped out, gets you or gives up. Want the next one sooner? Type `/bounty ready` to end the pause. It does nothing to squads that are still after you. |
 | Refund after | 60 min | A squad that hasn't found you by then is called off and PlayerA gets the money back. |
 | Members per wave | 4 | The squad comes in waves this big (3 to 20). |
-| Base price | 40,000 RU | What the price starts from, before rank, faction, map and so on. **Price preview** next to it shows what squads would cost. |
+| Base price | 40,000 RU | What the price starts from, before rank, faction, area and so on. **Price preview** next to it shows what squads would cost. |
 
 ### Bounty prices
 
-Press **Bounty prices** under the tick, or **Price preview** next to a base price. At the top a preview shows what a squad after you would cost: pick the squad, its size, the map and Follow, and see the price and every step. Your rank, reputation and faction come from your game.
+Press **Bounty prices** under the tick, or **Price preview** next to a base price. At the top a preview shows what a squad after you would cost: pick the squad, its size, the area and Follow, and see the price and every step. Your rank, reputation and faction come from your game.
 
 Below it are all the multipliers from [The price](#the-price) and the price cap. **Default** can't be changed; press **New** for your own copy. Each multiplier can be x0.10 to x10 (rank up to x100) and the cap can only be lowered. They only set what squads sent after *you* cost: PlayerA always sees the full price before paying.
 
@@ -226,7 +228,8 @@ Each profile is a small file in the `bounty_prices` folder, named after the prof
 - A squad spawns a few hundred metres away, never inside a base, and its waves set off together from different directions.
 - It heads straight for you and fights anything hostile on the way, but it doesn't stop to chase far-off mutants.
 - Squads never come during an emission or psy storm; they wait until it's over. Members killed by the storm itself are replaced.
-- A squad that hasn't got you after 30 minutes gives up (Follow squads never do).
+- Leave the area and the squad comes after you, but only once: the hunters still alive turn up in the next one a bit later. Leave that one too and they give up. Follow squads never stop, and one more man joins them in every area. In an area your rules close (Rostok by default) they wait until you come out.
+- A squad that hasn't got you after 30 minutes gives up, both areas together (Follow squads never do).
 - Once you die, the contracts of all squads that are out after you are over, Follow or not. It doesn't matter what killed you. A finished squad never comes back, even if you load a save made while it was hunting you. Squads that haven't arrived yet still come. A squad that is still after you finds you again after a load, even in a save from before it arrived.
 - Each faction has its own short line about the contract: PlayerA sees it when the contract is accepted, PlayerB 30 to 60 seconds after the first hunter got within 150 m.
 - PlayerB hears about the squad in game from a stalker of the hired faction, never from PySAIC, and only learns who paid for it from the leader's PDA or at the end: when PlayerB dies (a stalker tells it in the chat once the save is loaded, and only PlayerB sees it), or a while after the whole squad is dead. When the squad gets PlayerB, PlayerA is told so too. Everyone else whose squad was out at that moment is told that somebody else got PlayerB first, with no refund. Nobody gets money for that, it's just for fun.
@@ -234,7 +237,7 @@ Each profile is a small file in the `bounty_prices` folder, named after the prof
   ![A loner tells brzys in the chat that some loners in Dark Valley are looking for them](bounty_message_preview.png)
 
 - The members stay with their leader, who waits for them when they fall too far behind.
-- The leader of each wave carries a PDA about the contract that names who paid and who is hunted ("I got info from PlayerA: PlayerB is heading towards Yantar. Get them around Yantar, and don't follow them anywhere else."). Loot it and you know who sent them. Like death messages, the notes are put together from pieces that fit the hired faction, how it feels about PlayerB, the squad's tier and the order (wait on this map, the next one or a chosen one, follow or not). Add your own lines to the `bounty_*.xml` files in PySAIC's `res` folder (`%APPDATA%\PySAIC\res`); each file says what goes in it, and updates keep files you edited.
+- The leader of each wave carries a PDA about the contract that names who paid and who is hunted ("I got info from PlayerA: PlayerB is heading towards Yantar. Get them around Yantar, and don't chase them across the whole Zone."). Loot it and you know who sent them. Like death messages, the notes are put together from pieces that fit the hired faction, how it feels about PlayerB, the squad's tier and the order (get them here, in the next area or in a chosen one, follow or not). Add your own lines to the `bounty_*.xml` files in PySAIC's `res` folder (`%APPDATA%\PySAIC\res`); each file says what goes in it, and updates keep files you edited.
 
   ![A contract on a dead Duty squad leader's PDA: Kovboy paid, brzys is hunted](bounty_message_pda.png)
 

@@ -302,7 +302,8 @@ class BountyContractStore:
         os.replace(temporary, self.path)
 
     def _prune(self) -> None:
-        # keep every open contract, drop the oldest closed ones
+        # keep every open contract, drop the oldest closed ones; those with
+        # paid money on its way to somebody go last
         excess = len(self._contracts) - MAX_STORED_CONTRACTS
         if excess <= 0:
             return
@@ -312,7 +313,11 @@ class BountyContractStore:
                 for contract in self._contracts.values()
                 if not contract.is_open
             ),
-            key=lambda contract: contract.updated_at,
+            key=lambda contract: (
+                contract.paid
+                and (contract.refund_due or contract.reward_at > 0),
+                contract.updated_at,
+            ),
         )
         for contract in closed[:excess]:
             del self._contracts[contract.contract_id]

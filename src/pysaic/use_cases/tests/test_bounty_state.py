@@ -225,3 +225,20 @@ def test_a_contract_saved_with_the_old_limit_still_loads():
     )
     saved = {**contract.to_json(), "max_contracts": 3}
     assert BountyContract.from_json(saved) == contract
+
+
+def test_prune_drops_money_still_owed_last(tmp_path, monkeypatch):
+    # room for the two and the one being added
+    monkeypatch.setattr(bounty_state, "MAX_STORED_CONTRACTS", 3)
+    store = BountyContractStore(tmp_path / "contracts.json")
+    store.add(contract(contract_id="refund", paid=True))
+    store.set_status("refund", ContractStatus.cancelled, refund_due=True)
+    store.add(contract(contract_id="reward", paid=True))
+    store.get("reward").reward_at = 5.0
+    store.set_status("reward", ContractStatus.finished)
+    for index in range(3):  # confirmed, never paid
+        store.add(contract(contract_id=f"unpaid{index}", paid=False))
+        store.set_status(
+            f"unpaid{index}", ContractStatus.cancelled, refund_due=True
+        )
+    assert store.get("refund") and store.get("reward")

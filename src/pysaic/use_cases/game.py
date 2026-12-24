@@ -113,7 +113,8 @@ class PlayerDiedUseCase:
         await self.incoming_queue.put(
             IncomingEvent.create_game_event(GameEvents.AFK, "death message")
         )
-        await send_later()
+        # not awaited: lines from the game are handled one after another
+        keep_task_reference(asyncio.create_task(send_later()))
 
 
 class GameHandshakeUseCase:

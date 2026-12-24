@@ -162,7 +162,7 @@
 		<text>Где</text>
 	</string>
 	<string id="pysaic_bounty_map">
-		<text>Локация</text>
+		<text>Место</text>
 	</string>
 	<string id="pysaic_bounty_follow">
 		<text>Преследовать</text>
@@ -177,19 +177,19 @@
 		<text>Численность</text>
 	</string>
 	<string id="pysaic_bounty_mode_current">
-		<text>Текущая локация</text>
+		<text>Там, где цель сейчас</text>
 	</string>
 	<string id="pysaic_bounty_mode_next">
-		<text>Следующая локация</text>
+		<text>Там, куда цель пойдёт</text>
 	</string>
 	<string id="pysaic_bounty_mode_map">
-		<text>Выбранная локация</text>
+		<text>Засада в выбранном месте</text>
 	</string>
 	<string id="pysaic_bounty_follow_no">
-		<text>Нет</text>
+		<text>Только до следующего места</text>
 	</string>
 	<string id="pysaic_bounty_follow_yes">
-		<text>Да, по всем локациям</text>
+		<text>По всей Зоне</text>
 	</string>
 	<string id="pysaic_bounty_faction_stalker">
 		<text>Одиночки</text>
@@ -252,7 +252,7 @@
 		<text>Отряд</text>
 	</string>
 	<string id="pysaic_bounty_part_map">
-		<text>Локация</text>
+		<text>Место</text>
 	</string>
 	<string id="pysaic_bounty_part_standing">
 		<text>Отношения</text>

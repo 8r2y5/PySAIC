@@ -158,10 +158,10 @@ def _open_dialog(target: str, state: State, config: Config):
 
 
 def _parse_mode(word: str):
-    """current|next|map:<map> -> (mode, map id) or None."""
+    """current|next|area:<name> (or map:<name>) -> (mode, map id) or None."""
     lowered = word.lower()
-    if lowered.startswith("map:"):
-        map_id = resolve_map(word[4:])
+    if lowered.startswith(("area:", "map:")):
+        map_id = resolve_map(word.partition(":")[2])
         return (LocationMode.specific_map, map_id) if map_id else None
     try:
         mode = LocationMode(lowered)
@@ -205,8 +205,8 @@ def _request_quote(
         parsed = _parse_mode(word)
         if parsed is None:
             _info(
-                f"Unknown where: {word}. Use current, next or map:<map>, "
-                "and follow if they should chase across maps."
+                f"Unknown where: {word}. Use current, next or area:<name>, "
+                "and follow if they should chase across the Zone."
             )
             return
         mode, map_id = parsed
@@ -222,7 +222,7 @@ def _request_quote(
         _info(
             "You can only send a squad that your own bounty rules would let "
             "come after you, here and now. Try fewer or weaker men, or "
-            "ask from another map."
+            "ask from another area."
         )
         return
     request = SentRequest(
@@ -358,6 +358,10 @@ def _sender_accepted(
     ):
         return
     bounty_book.sent = None
+    if not state.money_enough(request.price):
+        _send(state, request.target, Action.cancel, contract_id)
+        _info(f"Bounty cancelled: you don't have {request.price:,} RU.")
+        return
     paid = game_controller.remove_money_from_player(
         state.player, request.target, str(request.price)
     )

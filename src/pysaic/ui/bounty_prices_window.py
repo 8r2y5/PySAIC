@@ -58,11 +58,11 @@ from pysaic.use_cases.bounty_rules import SETTING_LIMITS
 RANKS = [rank for rank in RankEnum if rank != RankEnum.unknown]
 REPUTATIONS = [item for item in ReputationEnum if item.name != "unknown"]
 MAP_NAMES = {
-    MapGroup.populated: "Busy maps (Cordon, Garbage, Yantar, Rostok...)",
+    MapGroup.populated: "Busy areas (Cordon, Garbage, Yantar, Rostok...)",
     MapGroup.underground: "Underground",
     MapGroup.power_plant: "Chernobyl NPP",
     MapGroup.quiet: "Zaton, Wild Territory",
-    MapGroup.other: "Any other map, and Next map",
+    MapGroup.other: "Any other area, and Where they go next",
 }
 # a map of each group, for the preview
 MAP_EXAMPLES = {
@@ -294,7 +294,7 @@ class BountyPricesWindow(ProfileWindow):
             box, 1, MAX_SIZE, 1, self.size, self.update_preview
         )
         self.size_box.pack(anchor="w", padx=(16, 0), pady=(0, 4))
-        self._menu(box, "Map", "map", list(MAP_NAMES.values()))
+        self._menu(box, "Area", "map", list(MAP_NAMES.values()))
         self._menu(box, "Follow", "follow", [NO, YES])
         self._menu(
             box,
@@ -381,7 +381,7 @@ class BountyPricesWindow(ProfileWindow):
             ],
         )
         self._section(
-            "Map",
+            "Area",
             [
                 (MAP_NAMES[key], ("map", str(key)), value)
                 for key, value in tables.maps.items()
@@ -395,7 +395,7 @@ class BountyPricesWindow(ProfileWindow):
             ],
         )
         self._section(
-            "Follow (the squad chases me across maps)",
+            "Follow (the squad chases me across the Zone)",
             [("Follow", ("follow",), tables.follow)],
         )
         self._build_relations(tables)

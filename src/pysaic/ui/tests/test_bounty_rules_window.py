@@ -158,10 +158,10 @@ def test_everything_else_can_refuse(root):
 
 def test_or_between_lines(root):
     config, window = _mine(root)
-    draft = window.drafts[0]  # Squad is Alpha and Map is Cordon
+    draft = window.drafts[0]  # Squad is Alpha and Area is Cordon
     window._set_join(draft.conditions[1], "or")
     rule = active_profile(config).rules[0]
-    assert describe(rule) == "Refuse when Squad is Alpha or Map is Cordon"
+    assert describe(rule) == "Refuse when Squad is Alpha or Area is Cordon"
     assert len(rule.groups) == 2
 
 

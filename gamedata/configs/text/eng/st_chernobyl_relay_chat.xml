@@ -284,7 +284,7 @@
 		<text>Where</text>
 	</string>
 	<string id="pysaic_bounty_map">
-		<text>Map</text>
+		<text>Area</text>
 	</string>
 	<string id="pysaic_bounty_follow">
 		<text>Follow</text>
@@ -299,19 +299,19 @@
 		<text>Size</text>
 	</string>
 	<string id="pysaic_bounty_mode_current">
-		<text>Current map</text>
+		<text>Where they are now</text>
 	</string>
 	<string id="pysaic_bounty_mode_next">
-		<text>Next map</text>
+		<text>Where they go next</text>
 	</string>
 	<string id="pysaic_bounty_mode_map">
-		<text>Specific map</text>
+		<text>Ambush in a chosen area</text>
 	</string>
 	<string id="pysaic_bounty_follow_no">
-		<text>No</text>
+		<text>To one more area</text>
 	</string>
 	<string id="pysaic_bounty_follow_yes">
-		<text>Yes, across maps</text>
+		<text>Across the whole Zone</text>
 	</string>
 	<string id="pysaic_bounty_faction_stalker">
 		<text>Loners</text>
@@ -374,7 +374,7 @@
 		<text>Squad</text>
 	</string>
 	<string id="pysaic_bounty_part_map">
-		<text>Map</text>
+		<text>Area</text>
 	</string>
 	<string id="pysaic_bounty_part_standing">
 		<text>Standing</text>

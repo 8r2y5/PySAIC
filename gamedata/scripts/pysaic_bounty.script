@@ -2,9 +2,9 @@
 --|
 --| From PySAIC:
 --|   Bounty/Spawn/<contract>/<faction>/<tier>/<size>/<mode>/<map>/<age s, unused>/<hunting limit>/<follow 0|1>/<map rules>/<members per wave>/<who paid>
---|     mode: current (the map the target is on when it spawns, no following),
+--|     mode: current (the map the target is on when it spawns),
 --|     next (90 s after the next map change), map (waits for <map>)
---|     follow: after the spawn the squad follows the target to every map
+--|     follow: after the spawn the squad follows the target to every map (else to one more map, once)
 --|     map rules: the target's rules when it accepted, "-" or "<rule>;<rule>",
 --|       each rule "r" (refuse) or "a" (accept) + "&is:<map>,<map>&not:<map>";
 --|       the first rule that holds on a map decides (the default rule closes Rostok)
@@ -26,7 +26,7 @@
 --|   Bounty/Wiped/<contract>              (all dead, the player or their companions killed some)
 --|   Bounty/DiedOnTheWay/<contract>       (all dead, but only by others: no money for the player)
 --|   Bounty/Despawned/<contract>
---|   Bounty/Moved/<contract>/<size>       (Follow: respawning on the new map)
+--|   Bounty/Moved/<contract>/<size>       (respawning on the new map)
 --|   Bounty/Failed/<contract>/<reason>
 --|   Bounty/Info/<real faction>/<faction>:<e|n|f|o>,...  (on handshake and on change)
 --|
@@ -106,6 +106,7 @@ local entrance_cache = {}    -- level name -> level changer positions on it
 local hunting_squads = {}    -- squad id -> true while it goes after the player (rebuilt on tick)
 local commander_was_at = {}  -- squad id -> its commander's place at the last debug line
 local finished_ids = nil     -- ids of finished contracts, oldest first (read when first needed)
+local finished_how = {}      -- finished contract id -> how it ended ("Killed", "Wiped", ...)
 local contract_pdas = {}     -- dead squad leader's id -> what every PDA found on them says
 
 -------------------------------------------------------------------------------
@@ -120,8 +121,9 @@ local function read_finished()
 	finished_ids = {}
 	local options_file = axr_main and axr_main.config
 	local ok, saved = pcall(function() return options_file:r_value("pysaic", "finished_bounties") end)
-	for contract_id in (ok and tostring(saved or "") or ""):gmatch("[%w_%-]+") do
+	for contract_id, ending in (ok and tostring(saved or "") or ""):gmatch("([%w_%-]+):?(%a*)") do
 		finished_ids[#finished_ids + 1] = contract_id
+		finished_how[contract_id] = ending ~= "" and ending or "Despawned"
 	end
 	return finished_ids
 end
@@ -133,27 +135,33 @@ local function is_finished(contract_id)
 	return false
 end
 
-local function remember_finished(contract_id)
+-- ending: the line that told PySAIC about it. It's lost while the player is
+-- AFK or the app is closed, so handle_spawn says it again when asked.
+local function remember_finished(contract_id, ending)
 	if is_finished(contract_id) then return end
 	table.insert(finished_ids, contract_id)
-	while #finished_ids > MAX_FINISHED do table.remove(finished_ids, 1) end
+	finished_how[contract_id] = ending
+	while #finished_ids > MAX_FINISHED do finished_how[table.remove(finished_ids, 1)] = nil end
+	local entries = {}
+	for index, finished_id in ipairs(finished_ids) do entries[index] = finished_id .. ":" .. finished_how[finished_id] end
 	local ok, err = pcall(function()
-		axr_main.config:w_value("pysaic", "finished_bounties", table.concat(finished_ids, ","))
+		axr_main.config:w_value("pysaic", "finished_bounties", table.concat(entries, ","))
 		axr_main.config:save()
 	end)
 	if not ok then printf("[PySAIC Bounty] could not save finished contracts: %s", tostring(err)) end
 end
 
 -- the only way a contract ends
-local function close_contract(contract_id)
+local function close_contract(contract_id, ending)
 	contracts[contract_id] = nil
-	remember_finished(contract_id)
+	remember_finished(contract_id, ending)
 end
 
 -- the whole squad is dead
 local function finish_dead_squad(contract_id, contract)
-	pysaic_io.send(contract.player_killed_some and "Bounty/Wiped/%s" or "Bounty/DiedOnTheWay/%s", contract_id)
-	close_contract(contract_id)
+	local ending = contract.player_killed_some and "Wiped" or "DiedOnTheWay"
+	pysaic_io.send("Bounty/%s/%s", ending, contract_id)
+	close_contract(contract_id, ending)
 end
 
 local MAX_MAP_RULES_LENGTH = 2000
@@ -459,7 +467,7 @@ local function give_up_group(contract_id, contract, group, reason)
 		return
 	end
 	pysaic_io.send("Bounty/Failed/%s/%s", contract_id, reason)
-	close_contract(contract_id)
+	close_contract(contract_id, "Failed")
 end
 
 local function spawn_group(contract_id, contract, group_index)
@@ -687,7 +695,7 @@ local function release_contract(contract_id, contract)
 			squad:remove_squad()
 		end
 	end
-	close_contract(contract_id)
+	close_contract(contract_id, "Despawned")
 end
 
 local function add_storm_respawn(contract, count)
@@ -702,7 +710,7 @@ end
 local function on_map_change(contract_id, contract, here)
 	if contract.level then
 		-- squads are out on the old map
-		if not contract.follow then
+		if not contract.follow and contract.followed_once then
 			printf("[PySAIC Bounty] %s: target left %s, contract over", contract_id, contract.level)
 			pysaic_io.send("Bounty/Despawned/%s", contract_id)
 			release_contract(contract_id, contract)
@@ -719,8 +727,9 @@ local function on_map_change(contract_id, contract, here)
 			finish_dead_squad(contract_id, contract)
 			return true
 		end
-		-- survivors plus one reinforcement, up to the size paid for
-		local new_size = math.min(contract.size, survivors + 1)
+		contract.followed_once = true
+		-- the survivors, with Follow plus one reinforcement up to the size paid for
+		local new_size = math.min(contract.size, survivors + (contract.follow and 1 or 0))
 		contract.groups = {}
 		for index, group_size in ipairs(split_into_groups(new_size, contract.group_size)) do
 			contract.groups[index] = { size = group_size, spawned = false }
@@ -798,6 +807,10 @@ local function update_contract(contract_id, contract)
 					pysaic_io.send("Bounty/Near/%s", contract_id)
 				end
 			end
+		elseif group.squad_id then
+			-- all dead: the game gives this id to a new squad some day, and
+			-- that one isn't ours
+			group.squad_id = nil
 		end
 	end
 
@@ -1160,8 +1173,9 @@ local function on_actor_death(who_id)
 	for out_id, contract in pairs(contracts) do
 		if contract.first_spawn_ms and not contract.leave_ms then
 			printf("[PySAIC Bounty] %s: over, the player was killed", out_id)
-			pysaic_io.send(out_id == contract_id and "Bounty/Killed/%s" or "Bounty/KilledByOther/%s", out_id)
-			remember_finished(out_id)
+			local ending = out_id == contract_id and "Killed" or "KilledByOther"
+			pysaic_io.send("Bounty/%s/%s", ending, out_id)
+			remember_finished(out_id, ending)
 			-- some mods revive the player without loading a save
 			contract.leave_ms = play_ms + LEAVE_AFTER_KILL_MS
 		end
@@ -1233,6 +1247,7 @@ local function handle_spawn(rest)
 	end
 	if is_finished(contract_id) then
 		-- PySAIC missed the end of it
+		pysaic_io.send("Bounty/%s/%s", finished_how[contract_id], contract_id)
 		pysaic_io.send("Bounty/Despawned/%s", contract_id)
 		return
 	end
