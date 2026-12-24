@@ -361,12 +361,13 @@ class Options:
 
         for sub in (
             self._avatar_options,
-            # self._colors_options,
             self._font_options,
             self._theme_options,
         ):
             if sub:
                 apply_style_to_tkinter(sub.this_window, self.config)
+        if self._colors_options:
+            self._colors_options.theme_changed()
 
     def clear(self, name):
         match name:
