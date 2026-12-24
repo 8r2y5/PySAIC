@@ -329,6 +329,8 @@ class BountyBook:
     refund_sent_at: dict[str, float] = field(default_factory=dict)
     # contract id -> the made-up stalker who tells me about that squad
     informants: dict[str, str] = field(default_factory=dict)
+    # who paid for the squads that were out when I died, for after the load
+    death_news: list[str] = field(default_factory=list)
     _paid: Optional[dict[str, PaidContract]] = None
     _store: Optional[BountyContractStore] = None
 

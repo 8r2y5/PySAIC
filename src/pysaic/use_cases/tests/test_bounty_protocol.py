@@ -16,6 +16,7 @@ from pysaic.config import Config
 from pysaic.controllers import game as game_controller
 from pysaic.entities import (
     ChatUser,
+    IncomingMessage,
     IncomingQueue,
     IrcUser,
     OutgoingCTCP,
@@ -104,6 +105,7 @@ class Network:
         self.notices = []
         self.lines_to_game = []
         self.game_news = []  # (author, text) shown in my game only
+        self.local_chat = []  # chat lines for my app and game, never sent
 
     def queue(self):
         queue = Mock()
@@ -133,8 +135,10 @@ def network(tmp_path):
     target.chat_users["Wolf"] = ChatUser("Wolf", in_game=True)
     net = Network(sender, target)
     incoming = Mock()
-    incoming.put_nowait.side_effect = lambda event: net.notices.append(
-        event.event.content
+    incoming.put_nowait.side_effect = lambda event: (
+        net.local_chat.append(event.content)
+        if isinstance(event, IncomingMessage)
+        else net.notices.append(event.event.content)
     )
 
     def binder(binder):
@@ -1881,10 +1885,10 @@ def test_a_kill_ends_the_contract(network):
         config=network.target.test_config,
     )
     assert network.notices == []  # nothing from PySAIC for the target
-    assert network.game_news[-1] == (
-        "Petro of actor_dolg",
-        "They got you. Wolf paid for that squad.",
-    )
+    assert network.local_chat == [
+        "Petro of actor_dolg☻actor_dolg☺"
+        "They got you. Wolf paid for that squad."
+    ]
     network.deliver("Fox")
     assert network.notices == ["Your bounty on Fox: the squad got them."]
     # over even with Follow: loading a save made with hunters around must
@@ -1949,16 +1953,34 @@ def test_a_squad_that_came_second_is_over_too(network):
     )
     assert contract.status == ContractStatus.finished
     assert not contract.refund_due and not contract.reward_at
-    assert network.game_news[-1] == (
-        "Petro of actor_dolg",
-        "Someone else got you first. Wolf paid for our squad.",
-    )
+    assert network.local_chat == [
+        "Petro of actor_dolg☻actor_dolg☺"
+        "Someone else got you first. Wolf paid for our squad."
+    ]
     network.deliver("Fox")
     assert network.notices == [
         "Your bounty on Fox: somebody else got them first."
     ]
     assert network.sender.bounty.paid[contract.contract_id].finished
     network.refund.assert_not_called()
+
+
+def test_who_paid_is_told_once_after_the_save_is_loaded(network):
+    bounty(network, "Fox duty veteran")
+    bounty(network, "confirm")
+    with patch.object(target_module, "_later") as later:
+        handle_game_status(
+            f"Killed/{only_contract(network).contract_id}",
+            state=network.target,
+            config=network.target.test_config,
+        )
+    assert network.local_chat == []  # I'm on the death screen
+    target_module.tell_death_news(network.target)  # the game is back
+    assert len(network.local_chat) == 1
+    # a mod that revives me without a load gets it from the timer instead
+    _, callback, state = later.call_args.args
+    callback(state)
+    assert len(network.local_chat) == 1
 
 
 def test_active_squads_are_sent_again_after_the_game_reconnects(network):
@@ -2194,8 +2216,7 @@ def test_a_broken_sender_nick_is_left_off_the_spawn_line(network):
     assert line.endswith("/-/4")
 
 
-@pytest.mark.parametrize("ending", ["Killed/{}", "Wiped/{}"])
-def test_news_lines_have_no_empty_field(network, ending):
+def test_news_lines_have_no_empty_field(network):
     # the game script reads nine fields: an empty one crashed the game
     lines = []
     with patch.object(
@@ -2206,7 +2227,7 @@ def test_news_lines_have_no_empty_field(network, ending):
         contract = contract_from(
             network, "Bear", "bandit novice 4 current - 0"
         )
-        for status in ("Near/{}", ending):
+        for status in ("Near/{}", "Wiped/{}"):
             handle_game_status(
                 status.format(contract.contract_id),
                 state=network.target,

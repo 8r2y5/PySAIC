@@ -13,7 +13,8 @@ import inject
 from pysaic.config import Config
 from pysaic.controllers import game as game_controller
 from pysaic.crc_strings.use_case import random_name_based_on_faction
-from pysaic.entities import IrcUser
+from pysaic.entities import IncomingMessage, IncomingQueue, IrcUser
+from pysaic.settings import END_OF_ACTOR_CHARACTER, START_OF_ACTOR_CHARACTER
 from pysaic.state import State
 from pysaic.use_cases.bounty import FACTION_NAMES, TIERS
 from pysaic.use_cases.bounty_notes import (
@@ -826,7 +827,7 @@ def handle_game_status(rest: str, state: State, config: Config) -> None:
             # with hunters around would get me killed by them again and
             # again. Now I may learn who paid for it.
             store.set_status(contract_id, ContractStatus.finished)
-            _squad_news(
+            _tell_after_load(
                 state,
                 contract,
                 f"They got you. {contract.sender_nick} paid for that squad.",
@@ -843,7 +844,7 @@ def handle_game_status(rest: str, state: State, config: Config) -> None:
             # it was out when somebody or something else got me, so it's over
             # as well
             store.set_status(contract_id, ContractStatus.finished)
-            _squad_news(
+            _tell_after_load(
                 state,
                 contract,
                 "Someone else got you first. "
@@ -947,6 +948,7 @@ def pay_due_rewards(state: State) -> None:
 # money and who paid after the last hunter died
 ARRIVAL_DELAY_SECONDS = (30, 60)
 PAYOUT_DELAY_SECONDS = (90, 180)
+REVIVED_AFTER_SECONDS = 60
 
 
 def _later(seconds: float, callback, *args):
@@ -994,11 +996,35 @@ def _informant(state: State, contract: BountyContract) -> str:
 
 def _squad_news(state: State, contract: BountyContract, text: str):
     """News about a squad on me, in my game only, like a death report: a
-    made-up stalker of the hired faction tells it, never PySAIC itself.
-    Who paid for the squad is only said when it killed me."""
+    made-up stalker of the hired faction tells it, never PySAIC itself."""
     _stalker_news(
         f"actor_{contract.faction}", _informant(state, contract), text
     )
+
+
+def _tell_after_load(state: State, contract: BountyContract, text: str):
+    """Nobody has time to read who paid on the death screen, so it's told
+    after the save is loaded. Some mods revive the player without a load:
+    then it comes after a while."""
+    book(state).death_news.append(
+        f"{_informant(state, contract)}{START_OF_ACTOR_CHARACTER}"
+        f"actor_{contract.faction}{END_OF_ACTOR_CHARACTER}{text}"
+    )
+    _later(REVIVED_AFTER_SECONDS, tell_death_news, state)
+
+
+def tell_death_news(state: State):
+    """Shown like a death report, in my app and game only: it never goes
+    to the network."""
+    death_news = book(state).death_news
+    while death_news:
+        inject.instance(IncomingQueue).put_nowait(
+            IncomingMessage(
+                author=IrcUser(state.nick),
+                target=state.config.server.previous_channel,
+                content=death_news.pop(0),
+            )
+        )
 
 
 @inject.autoparams()

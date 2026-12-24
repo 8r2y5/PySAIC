@@ -219,6 +219,10 @@ def describe_status(rest: str) -> Optional[str]:
             return f"{label} died on the way."
         case "Despawned" if len(args) == 1:
             return f"{label} gave up and left."
+        case "Killed" if len(args) == 1:
+            return f"{label} killed you."
+        case "KilledByOther" if len(args) == 1:
+            return f"{label} is over, something else killed you."
         case "Failed" if len(args) == 2:
             reason = FAILURE_TEXT.get(args[1], "unknown reason")
             return f"{label} failed: {reason}."
