@@ -761,6 +761,11 @@ def handle_game_status(rest: str, state: State, config: Config) -> None:
     contract = store.get(contract_id)
     if contract is None:
         return
+    if action == "PdaOpened":
+        # often after the last one died, when the contract is over already
+        contract.pda_opened = True
+        store.save()
+        return
     if not contract.is_open:
         if action in ("Spawned", "Alive", "Moved"):
             # refunded or over while the game was away: call it off there
@@ -893,7 +898,7 @@ PAYER_FACTIONS = [
 def pay_due_rewards(state: State) -> None:
     """Wiping out a squad earns its price; the sender paid it at accept. It
     comes a while later from a made-up stalker, with a message that names
-    who paid for the squad, in case its PDA was never found."""
+    who paid for the squad, unless I read that on its leader's PDA."""
     if state.game_away_since is not None:
         return  # it would miss the message
     store = book(state).store
@@ -913,6 +918,8 @@ def pay_due_rewards(state: State) -> None:
             return  # the game can't take it now, the next sweep tries again
         contract.reward_at = 0.0
         store.save()
+        if contract.pda_opened:
+            continue
         order = _order(state, contract)
         _stalker_news(
             actor,

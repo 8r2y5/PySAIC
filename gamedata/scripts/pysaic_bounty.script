@@ -22,6 +22,7 @@
 --|   Bounty/Died/<contract>/<npc id>/<npc section>/<killer>/<cause>
 --|   Bounty/Killed/<contract>             (this squad killed the player: contract over)
 --|   Bounty/KilledByOther/<contract>      (another bounty squad did while this one was out: contract over too)
+--|   Bounty/PdaOpened/<contract>          (the player read on the leader's PDA who paid)
 --|   Bounty/Wiped/<contract>              (all dead, the player or their companions killed some)
 --|   Bounty/DiedOnTheWay/<contract>       (all dead, but only by others: no money for the player)
 --|   Bounty/Despawned/<contract>
@@ -968,7 +969,7 @@ local function random_text(id)
 	return #texts > 0 and texts[math.random(#texts)] or game.translate_string(id)
 end
 
-local function contract_pda_info(victim, contract)
+local function contract_pda_info(victim, contract_id, contract)
 	local target = db.actor and db.actor:character_name() or ""
 	-- PySAIC's notes when it sent them, else the game's own texts
 	local notes = contract.notes or {}
@@ -1002,6 +1003,8 @@ local function contract_pda_info(victim, contract)
 			repu = victim:character_reputation(),
 		},
 		msg = { message },
+		-- in the saves with the rest, see patch_get_ui (only if it names who paid)
+		bounty_contract = (#notes > 0 or contract.sender) and contract_id or nil,
 	}
 end
 
@@ -1016,8 +1019,8 @@ local function is_squad_leader(contract, npc_id)
 	return false
 end
 
-local function give_contract_pda(victim, contract)
-	local info = contract_pda_info(victim, contract)
+local function give_contract_pda(victim, contract_id, contract)
+	local info = contract_pda_info(victim, contract_id, contract)
 	contract_pdas[victim:id()] = { name = victim:name(), info = info }
 	local se_pda = ini_sys:section_exist(PDA_SECTION) and alife_create_item(PDA_SECTION, victim)
 	if se_pda then
@@ -1042,12 +1045,26 @@ local function patch_register_pda()
 	end
 end
 
+-- Opening the leader's PDA shows who paid: PySAIC needn't tell it again
+-- together with the money.
+local function patch_get_ui()
+	local get_ui = ui_pda_npc_tab and ui_pda_npc_tab.get_ui
+	if not get_ui then return end
+	ui_pda_npc_tab.get_ui = function(info)
+		if type(info) == "table" and info.bounty_contract then
+			send("Bounty/PdaOpened/%s", info.bounty_contract)
+		end
+		return get_ui(info)
+	end
+end
+
 local function on_npc_death(victim, killer)
 	local victim_id = victim:id()
 	if not member_contract[victim_id] then return end
-	local contract = contracts[member_contract[victim_id]]
+	local contract_id = member_contract[victim_id]
+	local contract = contracts[contract_id]
 	if contract and is_squad_leader(contract, victim_id) then
-		local ok, err = pcall(give_contract_pda, victim, contract)
+		local ok, err = pcall(give_contract_pda, victim, contract_id, contract)
 		if not ok then printf("[PySAIC Bounty] no contract PDA: %s", tostring(err)) end
 	end
 	local snapshot = hit_snapshots[victim_id]
@@ -1283,6 +1300,7 @@ end
 function on_game_start()
 	patch_reach_task()
 	patch_register_pda()
+	patch_get_ui()
 	RegisterScriptCallback("actor_on_update", actor_on_update)
 	RegisterScriptCallback("npc_on_before_hit", on_npc_before_hit)
 	RegisterScriptCallback("on_enemy_eval", on_enemy_eval)

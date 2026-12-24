@@ -2008,6 +2008,32 @@ def test_the_target_learns_who_paid_only_at_the_end(network):
     network.refund.assert_called_once()
 
 
+@pytest.mark.parametrize(
+    "lines", [("PdaOpened/{}", "Wiped/{}"), ("Wiped/{}", "PdaOpened/{}")]
+)
+def test_the_reward_comes_without_a_message_after_opening_the_pda(
+    network, lines
+):
+    bounty(network, "Fox duty veteran")
+    bounty(network, "confirm")
+    contract = only_contract(network)
+    network.game_news.clear()  # the sender's own line
+    for line in lines:
+        handle_game_status(
+            line.format(contract.contract_id),
+            state=network.target,
+            config=network.target.test_config,
+        )
+    # a new app reads it from the file
+    network.target.bounty = BountyBook(
+        store_path=network.target.bounty.store_path
+    )
+    network.target.bounty.store.load()
+    pay_rewards(network)
+    network.refund.assert_called_once()
+    assert network.game_news == []
+
+
 def test_the_reward_waits_for_the_game_and_survives_a_restart(network):
     bounty(network, "Fox duty veteran")
     bounty(network, "confirm")

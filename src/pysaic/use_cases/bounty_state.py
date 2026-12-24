@@ -179,6 +179,8 @@ class BountyContract:
     paid: bool = False
     # I wiped the squad out: when its price reaches me (0 = nothing to pay)
     reward_at: float = 0.0
+    # I opened its leader's PDA, so I know who paid
+    pda_opened: bool = False
     # it ended and I said /bounty ready: no pause after it any more
     pause_over: bool = False
 
@@ -244,6 +246,7 @@ class BountyContract:
             and isinstance(self.all_at_once, bool)
             and isinstance(self.paid, bool)
             and isinstance(self.pause_over, bool)
+            and isinstance(self.pda_opened, bool)
             and all(
                 type(getattr(self, name)) is int
                 and low <= getattr(self, name) <= high
