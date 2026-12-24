@@ -1955,7 +1955,7 @@ def test_a_squad_that_came_second_is_over_too(network):
     )
     network.deliver("Fox")
     assert network.notices == [
-        "Your bounty on Fox: another squad got them first."
+        "Your bounty on Fox: somebody else got them first."
     ]
     assert network.sender.bounty.paid[contract.contract_id].finished
     network.refund.assert_not_called()

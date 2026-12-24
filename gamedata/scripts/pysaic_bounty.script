@@ -21,7 +21,7 @@
 --|   Bounty/StormLoss/<contract>/<count>
 --|   Bounty/Died/<contract>/<npc id>/<npc section>/<killer>/<cause>
 --|   Bounty/Killed/<contract>             (this squad killed the player: contract over)
---|   Bounty/KilledByOther/<contract>      (another bounty squad did while this one was out: contract over too)
+--|   Bounty/KilledByOther/<contract>      (somebody else did while this one was out: contract over too)
 --|   Bounty/PdaOpened/<contract>/<leader's name>   (the player read on the leader's PDA who paid)
 --|   Bounty/Wiped/<contract>              (all dead, the player or their companions killed some)
 --|   Bounty/DiedOnTheWay/<contract>       (all dead, but only by others: no money for the player)
@@ -1147,18 +1147,16 @@ local function on_actor_hit(obj, amount, local_direction, who, bone_index)
 	end
 end
 
--- A squad got the player: the contracts of all squads that are out are over,
--- or the others would be there again after loading a save. Squads that have
--- not arrived yet still come. Noted down at once, the save is loaded next.
+-- However the player died, the contracts of all squads that are out are over,
+-- or they would be there again after loading a save. Squads that have not
+-- arrived yet still come. Noted down at once, the save is loaded next.
 local function on_actor_death(who_id)
 	local contract_id = who_id and member_contract[who_id]
 	if not contract_id and last_bounty_hit and time_global() - last_bounty_hit.time <= KILL_CREDIT_MS then
 		contract_id = last_bounty_hit.contract
 	end
 	last_bounty_hit = nil
-	local killer_contract = contract_id and contracts[contract_id]
-	if not killer_contract or killer_contract.leave_ms then return end
-	printf("[PySAIC Bounty] %s killed the player", contract_id)
+	printf("[PySAIC Bounty] player killed, by the squad of contract %s", tostring(contract_id))
 	for out_id, contract in pairs(contracts) do
 		if contract.first_spawn_ms and not contract.leave_ms then
 			printf("[PySAIC Bounty] %s: over, the player was killed", out_id)

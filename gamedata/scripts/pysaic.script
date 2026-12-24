@@ -898,7 +898,7 @@ local function onActorHit(obj, amount, local_direction, who, bone_index)
 end
 
 local function pick_killer_id(whoID)
-	local who = whoID and alife():object(whoID)
+	local who = whoID and level.object_by_id(whoID)
 	if is_attacker(who) or not last_attacker_id then
 		return whoID
 	end

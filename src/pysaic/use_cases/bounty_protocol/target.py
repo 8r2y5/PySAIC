@@ -840,7 +840,8 @@ def handle_game_status(rest: str, state: State, config: Config) -> None:
                 "killed",
             )
         case "KilledByOther":
-            # it was out when another squad got me, so it's over as well
+            # it was out when somebody or something else got me, so it's over
+            # as well
             store.set_status(contract_id, ContractStatus.finished)
             _squad_news(
                 state,

@@ -388,7 +388,7 @@ def _sender_accepted(
 STATUS_TEXT = {
     "spawned": "the squad is out hunting them",
     "killed": "the squad got them",
-    "killed_by_other": "another squad got them first",
+    "killed_by_other": "somebody else got them first",
     "wiped": "the squad was wiped out",
     "died_on_the_way": "the squad died on the way",
     "despawned": "the squad gave up",
