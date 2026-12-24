@@ -177,8 +177,10 @@ class BountyContract:
     wave_size: int = 4
     # the sender's app said it paid (PAID): only then the squad goes out
     paid: bool = False
-    # I wiped the squad out: when its price reaches me (0 = nothing to pay)
+    # the squad is dead: when its price and who paid it reach me (0 = done)
     reward_at: float = 0.0
+    # only others killed it: I hear who paid, but get no money
+    died_on_the_way: bool = False
     # I opened its leader's PDA, so I know who paid
     pda_opened: bool = False
     # it ended and I said /bounty ready: no pause after it any more
@@ -247,6 +249,7 @@ class BountyContract:
             and isinstance(self.paid, bool)
             and isinstance(self.pause_over, bool)
             and isinstance(self.pda_opened, bool)
+            and isinstance(self.died_on_the_way, bool)
             and all(
                 type(getattr(self, name)) is int
                 and low <= getattr(self, name) <= high

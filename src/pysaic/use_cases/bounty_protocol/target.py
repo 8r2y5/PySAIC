@@ -792,7 +792,8 @@ def handle_game_status(rest: str, state: State, config: Config) -> None:
             _announce_squad(state, contract)
         case "Wiped" | "DiedOnTheWay" | "Despawned":
             # only a squad I (or my companions) fought pays me its price
-            if action == "Wiped":
+            contract.died_on_the_way = action == "DiedOnTheWay"
+            if action != "Despawned":
                 # not at once: it would tell me that the last one is dead
                 contract.reward_at = time.time() + random.uniform(
                     PAYOUT_DELAY_SECONDS[0],
@@ -807,7 +808,7 @@ def handle_game_status(rest: str, state: State, config: Config) -> None:
                 contract_id,
                 (
                     "died_on_the_way"
-                    if action == "DiedOnTheWay"
+                    if contract.died_on_the_way
                     else action.lower()
                 ),
             )
@@ -898,7 +899,8 @@ PAYER_FACTIONS = [
 def pay_due_rewards(state: State) -> None:
     """Wiping out a squad earns its price; the sender paid it at accept. It
     comes a while later from a made-up stalker, with a message that names
-    who paid for the squad, unless I read that on its leader's PDA."""
+    who paid for the squad, unless I read that on its leader's PDA. When
+    only others killed the squad, just the message comes."""
     if state.game_away_since is not None:
         return  # it would miss the message
     store = book(state).store
@@ -908,14 +910,15 @@ def pay_due_rewards(state: State) -> None:
             continue
         actor = f"actor_{random.choice(PAYER_FACTIONS)}"
         author = random_name_based_on_faction(actor)
-        sent = game_controller.add_money_to_user(
-            author,
-            str(state.player.reputation),
-            str(state.player.rank),
-            str(contract.price),
-        )
-        if sent is False:
-            return  # the game can't take it now, the next sweep tries again
+        if not contract.died_on_the_way:
+            sent = game_controller.add_money_to_user(
+                author,
+                str(state.player.reputation),
+                str(state.player.rank),
+                str(contract.price),
+            )
+            if sent is False:
+                return  # the game can't take it now, try again next sweep
         contract.reward_at = 0.0
         store.save()
         if contract.pda_opened:
@@ -924,9 +927,10 @@ def pay_due_rewards(state: State) -> None:
         _stalker_news(
             actor,
             author,
-            BountyPayoutUseCase(order, FACTION_NAMES).execute()
-            or f"{contract.sender_nick} paid for that squad. "
-            "The money is yours now.",
+            BountyPayoutUseCase(
+                order, FACTION_NAMES, with_money=not contract.died_on_the_way
+            ).execute()
+            or f"{contract.sender_nick} paid for that squad.",
         )
 
 

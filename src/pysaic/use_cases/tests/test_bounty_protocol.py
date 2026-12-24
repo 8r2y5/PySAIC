@@ -1922,9 +1922,15 @@ def test_a_squad_killed_by_others_pays_me_nothing(network):
         config=network.target.test_config,
     )
     assert contract.status == ContractStatus.finished
+    target_module.pay_due_rewards(network.target)
+    assert network.game_news == []
     pay_rewards(network)
     network.refund.assert_not_called()  # neither a bounty nor a refund
-    assert network.game_news == []
+    # but I hear who paid
+    ((_, message),) = network.game_news
+    assert "Wolf" in message and "$" not in message
+    pay_rewards(network)  # only once
+    assert len(network.game_news) == 1
     network.deliver("Fox")
     assert network.notices == [
         "Your bounty on Fox: the squad died on the way."

@@ -6,6 +6,9 @@
 	with the same name below. Add your own lines, or a new tag with its
 	lines, and use it in a format.
 
+	The formats in <format_no_money> are for a squad that others killed on
+	its way to you: the same message, but no money comes with it.
+
 	Every format must name who paid for the squad ($attacker), for players
 	who never found its leader's PDA; others are skipped.
 
@@ -13,6 +16,7 @@
 		$rumour    how they know (before $attacker)
 		$grudge    what $attacker did (after $attacker)
 		$outcome   how it went
+		$fate      who got to the squad instead of you
 		$gift      about the money
 		$farewell  a closing line, a whole sentence with its full stop
 	Plain tags, the same as in bounty_formats.xml:
@@ -30,6 +34,13 @@
 			<string>$attacker $grudge. $outcome. $gift. $farewell</string>
 			<string>$price, no questions asked. $rumour $attacker $grudge. $farewell</string>
 		</format>
+		<format_no_money>
+			<string>$rumour $attacker $grudge. $fate.</string>
+			<string>$rumour $attacker $grudge. $fate. $farewell</string>
+			<string>$fate. $rumour $attacker $grudge. $farewell</string>
+			<string>$attacker $grudge. $fate. $farewell</string>
+			<string>$attacker $grudge. $fate. $outcome.</string>
+		</format_no_money>
 		<rumour>
 			<string>word is</string>
 			<string>people around the fire say</string>
@@ -57,6 +68,14 @@
 			<string>some people should ask for a refund</string>
 			<string>looks like you're still breathing</string>
 		</outcome>
+		<fate>
+			<string>somebody else got to that squad before you did</string>
+			<string>the squad picked the wrong fight on the way</string>
+			<string>their squad never made it to you</string>
+			<string>the Zone took care of that squad for you</string>
+			<string>I saw what's left of the squad, and it wasn't your work</string>
+			<string>the squad ran into somebody meaner than you</string>
+		</fate>
 		<gift>
 			<string>the money was left without an owner, so it's yours</string>
 			<string>take this and forget who sent it</string>

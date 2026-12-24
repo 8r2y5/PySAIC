@@ -53,11 +53,16 @@ def test_the_bundled_files_name_both_players_in_every_note():
                         assert not note[0].islower() or note.startswith("wolf")
 
 
-def test_the_bundled_payout_messages_name_who_paid():
-    messages = BountyPayoutUseCase(order(), FACTION_NAMES).notes(count=100)
+@pytest.mark.parametrize("with_money", [True, False])
+def test_the_bundled_payout_messages_name_who_paid(with_money):
+    messages = BountyPayoutUseCase(
+        order(), FACTION_NAMES, with_money=with_money
+    ).notes(count=100)
     assert len(messages) == 100
     for message in messages:
         assert "wolf" in message and "$" not in message, message
+        if not with_money:
+            assert "RU" not in message and "yours" not in message, message
 
 
 @pytest.fixture

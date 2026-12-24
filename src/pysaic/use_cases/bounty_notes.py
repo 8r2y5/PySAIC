@@ -7,9 +7,9 @@ The app writes a few when the squad arrives and sends them to the game,
 which puts one on the PDA of each squad leader who dies. Every note names
 who paid and who is hunted.
 
-The message that comes with the bounty after a wiped out squad is built the
-same way from bounty_payouts.xml. It names who paid, for players who never
-found the PDA.
+The message that comes after a wiped out squad, with the bounty or without
+it when others killed the squad, is built the same way from
+bounty_payouts.xml. It names who paid, for players who never found the PDA.
 """
 
 import logging
@@ -206,14 +206,20 @@ class BountyNoteUseCase:
 
 
 class BountyPayoutUseCase(BountyNoteUseCase):
-    """The message with the money, from a stalker who isn't in the squad."""
+    """The message after the squad is dead, from a stalker who isn't in it:
+    with the money, or without it when others killed the squad."""
 
     required_tags = ("attacker",)
 
-    def __init__(self, order: Order, faction_names: dict[str, str]):
+    def __init__(
+        self,
+        order: Order,
+        faction_names: dict[str, str],
+        with_money: bool = True,
+    ):
         super().__init__(order, faction_names)
         lines = _file_lines(PAYOUTS_FILE)
-        formats = lines.pop("format", [])
+        formats = lines.get("format" if with_money else "format_no_money", [])
         self.pieces.update(lines)
         self.formats = self._usable(formats)
 
@@ -266,3 +272,7 @@ if __name__ == "__main__":
             print(" ", note)
         for payout in BountyPayoutUseCase(order, FACTION_NAMES).notes():
             print("  payout:", payout)
+        for message in BountyPayoutUseCase(
+            order, FACTION_NAMES, with_money=False
+        ).notes():
+            print("  no money:", message)
