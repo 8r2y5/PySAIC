@@ -44,6 +44,8 @@ local MIN_SPAWN_DISTANCE = 180            -- metres from the actor
 local MAX_PREFERRED_DISTANCE = 450        -- prefer spawn points closer than this, so they arrive in minutes
 local MUTANT_IGNORE_DISTANCE = 30         -- bounty NPCs ignore mutants farther than this (m)
 local MUTANT_HIT_MEMORY_MS = 10000        -- ...unless a mutant hit them this recently
+local DANGER_NEAR_PLAYER = 100            -- farther from the player than this (m) they don't stop for danger
+local DANGER_HIT_MEMORY_MS = 10000        -- ...unless something hit them this recently
 local DEBUG_EVERY_MS = 10000              -- how often squad movement is written to the xray log
 local MIN_GROUP_DISTANCE = 100            -- metres between wave spawn points
 local MIN_GROUP_ANGLE = math.pi / 3       -- 60 degrees between wave directions
@@ -95,7 +97,7 @@ local last_bounty_hit = nil  -- {contract, time}: the last bounty member that hu
 local KILL_CREDIT_MS = 60000 -- bleeding out after their hit still counts
 local hostile_done = {}      -- npc id -> true once goodwill was forced
 local hit_snapshots = {}     -- npc id -> snapshot of actor relations
-local last_hit_log = {}   -- npc id -> time_global of the last hit written to the log
+local last_hit = {}   -- npc id -> time_global of the last hit taken (counted once per second)
 local last_mutant_hit = {}   -- npc id -> time_global of the last hit taken from a mutant
 local last_info = nil        -- last Info line sent to PySAIC
 local entrance_cache = {}    -- level name -> level changer positions on it
@@ -582,6 +584,19 @@ local function furthest_member_distance(squad, leader)
 	return furthest
 end
 
+-- debug: how far each member is from the leader and what it is busy with
+local function describe_members(squad, leader)
+	local members = {}
+	for member in squad:squad_members() do
+		local npc = db.storage[member.id] and db.storage[member.id].object
+		if npc and npc:alive() then
+			local enemy = npc:best_enemy()
+			members[#members + 1] = string.format("%s m (enemy=%s, danger=%s, action=%s)", math.floor(npc:position():distance_to(leader:position())), enemy and enemy:section() or "none", tostring(db.storage[member.id].danger_flag), tostring(utils_obj.get_current_action_id(npc)))
+		end
+	end
+	return table.concat(members, ", ")
+end
+
 -- A leader who got too far ahead stops until the squad is together again. One
 -- member stuck somewhere can't hold the others up for long.
 local function is_waiting_for_squad(npc, storage, squad)
@@ -776,6 +791,7 @@ local function update_contract(contract_id, contract)
 				commander_was_at[squad.id] = npc and vector():set(npc:position())
 				local state = string.format("online=%s, action=%s, target=%s, smart=%s, scheme=%s, enemy=%s", tostring(squad.online), tostring(squad.current_action), tostring(squad.assigned_target_id), tostring(squad.smart_id), tostring(commander and commander.active_scheme), enemy and enemy:section() or "none")
 				printf("[PySAIC Bounty] %s group %s: %s m away, %s, members=%s, walked=%s m, furthest member=%s m", contract_id, index, math.floor(distance), state, squad:npc_count(), walked, npc and math.floor(furthest_member_distance(squad, npc)) or "?")
+				printf("[PySAIC Bounty] %s group %s members: %s", contract_id, index, npc and describe_members(squad, npc) or "?")
 			end
 		end
 	end
@@ -849,7 +865,7 @@ end
 -- forget NPCs that are no longer in any contract (despawned, cancelled, or
 -- their contract ended), so these tables don't grow all session
 local function forget_old_members()
-	for _, by_npc in ipairs({ hostile_done, hit_snapshots, last_hit_log, last_mutant_hit }) do
+	for _, by_npc in ipairs({ hostile_done, hit_snapshots, last_hit, last_mutant_hit }) do
 		for npc_id in pairs(by_npc) do
 			if not member_contract[npc_id] then
 				by_npc[npc_id] = nil
@@ -924,13 +940,27 @@ local function on_enemy_eval(npc, enemy, flags)
 	flags.result = false
 end
 
+-- One hostile sound keeps stalkers in the danger state, not walking on, for
+-- up to two minutes (less in GAMMA). Hunters far from the player keep going,
+-- unless a grenade lands near them or something hits them.
+local function on_eval_danger(npc, flags)
+	local npc_id = npc:id()
+	if not member_contract[npc_id] or not db.actor then return end
+	if time_global() - (last_hit[npc_id] or -DANGER_HIT_MEMORY_MS) < DANGER_HIT_MEMORY_MS then return end
+	if npc:position():distance_to(db.actor:position()) <= DANGER_NEAR_PLAYER then return end
+	local danger = npc:best_danger()
+	if danger and danger:type() ~= danger_object.grenade then
+		flags.ret_value = false
+	end
+end
+
 local function on_npc_before_hit(npc, shit, bone_id, flags)
 	if not member_contract[npc:id()] then return end
 	local who = shit and shit.draftsman
 	-- debug: what is hurting bounty NPCs (at most one line per NPC per second)
 	local now = time_global()
-	if shit and now - (last_hit_log[npc:id()] or 0) >= 1000 then
-		last_hit_log[npc:id()] = now
+	if shit and now - (last_hit[npc:id()] or 0) >= 1000 then
+		last_hit[npc:id()] = now
 		local hitter = who and (who:id() == npc:id() and "self" or who:section()) or "none"
 		printf("[PySAIC Bounty] hit on %s (%s): type=%s power=%s by=%s health=%s", npc:id(), npc:section(), tostring(shit.type), string.format("%.3f", shit.power or 0), hitter, string.format("%.2f", npc.health or -1))
 	end
@@ -1300,6 +1330,7 @@ function on_game_start()
 	RegisterScriptCallback("actor_on_update", actor_on_update)
 	RegisterScriptCallback("npc_on_before_hit", on_npc_before_hit)
 	RegisterScriptCallback("on_enemy_eval", on_enemy_eval)
+	RegisterScriptCallback("npc_on_eval_danger", on_eval_danger)
 	RegisterScriptCallback("npc_on_death_callback", on_npc_death)
 	RegisterScriptCallback("squad_on_npc_death", on_squad_npc_death)
 	RegisterScriptCallback("actor_on_hit_callback", on_actor_hit)
