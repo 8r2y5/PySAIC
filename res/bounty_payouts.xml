@@ -62,7 +62,7 @@
 		</grudge>
 		<outcome>
 			<string>guess that didn't work out</string>
-			<string>nobody came back to collect</string>
+			<string>nobody came back to spend it</string>
 			<string>money well wasted</string>
 			<string>the Zone had other plans</string>
 			<string>some people should ask for a refund</string>
@@ -81,7 +81,7 @@
 			<string>take this and forget who sent it</string>
 			<string>call it compensation</string>
 			<string>somebody asked me to pass this on</string>
-			<string>I took my cut, the rest is yours</string>
+			<string>it's all there, count it if you want</string>
 			<string>I don't want that money in my stash, you have it</string>
 		</gift>
 		<farewell>

@@ -32,7 +32,7 @@
 		</freedom>
 		<killer>
 			<string>Contract signed. The mercs never ask why, only where: $map.</string>
-			<string>Half up front, half on proof. The mercenaries are on $target's trail.</string>
+			<string>Paid in full, up front. The mercenaries are on $target's trail.</string>
 		</killer>
 		<army>
 			<string>An order was issued: $target is to be detained. Lethal force authorised.</string>

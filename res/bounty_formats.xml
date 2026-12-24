@@ -36,7 +36,7 @@
 		<string>$relation. $source $attacker: $target $news. $order.</string>
 		<string>$source $attacker: $target $crime. Now $target $news. $order.</string>
 		<string>$attacker says $target $crime. $target $news. $order. $remark</string>
-		<string>Client: $attacker. Target: $target. $price, half now, half on proof. $order.</string>
+		<string>Client: $attacker. Target: $target. $price, paid in full. $order.</string>
 		<string>$attacker paid $price for $target. $target $news. $order.</string>
 		<string>Contract from $attacker on $target. $target $news. $order. $crew. $remark</string>
 		<string>$size of us for $target, $attacker paid for every one. $order. $remark</string>

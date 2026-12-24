@@ -7,7 +7,7 @@
 <root>
 	<eng>
 		<current_stay>
-			<string>get them there and don't blow the disguise, don't follow them</string>
+			<string>get them $in_map, and don't follow them anywhere else</string>
 			<string>do it in $map and let them go if they leave</string>
 			<string>finish it $in_map, nobody follows them out</string>
 			<string>if they make it out of $map, they won, let them go</string>
@@ -19,7 +19,7 @@
 			<string>every map, every hole, until it's done</string>
 		</current_follow>
 		<next_stay>
-			<string>head out there and wait for the arrival</string>
+			<string>head to $map and wait for the arrival</string>
 			<string>find cover near the way in and wait</string>
 			<string>greet them at the entrance, and don't chase them if they get through</string>
 		</next_stay>

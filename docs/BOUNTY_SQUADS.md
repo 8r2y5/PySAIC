@@ -234,7 +234,7 @@ Each profile is a small file in the `bounty_prices` folder, named after the prof
   ![A loner tells brzys in the chat that some loners in Dark Valley are looking for them](bounty_message_preview.png)
 
 - The members stay with their leader, who waits for them when they fall too far behind.
-- The leader of each wave carries a PDA about the contract that names who paid and who is hunted ("I got info from PlayerA: PlayerB is heading towards Yantar. Get them there and don't blow the disguise, don't follow them."). Loot it and you know who sent them. Like death messages, the notes are put together from pieces that fit the hired faction, how it feels about PlayerB, the squad's tier and the order (wait on this map, the next one or a chosen one, follow or not). Add your own lines to the `bounty_*.xml` files in PySAIC's `res` folder (`%APPDATA%\PySAIC\res`); each file says what goes in it, and updates keep files you edited.
+- The leader of each wave carries a PDA about the contract that names who paid and who is hunted ("I got info from PlayerA: PlayerB is heading towards Yantar. Get them around Yantar, and don't follow them anywhere else."). Loot it and you know who sent them. Like death messages, the notes are put together from pieces that fit the hired faction, how it feels about PlayerB, the squad's tier and the order (wait on this map, the next one or a chosen one, follow or not). Add your own lines to the `bounty_*.xml` files in PySAIC's `res` folder (`%APPDATA%\PySAIC\res`); each file says what goes in it, and updates keep files you edited.
 
   ![A contract on a dead Duty squad leader's PDA: Kovboy paid, brzys is hunted](bounty_message_pda.png)
 

@@ -60,6 +60,8 @@ local NEAR_DISTANCE = 150                 -- a hunter this close to the actor is
 local REGROUP_DISTANCE = 25               -- a leader waits for members farther behind than this (m)
 local REGROUPED_DISTANCE = 12             -- ...until all of them are this close
 local MAX_REGROUP_MS = 30000              -- ...but not longer than this at once
+local STUCK_AFTER_MS = 8000               -- a leader that gets nowhere for this long tries the other way to the player
+local STUCK_DISTANCE = 4                  -- "nowhere" is less than this (m)
 local MAX_FINISHED = 50                   -- finished contracts remembered
 local MODES = { current = true, next = true, map = true }
 
@@ -555,7 +557,9 @@ end
 -- The game sends a squad's leader along its map-wide graph, where many places
 -- (bases, camps) are closed to stalkers without a job there. With the player
 -- in such a place no route is found and the whole squad stands still. Hunters
--- on the player's map walk there directly instead; the others follow.
+-- on the player's map walk there directly instead; the others follow. That
+-- can fail too (far away, or the player stands on a spot no route leads to),
+-- so a leader that gets nowhere switches between the two ways.
 local function run_to(npc, storage, target)
 	local distance = npc:position():distance_to(target:position())
 	local now = time_global()
@@ -613,6 +617,24 @@ local function is_waiting_for_squad(npc, storage, squad)
 	return false
 end
 
+-- Only counts while the leader is free to walk: the caller doesn't ask while
+-- it waits for the squad, talks or fights.
+local function uses_game_route(npc, storage)
+	local now = time_global()
+	local position = npc:position()
+	local paused = not storage.pysaic_walk_from or now - storage.pysaic_walk_seen_ms > 1000
+	storage.pysaic_walk_seen_ms = now
+	if paused or position:distance_to(storage.pysaic_walk_from) >= STUCK_DISTANCE then
+		storage.pysaic_walk_from = vector():set(position)
+		storage.pysaic_walk_since_ms = now
+	elseif now - storage.pysaic_walk_since_ms >= STUCK_AFTER_MS then
+		storage.pysaic_walk_since_ms = now
+		storage.pysaic_game_route = not storage.pysaic_game_route
+		printf("[PySAIC Bounty] leader %s got nowhere %s m from the player, route=%s, player vertex=%s, accessible=%s", npc:id(), math.floor(position:distance_to(db.actor:position())), storage.pysaic_game_route and "game" or "direct", db.actor:level_vertex_id(), tostring(npc:accessible(db.actor:level_vertex_id())))
+	end
+	return storage.pysaic_game_route
+end
+
 local function patch_reach_task()
 	local action = xr_reach_task and xr_reach_task.action_reach_task_location
 	local commander_execute = action and action.commander_execute
@@ -623,6 +645,8 @@ local function patch_reach_task()
 			commander_execute(self, squad)
 		elseif is_waiting_for_squad(self.object, self.st, squad) then
 			self.object:set_movement_type(move.stand)
+		elseif uses_game_route(self.object, self.st) then
+			commander_execute(self, squad)
 		else
 			run_to(self.object, self.st, db.actor)
 		end
