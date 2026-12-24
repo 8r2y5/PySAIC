@@ -148,7 +148,7 @@ end
 
 -- the whole squad is dead
 local function finish_dead_squad(contract_id, contract)
-	send(contract.player_killed_some and "Bounty/Wiped/%s" or "Bounty/DiedOnTheWay/%s", contract_id)
+	pysaic_io.send(contract.player_killed_some and "Bounty/Wiped/%s" or "Bounty/DiedOnTheWay/%s", contract_id)
 	close_contract(contract_id)
 end
 
@@ -197,10 +197,6 @@ local function is_blocked_map(contract, map_id)
 		if holds then return rule.refuse end
 	end
 	return false
-end
-
-local function send(fmt, ...)
-	pysaic_io.send(fmt, ...)
 end
 
 local function is_storm()
@@ -458,7 +454,7 @@ local function give_up_group(contract_id, contract, group, reason)
 		group.spawned = true
 		return
 	end
-	send("Bounty/Failed/%s/%s", contract_id, reason)
+	pysaic_io.send("Bounty/Failed/%s/%s", contract_id, reason)
 	close_contract(contract_id)
 end
 
@@ -502,7 +498,7 @@ local function spawn_group(contract_id, contract, group_index)
 	contract.first_spawn_ms = contract.first_spawn_ms or play_ms
 	contract.level = level.name()
 	printf("[PySAIC Bounty] %s group %s: %s x%s at %s (%s m)", contract_id, group_index, section, squad:npc_count(), pick.smart:name(), math.floor(pick.distance))
-	send("Bounty/Spawned/%s/%s/%s", contract_id, group_index, squad:npc_count())
+	pysaic_io.send("Bounty/Spawned/%s/%s/%s", contract_id, group_index, squad:npc_count())
 	return true
 end
 
@@ -669,7 +665,7 @@ local function on_map_change(contract_id, contract, here)
 		-- squads are out on the old map
 		if not contract.follow then
 			printf("[PySAIC Bounty] %s: target left %s, contract over", contract_id, contract.level)
-			send("Bounty/Despawned/%s", contract_id)
+			pysaic_io.send("Bounty/Despawned/%s", contract_id)
 			release_contract(contract_id, contract)
 			return true
 		end
@@ -701,7 +697,7 @@ local function on_map_change(contract_id, contract, here)
 		contract.last_alive = nil
 		contract.notes = nil      -- PySAIC sends new ones naming this map
 		printf("[PySAIC Bounty] %s: following to %s with %s", contract_id, here, new_size)
-		send("Bounty/Moved/%s/%s", contract_id, new_size)
+		pysaic_io.send("Bounty/Moved/%s/%s", contract_id, new_size)
 		return false
 	end
 	if contract.mode == "current" then
@@ -726,7 +722,7 @@ local function update_contract(contract_id, contract)
 		-- it killed the player, or an older save brought it back
 		if play_ms >= contract.leave_ms then
 			printf("[PySAIC Bounty] %s: contract is over, squad removed", contract_id)
-			send("Bounty/Despawned/%s", contract_id)
+			pysaic_io.send("Bounty/Despawned/%s", contract_id)
 			release_contract(contract_id, contract)
 		end
 		return
@@ -760,7 +756,7 @@ local function update_contract(contract_id, contract)
 				if npc and npc:alive() and not contract.near_sent and not group.held and npc:position():distance_to(db.actor:position()) <= NEAR_DISTANCE then
 					contract.near_sent = true
 					printf("[PySAIC Bounty] %s: first hunter within %s m", contract_id, NEAR_DISTANCE)
-					send("Bounty/Near/%s", contract_id)
+					pysaic_io.send("Bounty/Near/%s", contract_id)
 				end
 			end
 		end
@@ -787,12 +783,12 @@ local function update_contract(contract_id, contract)
 	local alive = alive_count(contract)
 	if contract.first_spawn_ms and alive ~= contract.last_alive then
 		contract.last_alive = alive
-		send("Bounty/Alive/%s/%s/%s", contract_id, alive, contract.size)
+		pysaic_io.send("Bounty/Alive/%s/%s/%s", contract_id, alive, contract.size)
 	end
 
 	if not contract.follow and contract.first_spawn_ms and play_ms - contract.first_spawn_ms >= DESPAWN_AFTER_MS then
 		printf("[PySAIC Bounty] %s despawned after timeout", contract_id)
-		send("Bounty/Despawned/%s", contract_id)
+		pysaic_io.send("Bounty/Despawned/%s", contract_id)
 		release_contract(contract_id, contract)
 		return
 	end
@@ -847,7 +843,7 @@ function send_info(force)
 	local line = base .. "/" .. table.concat(pairs_text, ",")
 	if line == last_info and not force then return end
 	last_info = line
-	send("Bounty/Info/%s", line)
+	pysaic_io.send("Bounty/Info/%s", line)
 end
 
 -- forget NPCs that are no longer in any contract (despawned, cancelled, or
@@ -1052,7 +1048,7 @@ local function patch_get_ui()
 	if not get_ui then return end
 	ui_pda_npc_tab.get_ui = function(info)
 		if type(info) == "table" and info.bounty_contract then
-			send("Bounty/PdaOpened/%s", info.bounty_contract)
+			pysaic_io.send("Bounty/PdaOpened/%s", info.bounty_contract)
 		end
 		return get_ui(info)
 	end
@@ -1111,7 +1107,7 @@ local function on_actor_death(who_id)
 	for out_id, contract in pairs(contracts) do
 		if contract.first_spawn_ms and not contract.leave_ms then
 			printf("[PySAIC Bounty] %s: over, the player was killed", out_id)
-			send(out_id == contract_id and "Bounty/Killed/%s" or "Bounty/KilledByOther/%s", out_id)
+			pysaic_io.send(out_id == contract_id and "Bounty/Killed/%s" or "Bounty/KilledByOther/%s", out_id)
 			remember_finished(out_id)
 			-- some mods revive the player without loading a save
 			contract.leave_ms = play_ms + LEAVE_AFTER_KILL_MS
@@ -1135,10 +1131,10 @@ local function on_squad_npc_death(squad, se_npc, se_killer)
 				local killer = describe_killer(se_npc, se_killer)
 				local cause = storm_death and "storm" or (se_npc.online and "online" or "offline")
 				printf("[PySAIC Bounty] %s (%s) member %s %s died, killer=%s, cause=%s", contract_id, contract.faction, se_npc.id, se_npc:section_name(), killer, cause)
-				send("Bounty/Died/%s/%s/%s/%s/%s", contract_id, se_npc.id, se_npc:section_name(), killer:gsub("/", "_"), cause)
+				pysaic_io.send("Bounty/Died/%s/%s/%s/%s/%s", contract_id, se_npc.id, se_npc:section_name(), killer:gsub("/", "_"), cause)
 				if storm_death then
 					contract.storm_lost = (contract.storm_lost or 0) + 1
-					send("Bounty/StormLoss/%s/%s", contract_id, contract.storm_lost)
+					pysaic_io.send("Bounty/StormLoss/%s/%s", contract_id, contract.storm_lost)
 				end
 				return
 			end
@@ -1176,7 +1172,7 @@ local function handle_spawn(rest)
 		or not MODES[mode] or #map > 40 or not limit or limit < 1 or limit > MAX_CONTRACTS
 		or not group_size or group_size < MIN_GROUP_SIZE or group_size > MAX_SIZE
 		or #map_rules > MAX_MAP_RULES_LENGTH or not parse_map_rules(map_rules) then
-		send("Bounty/Failed/%s/bad_request", contract_id)
+		pysaic_io.send("Bounty/Failed/%s/bad_request", contract_id)
 		return
 	end
 	if contracts[contract_id] then
@@ -1184,11 +1180,11 @@ local function handle_spawn(rest)
 	end
 	if is_finished(contract_id) then
 		-- PySAIC missed the end of it
-		send("Bounty/Despawned/%s", contract_id)
+		pysaic_io.send("Bounty/Despawned/%s", contract_id)
 		return
 	end
 	if count_table(contracts) >= MAX_CONTRACTS then
-		send("Bounty/Failed/%s/too_many", contract_id)
+		pysaic_io.send("Bounty/Failed/%s/too_many", contract_id)
 		return
 	end
 	local groups = {}
@@ -1220,7 +1216,7 @@ local function handle_cancel(rest)
 	local contract = contract_id and contracts[contract_id]
 	if contract then
 		release_contract(contract_id, contract)
-		send("Bounty/Despawned/%s", contract_id)
+		pysaic_io.send("Bounty/Despawned/%s", contract_id)
 	end
 end
 
