@@ -60,30 +60,22 @@ MAX_CTCP_LENGTH = 200
 
 
 QUOTE_SECONDS = 60
-# a request nobody answered (off, blocked, offline or flood) is given up
 NO_ANSWER_SECONDS = 15
-# the sender's app has this long after ACCEPTED to say it paid (PAID);
-# without it the contract is dropped and no squad comes
 PAY_SECONDS = 60
-# a refund is sent again this often until the sender says it got it
 REFUND_RETRY_SECONDS = 60
-# quote answers I send per minute, from everyone together: IRC sends one
-# line a second, so a flood of asks under any number of names can't hold
-# up my own chat
+# from everyone together: IRC sends one line a second, so a flood of asks
+# under any number of names can't hold up my own chat
 QUOTE_REPLIES_PER_MINUTE = 20
 
 
-# a sender may ask this often (per user id); faster requests are dropped
 QUOTE_MIN_GAP_SECONDS = 3
 
 
-# open offers kept at once (an offer is not a contract)
 MAX_QUOTES = 20
 
 
-# mirror check: before offering, the target asks the sender's app whether
-# it would take the same squad itself; only players who can be hunted can
-# hunt. An answer is waited for this long, a yes is trusted this long.
+# mirror check: only players who would take the same squad themselves can
+# send it
 MIRROR_SECONDS = 10
 MIRROR_OK_SECONDS = 120
 MAX_MIRRORS = 20
@@ -134,7 +126,6 @@ REQUEST_ID_PATTERN = CONTRACT_ID_PATTERN
 NICK_PATTERN = re.compile(r"^[^\s/\x00-\x1f]{1,32}$")
 
 
-# the dialog numbers its requests: 1-9 digits
 ASK_PATTERN = re.compile(r"^[0-9]{1,9}$")
 
 
@@ -165,15 +156,12 @@ class Action(StrEnum):
 
 @dataclass(frozen=True)
 class QuoteAsk:
-    """A valid QUOTE: what the sender asks for, before it's priced."""
-
     request_id: str
     faction: str
     tier: str
     size: int
     mode: LocationMode
     map_id: str
-    # the map the price is worked out for (Next map has its own price)
     price_map: str
     follow: bool
     facts: ContractFacts
@@ -181,8 +169,6 @@ class QuoteAsk:
 
 @dataclass
 class Quote:
-    """An OFFER this target made; single use, short lived."""
-
     contract_id: str
     sender_nick: str
     sender_user: str
@@ -195,17 +181,13 @@ class Quote:
     price: int
     # what the target's rules are checked against (again on CONFIRM)
     facts: ContractFacts
-    # the cache it was priced from: a new full PUT voids it
     info_received_at: float
     expires_at: float
-    # hunters already after me when it was priced: more now void it
     already: int = 0
 
 
 @dataclass
 class PendingMirror:
-    """An offer held back until the sender's app answers MIRROR."""
-
     sender_nick: str
     sender_user: str
     squad: tuple
@@ -218,8 +200,6 @@ class PendingMirror:
 
 @dataclass
 class SentRequest:
-    """My /bounty, from QUOTE until ACCEPTED, NO or timeout."""
-
     request_id: str
     target: str
     faction: str
@@ -234,7 +214,6 @@ class SentRequest:
     offered_at: Optional[float] = None
     confirmed: bool = False
     breakdown: str = ""
-    # set when the in-game dialog asked: answers go back to the game
     dialog_ask: Optional[str] = None
     # my own bounty settings when I asked (bounty_penalty): changing them
     # before the target accepts doesn't escape the watch
@@ -243,12 +222,9 @@ class SentRequest:
 
 @dataclass
 class PaidContract:
-    """A contract I paid for; a refund is taken only once."""
-
     target: str
     price: int
     finished: bool = False
-    # told that the squad is out (once, however often the target says it)
     spawned: bool = False
     # the target's IRC user: its refund and news count under a new nick
     target_user: str = ""
@@ -318,7 +294,6 @@ class BountyBook:
     store_path: object = None
     quotes: dict[str, Quote] = field(default_factory=dict)
     last_quote_request: dict[str, float] = field(default_factory=dict)
-    # when I answered quotes in the last minute (QUOTE_REPLIES_PER_MINUTE)
     quote_replies: list[float] = field(default_factory=list)
     # mirror id -> offer waiting for MIRRORED; (user, squad) -> trusted
     # until (a yes from that sender for that squad)
@@ -329,7 +304,6 @@ class BountyBook:
     refund_sent_at: dict[str, float] = field(default_factory=dict)
     # contract id -> the made-up stalker who tells me about that squad
     informants: dict[str, str] = field(default_factory=dict)
-    # who paid for the squads that were out when I died, for after the load
     death_news: list[str] = field(default_factory=list)
     _paid: Optional[dict[str, PaidContract]] = None
     _store: Optional[BountyContractStore] = None
@@ -343,7 +317,6 @@ class BountyBook:
 
     @property
     def paid(self) -> dict[str, PaidContract]:
-        """Contracts I paid for, waiting for their end or a refund."""
         if self._paid is None:
             self._paid = load_paid(self.paid_path)
         return self._paid
@@ -379,7 +352,6 @@ def sender_id(author: IrcUser) -> str:
 
 
 def same_player(author: IrcUser, nick: str, user: str) -> bool:
-    """The IRC user (one per PC) if I know it, else the nick."""
     if user:
         return sender_id(author) == user
     return author.nick.lower() == nick.lower()
@@ -447,7 +419,6 @@ def known_map_id(map_id: str) -> bool:
 
 
 def resolve_map(text: str) -> Optional[str]:
-    """Level id or map name from locations.yml -> level id."""
     if known_map_id(text.lower()):
         return text.lower()
     wanted = _squashed(text)
@@ -476,7 +447,6 @@ def _mode_text(mode: LocationMode, map_id: str, follow: bool) -> str:
 
 
 def flavour_line(faction: str, target: str, map_id: str) -> Optional[str]:
-    """A random line about the hired faction; pure flavour, may be None."""
     try:
         lines = [
             line
@@ -515,8 +485,6 @@ def _dialog_refused(ask: str):
 def taken_with(
     profile: Profile, squad: tuple, state: State
 ) -> Optional[ProfileSettings]:
-    """The settings I would take this squad with here and now, None if my
-    rules refuse it or it is more men than I ever let after me."""
     faction, tier, size, follow = squad
     facts = ContractFacts(
         map_id=state.player.location.name,
@@ -534,7 +502,7 @@ def taken_with(
 
 
 def my_rules_take(squad: tuple, state: State, config: Config) -> bool:
-    """Would my own rules let this squad come after me? Asked before I send
-    it, so I'm told why instead of getting a vague refusal."""
+    # asked before I send it, so I'm told why instead of getting a vague
+    # refusal
     profile = penalty_profile() if punished(config) else active_profile(config)
     return taken_with(profile, squad, state) is not None

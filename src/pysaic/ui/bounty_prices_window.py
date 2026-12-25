@@ -2,12 +2,7 @@
 The bounty prices window (Options > Players > Bounty prices, or Price
 preview next to a base price in Bounty rules).
 
-At the top a preview: what a squad after me would cost with the profile on
-screen, for a squad, size, map and Follow picked here and my rank,
-reputation and faction (from my game when it is running). Below it every
-multiplier of the profile. Default is built in and read-only; own
-profiles are files in the bounty_prices folder (use_cases/
-bounty_price_profiles checks and clamps every value).
+use_cases/bounty_price_profiles checks and clamps every value.
 """
 
 import dataclasses
@@ -64,7 +59,6 @@ MAP_NAMES = {
     MapGroup.quiet: "Zaton, Wild Territory",
     MapGroup.other: "Any other area, and Where they go next",
 }
-# a map of each group, for the preview
 MAP_EXAMPLES = {
     MapGroup.populated: "l01_escape",
     MapGroup.underground: "l04u_labx18",
@@ -147,7 +141,6 @@ class BountyPricesWindow(ProfileWindow):
         self.folder = folder
         self.profiles: dict[str, PriceTables] = load_profiles(folder)
         self.active = active_name(pysaic_config, self.profiles)
-        # multiplier boxes: (box, where its value lives in the profile file)
         self.boxes: list[tuple[Spinbox, tuple]] = []
         self._build_preview_choices(player(), base_price)
         self._open(parent, "Bounty prices")
@@ -184,7 +177,6 @@ class BountyPricesWindow(ProfileWindow):
         }
 
     def _game_relation(self, faction: str) -> str:
-        """The relation my game has for that faction, Neutral if unknown."""
         standing = self.standings.get(faction, Standing.neutral)
         if standing == Standing.own:
             standing = Standing.neutral
@@ -216,7 +208,6 @@ class BountyPricesWindow(ProfileWindow):
             self.canvas.yview_moveto(position)
 
     def _row(self, parent, text: str) -> Frame:
-        """A label with room under it for its control."""
         Label(
             parent, text=text, anchor="w", justify="left", wraplength=WRAP
         ).pack(anchor="w")
@@ -320,7 +311,6 @@ class BountyPricesWindow(ProfileWindow):
         return box
 
     def _section(self, title: str, rows: list[tuple[str, tuple, float]]):
-        """A titled box of "label: multiplier" lines."""
         if title:
             self._heading(title)
         box = Frame(self.body, highlightthickness=1, padx=6, pady=4)
@@ -401,7 +391,6 @@ class BountyPricesWindow(ProfileWindow):
         self._build_relations(tables)
 
     def _build_relations(self, tables: PriceTables):
-        """The game's own relations, on top of the faction table."""
         self._heading("Game relations")
         self._hint(self.body, RELATIONS_HINT).pack(anchor="w", fill="x")
         self.relations_var = StringVar(
@@ -426,7 +415,6 @@ class BountyPricesWindow(ProfileWindow):
         )
 
     def _build_reputation(self, tables: PriceTables):
-        """One line per reputation: lawful, neutral, criminal hired."""
         self._heading(
             "My reputation (hired faction lawful / neutral / " "criminal)"
         )

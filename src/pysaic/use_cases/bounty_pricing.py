@@ -1,5 +1,5 @@
 """
-Bounty squads, phase 2: the price of a contract.
+The price of a bounty contract.
 
 Always computed by the TARGET's app from its own game's info (zero trust):
 a sender's claimed price is only compared with this one.
@@ -99,7 +99,6 @@ TIER_MULTIPLIERS = {
     "alpha": 1.5,
 }
 TIERS_IN_ORDER = ("novice", "advanced", "veteran", "alpha")
-# the squad tier that matches a target's rank
 MATCHING_TIER = {
     RankEnum.novice: "novice",
     RankEnum.trainee: "novice",
@@ -123,7 +122,6 @@ class LocationMode(StrEnum):
     specific_map = "map"
 
 
-# the squad keeps hunting across map changes until wiped out
 FOLLOW_MULTIPLIER = 1.6
 
 UNDERGROUND_MAPS = frozenset(
@@ -264,7 +262,6 @@ RELATION_MULTIPLIERS = {
 }
 
 
-# a price profile can change every multiplier, within these limits
 MULTIPLIER_LIMITS = (0.10, 10.0)
 # a profile may want rank to matter much more, so it goes higher
 RANK_LIMITS = (0.10, 100.0)
@@ -273,9 +270,6 @@ CAP_LIMITS = (1_000, PRICE_CAP)
 
 @dataclass(frozen=True)
 class PriceTables:
-    """Every multiplier of a price profile; the defaults are the tables
-    above. Values from a file are checked by bounty_price_profiles."""
-
     rank: dict = field(default_factory=lambda: dict(RANK_MULTIPLIERS))
     reputation: dict = field(
         default_factory=lambda: dict(REPUTATION_MULTIPLIERS)
@@ -298,7 +292,6 @@ DEFAULT_TABLES = PriceTables()
 @dataclass(frozen=True)
 class BountyPrice:
     total: int
-    # (what, multiplier) in the order they were applied
     breakdown: tuple[tuple[str, float], ...]
     capped: bool
 
@@ -342,9 +335,6 @@ def standing_multiplier(
     tables: PriceTables = DEFAULT_TABLES,
     relation: Optional[Standing] = None,
 ) -> Optional[float]:
-    """How the hired faction feels about the target: the faction table,
-    times the game's own relation when the profile uses it (unknown
-    relation: the table alone)."""
     feeling = feeling_multiplier(faction, target_faction, tables)
     if feeling is None or not tables.use_relations or relation is None:
         return feeling
@@ -362,8 +352,7 @@ def overkill_multiplier(
 
 
 def size_multiplier(size: int, already: int = 0) -> float:
-    """What these men add on top of the hunters already after the target,
-    so several small squads cost as much as one big one."""
+    """Several small squads must cost as much as one big one."""
 
     def crowd(men: int) -> float:
         groups = men / GROUP_SIZE
@@ -388,12 +377,7 @@ def calculate_price(
     relation: Optional[Standing] = None,
     already: int = 0,
 ) -> Optional[BountyPrice]:
-    """
-    The price of one contract, or None when it can't be offered
-    (unknown value, excluded map, size out of range). The target's rules
-    can set their own base price, its price profile every multiplier.
-    already: the hunters after the target before this squad.
-    """
+    """None when it can't be offered."""
     if not isinstance(size, int) or not 1 <= size <= MAX_SIZE:
         return None
     if not isinstance(mode, LocationMode) or not isinstance(follow, bool):

@@ -114,12 +114,9 @@ ORDERED = {
 
 
 def takes_many(field: RuleField, operator: Operator) -> bool:
-    """Lists ("is Cordon, Garbage") for is / is not; one value otherwise.
-    Follow is on or off."""
     return field != RuleField.follow and operator in LISTS
 
 
-# setting -> (lowest, highest); all_at_once is the only flag
 SETTING_LIMITS = {
     "max_hunters": (MIN_HUNTERS, MAX_HUNTERS),
     "next_squad_seconds": (0, 3600),
@@ -142,8 +139,6 @@ class ProfileSettings:
 
     @classmethod
     def from_dict(cls, data) -> "ProfileSettings":
-        """Missing or broken values take the default; numbers are kept
-        within SETTING_LIMITS."""
         defaults = cls()
         if not isinstance(data, dict):
             return defaults
@@ -255,7 +250,6 @@ def _group_holds(group: Group, facts: "ContractFacts") -> bool:
 class Rule:
     conditions: tuple[Condition, ...]
     action: Action = Action.refuse
-    # what an accepted squad brings along; None for Refuse
     settings: Optional[ProfileSettings] = None
 
     def __post_init__(self):
@@ -307,7 +301,6 @@ class Rule:
 
     @property
     def groups(self) -> list[Group]:
-        """The lines split at each "or"."""
         groups: list[list[Condition]] = []
         for condition in self.conditions:
             if condition.or_before or not groups:
@@ -345,7 +338,6 @@ class ContractFacts:
 def parse_rules(
     data, fallback: Optional[ProfileSettings] = None
 ) -> list[Rule]:
-    """Config list -> rules; broken rules are dropped and logged."""
     if not isinstance(data, list):
         return []
     rules = []
@@ -361,7 +353,6 @@ def parse_rules(
 @dataclass
 class Profile:
     rules: list[Rule] = dataclasses.field(default_factory=list)
-    # Everything else: what happens when no rule holds, and its settings
     otherwise: Action = Action.accept
     settings: ProfileSettings = dataclasses.field(
         default_factory=ProfileSettings
@@ -431,7 +422,6 @@ HUNTERS_BELOW_RANK = (
 
 
 def default_profile() -> Profile:
-    """Built in, never stored or edited."""
     return Profile(
         [ROSTOK_RULE, TOO_STRONG_RULE]
         + [
@@ -463,7 +453,6 @@ def valid_profile_name(name) -> bool:
 
 
 def load_profiles(config) -> dict[str, Profile]:
-    """Default first, then the player's own profiles."""
     profiles = {DEFAULT_PROFILE: default_profile()}
     raw = getattr(config, "bounty_rule_profiles", None)
     if not isinstance(raw, dict):
@@ -530,8 +519,6 @@ def address_tokens(user: str, host: str) -> list[str]:
 
 
 def parse_blocked(data) -> dict[str, list[str]]:
-    """Config -> blocked (or allowed) players; anything malformed is
-    dropped."""
     if not isinstance(data, dict):
         return {}
     blocked = {}
@@ -559,8 +546,6 @@ def _known(addresses: list[str], user: str, host: str) -> bool:
 def blocking_entry(
     profile: Profile, nick: str, user: str, host: str
 ) -> Optional[str]:
-    """The blocked entry that covers this player, by nick, IRC user or
-    host, or None."""
     for entry, addresses in profile.blocked.items():
         if matches_whole(entry, nick) or _known(addresses, user, host):
             return entry
@@ -570,10 +555,8 @@ def blocking_entry(
 def allowing_entry(
     profile: Profile, nick: str, user: str, host: str
 ) -> Optional[str]:
-    """The "Who can attack" entry that lets this player in, or None. A
-    known address lets them in under any nick. A plain nick with
-    addresses only lets in someone from one of them, so another player
-    taking that nick isn't let in; a pattern ("Wolf*") lets anyone in."""
+    # a plain nick only lets in its known addresses, so another player
+    # taking that nick isn't let in
     for entry, addresses in profile.allowed.items():
         if _known(addresses, user, host):
             return entry
@@ -589,8 +572,9 @@ def learn_address(
     host: str,
     allowed: bool = False,
 ) -> bool:
-    """Remember the address an entry's nick came from; True if anything
-    is new. A "Who can attack" nick keeps only its first address."""
+    """True if anything is new."""
+    # an allowed nick keeps only its first address, or anybody taking that
+    # nick later would be let in too
     lists = profile.allowed if allowed else profile.blocked
     addresses = lists.get(entry)
     if addresses is None or (allowed and (addresses or STAR in entry)):
@@ -613,7 +597,6 @@ def active_profile(config) -> Profile:
 
 
 def save_profiles(config, profiles: dict[str, Profile], active: str):
-    """Stores the player's own profiles (never Default)."""
     config.bounty_rule_profiles = {
         name: profile.to_dict()
         for name, profile in list(profiles.items())
@@ -625,14 +608,12 @@ def save_profiles(config, profiles: dict[str, Profile], active: str):
 def deciding_rule(
     rules: Iterable[Rule], facts: ContractFacts
 ) -> Optional[Rule]:
-    """The first rule that matches, or None (Everything else decides)."""
     return next((rule for rule in rules if rule.matches(facts)), None)
 
 
 def decide(
     profile: Profile, facts: ContractFacts
 ) -> Optional[ProfileSettings]:
-    """The settings the squad comes with, or None when it is refused."""
     rule = deciding_rule(profile.rules, facts)
     if rule is not None:
         return rule.settings  # None for Refuse

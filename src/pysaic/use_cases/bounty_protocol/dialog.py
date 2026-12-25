@@ -19,7 +19,6 @@ logger = logging.getLogger(__name__)
 
 @inject.autoparams()
 def handle_dialog_line(rest: str, state: State, config: Config) -> None:
-    """Ask/Pay/Close from my game's Place Bounty dialog."""
     action, _, tail = rest.partition("/")
     fields_ = tail.split("/")
     ask = fields_[0]

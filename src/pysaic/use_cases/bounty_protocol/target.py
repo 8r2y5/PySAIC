@@ -97,18 +97,16 @@ def _bounties_on(config: Config, author: IrcUser, state: State) -> bool:
 
 
 def _tables(config: Config) -> PriceTables:
-    """My prices; Default while punished for changing my settings."""
     return DEFAULT_TABLES if punished(config) else active_tables(config)
 
 
 def hunters_after_me(store: BountyContractStore) -> int:
-    """Men in every open contract, whoever sent them. A squad counts in
-    full until it's gone: refilling it man by man would never end."""
+    # a squad counts in full until it's gone: refilling it man by man would
+    # never end
     return sum(contract.size for contract in store.open_contracts())
 
 
 def last_squad_ended(store: BountyContractStore) -> float:
-    """When the last squad was wiped out or gone (0 if never)."""
     return max(
         (
             contract.updated_at
@@ -122,9 +120,6 @@ def last_squad_ended(store: BountyContractStore) -> float:
 def cooldown_until(
     store: BountyContractStore, settings: ProfileSettings
 ) -> float:
-    """Cooldown starts when a contract ends (squad wiped out or gone); the
-    rule that would accept the new squad says how long it is. /bounty ready
-    ends it early."""
     ended = max(
         (
             contract.updated_at
@@ -142,8 +137,6 @@ def cooldown_until(
 def next_squad_due(
     store: BountyContractStore, contract: BountyContract, now: float
 ) -> bool:
-    """One after another: nothing out there, and the contract's gap after
-    the last squad has passed (0 seconds = right away)."""
     if any(
         other.status == ContractStatus.active
         for other in store.open_contracts()
@@ -159,7 +152,6 @@ def _can_take(
     now: float,
     self_test: bool = False,
 ) -> bool:
-    # the only limit is how many men are after me, whoever sent them:
     # nicks, saves and users can be changed, so nothing counts per sender
     if not self_test and now < cooldown_until(store, settings):
         return False
@@ -167,12 +159,7 @@ def _can_take(
 
 
 def _profile_for(author: IrcUser, config: Config) -> Optional[Profile]:
-    """The profile in use, or None when the asker is blocked in it (by
-    nick, IRC user or host) or not on its "Who can attack" list. A
-    blocked nick's address is remembered, so a new nick doesn't help.
-    I sent a squad and changed my settings since: penalty_profile,
-    nobody blocked.
-    """
+    """None when this player may not send squads after me."""
     if punished(config):
         logger.info(
             "Bounty from %s: my settings changed, no protection", author.nick
@@ -186,6 +173,7 @@ def _profile_for(author: IrcUser, config: Config) -> Optional[Profile]:
     allowed = None
     if blocked is None and profile.allowed:
         allowed = allowing_entry(profile, *who)
+    # so a blocked player can't come back under a new nick
     learned = (
         learn_address(profile, blocked, *who[1:])
         if blocked is not None
@@ -209,7 +197,6 @@ def _profile_for(author: IrcUser, config: Config) -> Optional[Profile]:
 
 
 def _parse_quote(fields_: list[str], state: State) -> Optional[QuoteAsk]:
-    """QUOTE fields -> what is asked for, or None when they're invalid."""
     if len(fields_) != 7:
         return None
     request_id, faction, tier, size_text, mode_text, map_text = fields_[:6]
@@ -265,10 +252,6 @@ def _price(
     tables: PriceTables,
     already: int,
 ):
-    """The price with the deciding rule's base and my price profile, on
-    top of the hunters already after me. None if it can't be offered
-    (stale info, unknown faction, squad or map).
-    """
     return price_for_target(
         state.bounty_info,
         rank=state.player.rank,
@@ -286,7 +269,6 @@ def _price(
 
 
 def _reply_allowed(bounty_book: BountyBook, now: float) -> bool:
-    """At most QUOTE_REPLIES_PER_MINUTE quote answers in all."""
     bounty_book.quote_replies = [
         answered_at
         for answered_at in bounty_book.quote_replies
@@ -299,29 +281,32 @@ def _reply_allowed(bounty_book: BountyBook, now: float) -> bool:
     return True
 
 
+def _asks_too_often(bounty_book: BountyBook, user: str, now: float) -> bool:
+    asked_at = bounty_book.last_quote_request
+    if now - asked_at.get(user, 0) < QUOTE_MIN_GAP_SECONDS:
+        return True
+    # a flood under ever new IRC users must not grow this forever
+    for asker in list(asked_at):
+        if now - asked_at[asker] >= QUOTE_MIN_GAP_SECONDS:
+            del asked_at[asker]
+    asked_at[user] = now
+    return False
+
+
 def _target_quote(
     author: IrcUser, fields_: list[str], state: State, config: Config
 ):
     bounty_book = book(state)
     now = time.time()
     user = sender_id(author)
-    # a flood of requests is dropped without an answer
-    if now - bounty_book.last_quote_request.get(user, 0) < (
-        QUOTE_MIN_GAP_SECONDS
-    ):
+    if _asks_too_often(bounty_book, user, now):
         logger.info("Bounty quote flood from %s dropped", author.nick)
         return
-    # forget old askers: a new IRC user per request can't grow this forever
-    for asker, asked_at in list(bounty_book.last_quote_request.items()):
-        if now - asked_at >= QUOTE_MIN_GAP_SECONDS:
-            del bounty_book.last_quote_request[asker]
-    bounty_book.last_quote_request[user] = now
     request_id = fields_[0] if fields_ else ""
     if not REQUEST_ID_PATTERN.match(request_id):
         return
-    # no answer at all when it's broken, bounties are off or the asker is
-    # blocked or not on "Who can attack": nothing to reply means nothing
-    # to flood my chat with, and it looks the same as being offline
+    # silence instead of a refusal: it can't flood my chat, and it looks the
+    # same as being offline
     ask = _parse_quote(fields_, state)
     if ask is None or not _bounties_on(config, author, state):
         return
@@ -387,6 +372,14 @@ def _target_quote(
     )
 
 
+def _make_room(waiting: dict, sender_user: str, limit: int, now: float):
+    for waiting_id, old in list(waiting.items()):
+        if old.sender_user == sender_user or old.expires_at <= now:
+            del waiting[waiting_id]
+    while len(waiting) >= limit:
+        del waiting[next(iter(waiting))]
+
+
 def _offer(
     state: State,
     bounty_book: BountyBook,
@@ -395,12 +388,7 @@ def _offer(
     offer: tuple,
     now: float,
 ):
-    # a new request replaces the asker's old offer; old offers expire
-    for contract_id, old in list(bounty_book.quotes.items()):
-        if old.sender_user == quote.sender_user or old.expires_at <= now:
-            del bounty_book.quotes[contract_id]
-    while len(bounty_book.quotes) >= MAX_QUOTES:
-        del bounty_book.quotes[next(iter(bounty_book.quotes))]
+    _make_room(bounty_book.quotes, quote.sender_user, MAX_QUOTES, now)
     bounty_book.quotes[quote.contract_id] = quote
     _send(state, quote.sender_nick, Action.offer, request_id, *offer)
 
@@ -408,14 +396,7 @@ def _offer(
 def _ask_mirror(
     state: State, bounty_book: BountyBook, pending: PendingMirror, now: float
 ):
-    """Hold the offer and ask the sender's app whether it would take the
-    same squad from me. No answer in time: the offer is dropped and the
-    sender gives up as if nobody answered."""
-    for mirror_id, old in list(bounty_book.mirrors.items()):
-        if old.sender_user == pending.sender_user or old.expires_at <= now:
-            del bounty_book.mirrors[mirror_id]
-    while len(bounty_book.mirrors) >= MAX_MIRRORS:
-        del bounty_book.mirrors[next(iter(bounty_book.mirrors))]
+    _make_room(bounty_book.mirrors, pending.sender_user, MAX_MIRRORS, now)
     mirror_id = uuid.uuid4().hex[:12]
     bounty_book.mirrors[mirror_id] = pending
     faction, tier, size, follow = pending.squad
@@ -432,7 +413,6 @@ def _ask_mirror(
 
 
 def _target_mirrored(author: IrcUser, fields_: list[str], state: State):
-    """The sender's app says whether it would take the same squad."""
     bounty_book = book(state)
     now = time.time()
     if len(fields_) != 2 or fields_[1] not in ("0", "1"):
@@ -497,9 +477,8 @@ def _parse_mirror(fields_: list[str]) -> Optional[tuple]:
 def would_take(
     author: IrcUser, squad: tuple, state: State, config: Config
 ) -> bool:
-    """Would my app take this squad from them, here and now? Hunters
-    already after me and the pause after a squad don't count: someone
-    hunted can hunt back."""
+    # hunters already after me and the pause don't count: someone hunted can
+    # hunt back
     faction, tier, size, follow = squad
     if not state.is_game_running or not _bounties_on(config, author, state):
         return False
@@ -529,11 +508,10 @@ def would_take(
 def _sender_mirror(
     author: IrcUser, fields_: list[str], state: State, config: Config
 ):
-    """The player I'm asking checks I'd take the same squad. Answered
-    only while I'm asking them for that squad, so nobody else can probe
-    my rules."""
     request = book(state).sent
     parsed = _parse_mirror(fields_)
+    # answered only to the player I'm asking and for that very squad, so
+    # nobody can probe my rules
     if (
         parsed is None
         or request is None
@@ -597,7 +575,6 @@ def _target_confirm(
         map_id=quote.map_id,
         follow=quote.follow,
         price=quote.price,
-        # locked now: later rule or profile changes don't touch it
         map_rules=map_rules_for_game(profile, quote.facts),
         all_at_once=settings.all_at_once,
         next_squad_seconds=settings.next_squad_seconds,
@@ -607,14 +584,12 @@ def _target_confirm(
     if not bounty_book.store.add(contract):
         _send(state, author.nick, Action.no, contract_id)
         return
-    # the squad waits for PAID from the sender's app
     _send(state, author.nick, Action.accepted, contract_id, quote.price)
 
 
 def _target_paid(
     author: IrcUser, fields_: list[str], state: State, config: Config
 ):
-    """The sender's app paid: now the squad can go out."""
     if len(fields_) != 1:
         return
     store = book(state).store
@@ -632,7 +607,6 @@ def _target_paid(
 def _target_cancel(
     author: IrcUser, fields_: list[str], state: State, config: Config
 ):
-    """The sender couldn't pay: drop it if the squad isn't out yet."""
     if len(fields_) != 1:
         return
     store = book(state).store
@@ -649,11 +623,8 @@ def _target_cancel(
 
 @inject.autoparams()
 def dispatch_queued(state: State, config: Config) -> None:
-    """Sends accepted contracts to the game (retried while it's away)."""
     store = book(state).store
     now = time.time()
-    # each contract keeps how its rule wanted it: with the others at once,
-    # or one after another (nothing else out, then a gap)
     waiting = sorted(
         (
             contract
@@ -682,14 +653,13 @@ def _send_spawn(contract: BountyContract, now: float):
         f"{contract.wave_size}"
     )
     if NICK_PATTERN.match(contract.sender_nick):
-        line += f"/{contract.sender_nick}"  # for the hunters' PDAs
+        line += f"/{contract.sender_nick}"
     return game_controller.send_bounty_line_to_game(line)
 
 
 def resend_active_contracts(state: State) -> None:
-    """After the game (re)connects: an older save may not have a squad that
-    is out, and the contract would stay open for good. The game skips the
-    ones it still has."""
+    # an older save may not have a squad that is out, and its contract would
+    # stay open for good
     now = time.time()
     for contract in list(book(state).store.open_contracts()):
         if contract.status == ContractStatus.active:
@@ -705,8 +675,7 @@ def _cancel_with_refund(state: State, contract: BountyContract):
 
 
 def _sender_nick_now(state: State, contract: BountyContract):
-    """The nick the sender uses now, found by their IRC user (one per
-    PC), or None while they're offline."""
+    """None while they're offline."""
     if contract.sender_nick.lower() == state.nick.lower():
         return state.nick
     for user in list(state.chat_users.values()):
@@ -715,7 +684,8 @@ def _sender_nick_now(state: State, contract: BountyContract):
         ):
             return user.name
     if contract.sender_nick in state.chat_users:
-        return contract.sender_nick  # not seen talking yet: try the nick
+        # their IRC user is unknown until they talk
+        return contract.sender_nick
     return None
 
 
@@ -729,13 +699,11 @@ def _tell_sender(state: State, contract: BountyContract, status: str):
     )
 
 
-# refunds sent at once: apps that never answer REFUNDED can't hold up my chat
+# apps that never answer REFUNDED can't hold up my chat
 MAX_REFUNDS_AT_ONCE = 3
 
 
 def send_due_refunds(state: State):
-    """Refunds go out when the sender is online, and again every minute
-    until their app says it got it (REFUNDED)."""
     bounty_book = book(state)
     now = time.time()
     sent_at = bounty_book.refund_sent_at
@@ -763,12 +731,11 @@ def send_due_refunds(state: State):
 
 
 def _target_refunded(author: IrcUser, fields_: list[str], state: State):
-    """The sender's app got its refund: stop sending it. Only from the
-    IRC user who paid, so someone on their old nick can't stop it."""
     if len(fields_) != 1:
         return
     bounty_book = book(state)
     contract = bounty_book.store.get(fields_[0])
+    # by IRC user: someone on the payer's old nick must not stop the refund
     if contract is None or contract.sender_user != sender_id(author):
         return
     bounty_book.store.clear_refund(contract.contract_id)
@@ -777,103 +744,117 @@ def _target_refunded(author: IrcUser, fields_: list[str], state: State):
 
 @inject.autoparams()
 def handle_game_status(rest: str, state: State, config: Config) -> None:
-    """Bounty/<rest> from my game, for contracts on me."""
     action, _, tail = rest.partition("/")
-    contract_id = tail.partition("/")[0]
-    store = book(state).store
-    contract = store.get(contract_id)
+    contract_id, _, details = tail.partition("/")
+    contract = book(state).store.get(contract_id)
     if contract is None:
         return
     if action == "PdaOpened":
-        contract.pda_opened = True
-        contract.pda_owner = tail.partition("/")[2][:MAX_PDA_OWNER_LENGTH]
+        _remember_opened_pda(contract, owner=details)
         if contract.reward_at:
-            # the whole squad is dead: the money is on that PDA
             contract.reward_at = time.time()
-        store.save()
+        book(state).store.save()
         pay_due_rewards(state)
-        return
-    if not contract.is_open:
-        if action == "Despawned":
-            # a mod revived me without a load, and the squad has left
-            tell_death_news(state)
-        if action in ("Spawned", "Alive", "Moved"):
-            # refunded or over while the game was away: call it off there
-            game_controller.send_bounty_line_to_game(
-                f"Bounty/Cancel/{contract_id}"
-            )
-        return
+    elif contract.is_open:
+        _handle_open_contract(action, details, contract, state, config)
+    elif action == "Despawned":
+        # some mods revive the player without loading a save
+        tell_death_news(state)
+    elif action in ("Spawned", "Alive", "Moved"):
+        _call_off_squad(contract)
+
+
+def _handle_open_contract(
+    action: str,
+    details: str,
+    contract: BountyContract,
+    state: State,
+    config: Config,
+):
+    store = book(state).store
     match action:
         case "Spawned":
-            first_spawn = not contract.spawned
-            store.mark_spawned(contract_id)
-            first_wave = tail.split("/")[1:2] == ["1"]
-            if first_wave:
-                # again after each Follow move, naming the new map
-                _send_pda_notes(state, contract, moved=not first_spawn)
+            has_followed_me = contract.spawned
+            store.mark_spawned(contract.contract_id)
+            if _is_first_wave(details):
+                _send_pda_notes(state, contract, moved=has_followed_me)
                 _tell_sender(state, contract, "spawned")
         case "Alive":
-            # its Spawned is lost when I was AFK: no refund any more
-            store.mark_spawned(contract_id)
+            # Spawned is lost while I'm AFK, and a squad that is out must
+            # not be refunded
+            store.mark_spawned(contract.contract_id)
         case "Near":
-            _announce_squad(state, contract)
-        case "Wiped" | "DiedOnTheWay" | "Despawned":
-            # only a squad I (or my companions) fought pays me its price
-            contract.died_on_the_way = action == "DiedOnTheWay"
-            if action != "Despawned":
-                # not at once: it would tell me that the last one is dead
-                contract.reward_at = time.time() + random.uniform(
-                    PAYOUT_DELAY_SECONDS[0],
-                    PAYOUT_DELAY_SECONDS[1] - SWEEP_SECONDS,
-                )
-            store.set_status(contract_id, ContractStatus.finished)
-            book(state).informants.pop(contract_id, None)
-            _tell_sender(
-                state,
-                contract,
-                (
-                    "died_on_the_way"
-                    if contract.died_on_the_way
-                    else action.lower()
-                ),
-            )
+            if not _is_announced(state, contract):
+                _announce_squad(state, contract)
+        case "Wiped":
+            _schedule_reward(contract)
+            _finish_contract(state, contract)
+            _tell_sender(state, contract, "wiped")
+            dispatch_queued(state, config)
+        case "DiedOnTheWay":
+            contract.died_on_the_way = True
+            _schedule_reward(contract)
+            _finish_contract(state, contract)
+            _tell_sender(state, contract, "died_on_the_way")
+            dispatch_queued(state, config)
+        case "Despawned":
+            _finish_contract(state, contract)
+            _tell_sender(state, contract, "despawned")
             dispatch_queued(state, config)
         case "Failed":
             _cancel_with_refund(state, contract)
             dispatch_queued(state, config)
         case "Killed":
-            # the squad got me: the contract is over, or loading a save made
-            # with hunters around would get me killed by them again and
-            # again. Now I may learn who paid for it.
-            store.set_status(contract_id, ContractStatus.finished)
             _tell_after_load(
                 state,
                 contract,
                 f"They got you. {contract.sender_nick} paid for that squad.",
             )
-            book(state).informants.pop(contract_id, None)
+            _finish_contract(state, contract)
             _tell_sender(state, contract, "killed")
         case "KilledByOther":
-            # it was out when somebody or something else got me, so it's over
-            # as well
-            store.set_status(contract_id, ContractStatus.finished)
             _tell_after_load(
                 state,
                 contract,
                 "Someone else got you first. "
                 f"{contract.sender_nick} paid for our squad.",
             )
-            book(state).informants.pop(contract_id, None)
+            _finish_contract(state, contract)
             _tell_sender(state, contract, "killed_by_other")
+
+
+def _remember_opened_pda(contract: BountyContract, owner: str):
+    contract.pda_opened = True
+    contract.pda_owner = owner[:MAX_PDA_OWNER_LENGTH]
+
+
+def _call_off_squad(contract: BountyContract):
+    game_controller.send_bounty_line_to_game(
+        f"Bounty/Cancel/{contract.contract_id}"
+    )
+
+
+def _is_first_wave(details: str) -> bool:
+    return details.partition("/")[0] == "1"
+
+
+def _schedule_reward(contract: BountyContract):
+    # paid at once, it would tell me that the last hunter is dead
+    contract.reward_at = time.time() + random.uniform(
+        PAYOUT_DELAY_SECONDS[0], PAYOUT_DELAY_SECONDS[1] - SWEEP_SECONDS
+    )
+
+
+def _finish_contract(state: State, contract: BountyContract):
+    book(state).store.set_status(contract.contract_id, ContractStatus.finished)
+    book(state).informants.pop(contract.contract_id, None)
 
 
 def _send_pda_notes(
     state: State, contract: BountyContract, moved: bool = False
 ):
-    """The notes the game puts on the PDAs of squad leaders who die, each
-    naming who paid."""
     if not NICK_PATTERN.match(contract.sender_nick):
-        return  # the game's own note then
+        return
     order = _order(state, contract, moved)
     for note in BountyNoteUseCase(order, FACTION_NAMES).notes():
         game_controller.send_bounty_line_to_game(
@@ -893,7 +874,6 @@ def _order(
         target_faction=info.base_faction if info else "stalker",
         relation=standing.name if standing else "neutral",
         tier=contract.tier,
-        # a squad that followed me hunts where I am now
         mode="current" if moved else str(contract.mode),
         follow=contract.follow,
         map_id=state.player.location.name,
@@ -902,7 +882,7 @@ def _order(
     )
 
 
-# who may bring the money: these talk to strangers
+# the others don't talk to strangers
 PAYER_FACTIONS = [
     faction
     for faction in FACTION_NAMES
@@ -911,55 +891,59 @@ PAYER_FACTIONS = [
 
 
 def pay_due_rewards(state: State) -> None:
-    """Wiping out a squad earns its price; the sender paid it at accept. It
-    comes a while later from a made-up stalker, with a message that names
-    who paid for the squad. Once I opened the leader's PDA it comes from
-    that PDA, without a message. When only others killed the squad, there
-    is no money, just the message."""
     if state.game_away_since is not None:
-        return  # it would miss the message
+        return
     store = book(state).store
     now = time.time()
     for contract in store.all_contracts():
         if not contract.reward_at or now < contract.reward_at:
             continue
         actor = f"actor_{random.choice(PAYER_FACTIONS)}"
-        author = random_name_based_on_faction(actor)
+        stranger = random_name_based_on_faction(actor)
         if not contract.died_on_the_way:
-            owner = contract.pda_owner
-            sent = game_controller.add_money_to_user(
-                f"{owner}'s PDA" if owner else author,
-                str(state.player.reputation),
-                str(state.player.rank),
-                str(contract.price),
+            giver = (
+                f"{contract.pda_owner}'s PDA"
+                if contract.pda_owner
+                else stranger
             )
-            if sent is False:
-                return  # the game can't take it now, try again next sweep
+            if _pay_reward(state, contract, giver) is False:
+                return
         contract.reward_at = 0.0
         store.save()
-        if contract.pda_opened:
-            continue
-        order = _order(state, contract)
-        _stalker_news(
-            actor,
-            author,
-            BountyPayoutUseCase(
-                order, FACTION_NAMES, with_money=not contract.died_on_the_way
-            ).execute()
-            or f"{contract.sender_nick} paid for that squad.",
-        )
+        if not contract.pda_opened:
+            _tell_who_paid(state, contract, actor, stranger)
 
 
-# News about a squad comes this long after it (from, to), so it doesn't
-# help me: that a squad is out after its first hunter got close to me, the
-# money and who paid after the last hunter died
+def _pay_reward(state: State, contract: BountyContract, giver: str):
+    return game_controller.add_money_to_user(
+        giver,
+        str(state.player.reputation),
+        str(state.player.rank),
+        str(contract.price),
+    )
+
+
+def _tell_who_paid(
+    state: State, contract: BountyContract, actor: str, stranger: str
+):
+    message = BountyPayoutUseCase(
+        _order(state, contract),
+        FACTION_NAMES,
+        with_money=not contract.died_on_the_way,
+    ).execute()
+    _stalker_news(
+        actor,
+        stranger,
+        message or f"{contract.sender_nick} paid for that squad.",
+    )
+
+
+# news right away would help me while the squad is still hunting
 ARRIVAL_DELAY_SECONDS = (30, 60)
 PAYOUT_DELAY_SECONDS = (90, 180)
 
 
 def _later(seconds: float, callback, *args):
-    """Runs callback after a while on the app's event loop (right away
-    when there is none, e.g. in tests)."""
     try:
         loop = asyncio.get_running_loop()
     except RuntimeError:
@@ -968,10 +952,11 @@ def _later(seconds: float, callback, *args):
     loop.call_later(seconds, callback, *args)
 
 
+def _is_announced(state: State, contract: BountyContract) -> bool:
+    return contract.contract_id in book(state).informants
+
+
 def _announce_squad(state: State, contract: BountyContract):
-    """Once per squad, also when Follow brings it to another map."""
-    if contract.contract_id in book(state).informants:
-        return
     _informant(state, contract)
     _later(
         random.uniform(*ARRIVAL_DELAY_SECONDS), _arrival_news, state, contract
@@ -980,7 +965,7 @@ def _announce_squad(state: State, contract: BountyContract):
 
 def _arrival_news(state: State, contract: BountyContract):
     if not contract.is_open:
-        return  # dead or gone already
+        return
     line = flavour_line(
         contract.faction, state.nick, state.player.location.name
     )
@@ -989,7 +974,6 @@ def _arrival_news(state: State, contract: BountyContract):
 
 
 def _informant(state: State, contract: BountyContract) -> str:
-    """The made-up stalker of the hired faction who tells about a squad."""
     informants = book(state).informants
     if contract.contract_id not in informants:
         while len(informants) >= MAX_QUOTES:
@@ -1001,17 +985,13 @@ def _informant(state: State, contract: BountyContract) -> str:
 
 
 def _squad_news(state: State, contract: BountyContract, text: str):
-    """News about a squad on me, in my game only, like a death report: a
-    made-up stalker of the hired faction tells it, never PySAIC itself."""
     _stalker_news(
         f"actor_{contract.faction}", _informant(state, contract), text
     )
 
 
 def _tell_after_load(state: State, contract: BountyContract, text: str):
-    """Nobody has time to read who paid on the death screen, so it's told
-    after the save is loaded. Some mods revive the player without a load:
-    then it comes when the game says that the squad has left."""
+    # nobody has time to read it on the death screen
     book(state).death_news.append(
         f"{_informant(state, contract)}{START_OF_ACTOR_CHARACTER}"
         f"actor_{contract.faction}{END_OF_ACTOR_CHARACTER}{text}"
@@ -1019,8 +999,7 @@ def _tell_after_load(state: State, contract: BountyContract, text: str):
 
 
 def tell_death_news(state: State):
-    """Shown like a death report, in my app and game only: it never goes
-    to the network."""
+    """Only in my app and game, never sent to the network."""
     death_news = book(state).death_news
     while death_news:
         inject.instance(IncomingQueue).put_nowait(
@@ -1034,17 +1013,13 @@ def tell_death_news(state: State):
 
 @inject.autoparams()
 def expire_contracts(state: State, config: Config) -> None:
-    """Paid contracts that never spawned within the TTL are refunded. The
-    time starts again whenever a squad ends, so a contract waiting its
-    turn in the queue isn't refunded while the squads before it hunt."""
     now = time.time()
     store = book(state).store
     ended = last_squad_ended(store)
     for contract in list(store.open_contracts()):
         if not contract.paid:
             if now - contract.created_at > PAY_SECONDS:
-                # the sender's app never said it paid: no squad. If it did
-                # pay and PAID was lost, it takes the money back.
+                # refund_due: they may have paid and PAID was lost
                 logger.info("Bounty %s never paid", contract.contract_id)
                 store.set_status(
                     contract.contract_id,
@@ -1053,18 +1028,16 @@ def expire_contracts(state: State, config: Config) -> None:
                 )
             continue
         if contract.follow:
-            continue  # Follow never expires
-        if now - max(contract.created_at, ended) <= (
-            contract.ttl_minutes * 60
-        ):
+            continue
+        # a contract waiting its turn isn't refunded while the squads before
+        # it hunt
+        waiting_since = max(contract.created_at, ended)
+        if now - waiting_since <= contract.ttl_minutes * 60:
             continue
         if contract.status == ContractStatus.accepted:
             _cancel_with_refund(state, contract)
         elif not contract.spawned:
-            # still waiting in the game (Next/Specific map, no spawn point)
-            game_controller.send_bounty_line_to_game(
-                f"Bounty/Cancel/{contract.contract_id}"
-            )
+            _call_off_squad(contract)
             _cancel_with_refund(state, contract)
     bounty_book = book(state)
     for contract_id, quote in list(bounty_book.quotes.items()):
@@ -1076,7 +1049,6 @@ SWEEP_SECONDS = 15
 
 
 async def bounty_sweep_task():
-    """TTL refunds, refunds waiting for their sender, queued contracts."""
     while True:
         await asyncio.sleep(SWEEP_SECONDS)
         try:

@@ -71,8 +71,8 @@ def handle_bounty_command(
 
 
 def _end_pause(state: State, config: Config):
-    """I want new squads right away. The answer never depends on the squads
-    after me, or it would tell me whether there are any."""
+    # always the same answer, or it would tell me whether there are squads
+    # after me
     if not config.bounty_enabled:
         _info(
             "Bounty squads are off: tick Let other players send bounty "
@@ -84,9 +84,7 @@ def _end_pause(state: State, config: Config):
 
 
 def give_up_unanswered(state: State):
-    """My request got no OFFER or NO in time: the target is off, offline,
-    blocked me or was flooded. The dialog says so itself. The same after I
-    confirmed: a target that stays silent must not lock me out."""
+    # also after I confirmed: a target that stays silent must not lock me out
     bounty_book = book(state)
     request = bounty_book.sent
     if (
@@ -104,7 +102,6 @@ def give_up_unanswered(state: State):
 
 
 def _drop_request(state: State) -> bool:
-    """Forget my request, unless it was paid for and waits for ACCEPTED."""
     bounty_book = book(state)
     if bounty_book.sent is not None and bounty_book.sent.confirmed:
         _info("Already confirmed, waiting for the answer.")
@@ -115,7 +112,6 @@ def _drop_request(state: State) -> bool:
 
 
 def _resolve_target(target: str, state: State, config: Config):
-    """The nick to send a bounty to, or None (and why, in the chat)."""
     target = target.lstrip("@")
     if not state.is_game_running:
         _info("You need to be in game to place a bounty.")
@@ -139,8 +135,6 @@ def _resolve_target(target: str, state: State, config: Config):
 
 
 def dialog_maps() -> str:
-    """Maps the dialog offers for Specific map: every known map (the
-    target's rules decide, Rostok included)."""
     return ",".join(
         location.name
         for location in LocationEnum
@@ -375,14 +369,13 @@ def _sender_accepted(
         target_user=sender_id(author),
     )
     bounty_book.save_paid()
-    # the target sends the squad only once my app says it paid
     _send(state, request.target, Action.paid, contract_id)
     if request.target.lower() != state.nick.lower():
         watch_my_settings(config, request.settings_when_asked)
     _to_dialog(request, "Accepted", request.dialog_ask, request.price)
     _info(f"Contract on {request.target} accepted, {request.price:,} RU paid.")
     if request.target.lower() == state.nick.lower():
-        return  # testing on myself: it reads like the target's warning
+        return  # to myself it would read like a warning
     if line := flavour_line(request.faction, request.target, request.map_id):
         # story, not a report: one of the hired faction tells it
         actor = f"actor_{request.faction}"
@@ -413,7 +406,7 @@ def _sender_status(author: IrcUser, fields_: list[str], state: State):
         if paid.spawned:
             return
         paid.spawned = True
-    else:  # all others end it
+    else:
         paid.finished = True
         book(state).save_paid()
     _info(f"Your bounty on {paid.target}: {text}.")

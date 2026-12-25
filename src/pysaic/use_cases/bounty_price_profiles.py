@@ -53,8 +53,6 @@ def valid_profile_name(name) -> bool:
 def clamp_multiplier(
     value, default: float, limits: tuple = MULTIPLIER_LIMITS
 ) -> float:
-    """A number from a file or a box -> a multiplier within the limits,
-    two decimals (as the sender sees it); anything else -> default."""
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return default
     if value != value:  # NaN
@@ -75,7 +73,6 @@ def clamp_cap(value) -> int:
 def _table(
     raw, defaults: dict, key_name, limits: tuple = MULTIPLIER_LIMITS
 ) -> dict:
-    """{key: number} from a file, keyed like the defaults."""
     raw = raw if isinstance(raw, dict) else {}
     return {
         key: clamp_multiplier(raw.get(key_name(key)), default, limits)
@@ -179,7 +176,6 @@ def load_profile(
 
 
 def load_profiles(folder: Path = BOUNTY_PRICES_PATH) -> dict[str, PriceTables]:
-    """Default first, then the files in the folder (sorted by name)."""
     profiles = {DEFAULT_PROFILE: DEFAULT_TABLES}
     try:
         names = sorted(path.stem for path in folder.glob(f"*{EXTENSION}"))
@@ -239,6 +235,5 @@ def active_name(config, profiles: dict[str, PriceTables]) -> str:
 
 
 def active_tables(config, folder: Path = BOUNTY_PRICES_PATH) -> PriceTables:
-    """The multipliers in use; Default when the chosen file is gone."""
     name = getattr(config, "bounty_price_profile", "")
     return load_profile(name, folder) or DEFAULT_TABLES

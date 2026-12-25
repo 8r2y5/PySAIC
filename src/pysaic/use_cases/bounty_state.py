@@ -1,5 +1,5 @@
 """
-Bounty squads, phase 2: what the TARGET's app knows.
+What the TARGET's app knows.
 
 - BountyInfo: the game's bounty info (real faction, and how every faction
   stands towards it in this game: used when the price profile has game
@@ -54,8 +54,8 @@ MAX_STORED_CONTRACTS = 200
 class BountyInfo:
     base_faction: str
     received_at: float
-    # hired faction -> its relation to me in this game; a faction missing
-    # (old or modded script) is priced from the table alone
+    # a faction missing here (old or modded script) is priced from the table
+    # alone
     standings: Mapping[str, Standing] = MappingProxyType({})
 
 
@@ -104,7 +104,6 @@ def price_for_target(
     tables: PriceTables = DEFAULT_TABLES,
     already: int = 0,
 ) -> Optional[BountyPrice]:
-    """None while the cache is stale or the contract can't be offered."""
     if info is None:
         return None
     return calculate_price(
@@ -134,7 +133,6 @@ class ContractStatus(StrEnum):
 OPEN_STATUSES = frozenset({ContractStatus.accepted, ContractStatus.active})
 
 
-# limits for the settings a contract carries
 CONTRACT_LIMITS = {
     name: SETTING_LIMITS[name]
     for name in (
@@ -166,26 +164,20 @@ class BountyContract:
     refund_due: bool = False
     # the game reported its first wave (Next/Specific map wait until then)
     spawned: bool = False
-    # keeps hunting across map changes until wiped out; never expires
     follow: bool = False
     # the target's map rules when it was accepted (bounty_rules), for the
     # game: "-" or "is:<map>,<map>&not:<map>;..."
     map_rules: str = "-"
-    # from the rule that accepted it (bounty_rules.ProfileSettings)
     all_at_once: bool = True
     next_squad_seconds: int = 60
     ttl_minutes: int = 60
     wave_size: int = 4
-    # the sender's app said it paid (PAID): only then the squad goes out
     paid: bool = False
     # the squad is dead: when its price and who paid it reach me (0 = done)
     reward_at: float = 0.0
-    # only others killed it: I hear who paid, but get no money
     died_on_the_way: bool = False
-    # I opened its leader's PDA, so I know who paid; the money comes from it
     pda_opened: bool = False
     pda_owner: str = ""
-    # it ended and I said /bounty ready: no pause after it any more
     pause_over: bool = False
 
     @property
@@ -263,8 +255,6 @@ class BountyContract:
 
 
 class BountyContractStore:
-    """Contracts on this player, saved as JSON next to the app's other data."""
-
     def __init__(self, path: Path):
         self.path = path
         self._contracts: dict[str, BountyContract] = {}
@@ -302,8 +292,8 @@ class BountyContractStore:
         os.replace(temporary, self.path)
 
     def _prune(self) -> None:
-        # keep every open contract, drop the oldest closed ones; those with
-        # paid money on its way to somebody go last
+        # open contracts always stay, and those with money on its way to
+        # somebody go last
         excess = len(self._contracts) - MAX_STORED_CONTRACTS
         if excess <= 0:
             return
@@ -342,7 +332,6 @@ class BountyContractStore:
         status: ContractStatus,
         refund_due: bool = False,
     ) -> bool:
-        """Closed contracts stay closed."""
         contract = self._contracts.get(contract_id)
         if contract is None or not contract.is_open:
             return False
@@ -369,8 +358,7 @@ class BountyContractStore:
             self.save()
 
     def end_pause(self) -> None:
-        """New squads may come now. Contracts that are still open are left
-        alone, and so are the payout and refund of closed ones."""
+        # open contracts are left alone, or it would be a free escape
         for contract in self._contracts.values():
             if contract.status == ContractStatus.finished:
                 contract.pause_over = True

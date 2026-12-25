@@ -22,7 +22,6 @@ logger = logging.getLogger(__name__)
 MAX_SIZE = 20
 DEFAULT_SIZE = 4
 
-# what a player may type -> faction id the game knows
 FACTION_ALIASES = {
     "stalker": "stalker",
     "loner": "stalker",
@@ -68,7 +67,6 @@ FACTION_NAMES = {
     "isg": "Unknown Faction",
 }
 
-# contract id -> faction id, for naming squads in notices
 sent_contracts: dict[str, str] = {}
 
 
@@ -121,7 +119,6 @@ PRICE_USAGE = (
 
 
 def _parse_squad(words: list[str], usage: str) -> tuple[str, str, int] | str:
-    """<faction> <tier> [size] -> (faction, tier, size), or an error text."""
     if len(words) not in (2, 3):
         return usage
     faction = FACTION_ALIASES.get(words[0].lower())

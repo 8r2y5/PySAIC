@@ -3,13 +3,8 @@ Contract notes on the PDAs of dead bounty hunters, built like death
 messages: a format from bounty_formats.xml with its tags filled from the
 other bounty_*.xml files in res (see the comments in each file).
 
-The app writes a few when the squad arrives and sends them to the game,
-which puts one on the PDA of each squad leader who dies. Every note names
-who paid and who is hunted.
-
-The message that comes after a wiped out squad, with the bounty or without
-it when others killed the squad, is built the same way from
-bounty_payouts.xml. It names who paid, for players who never found the PDA.
+Every note must name who paid and who is hunted, and so must the message
+after a dead squad (bounty_payouts.xml), for players who never found the PDA.
 """
 
 import logging
@@ -36,7 +31,7 @@ KEYED_FILES = {
     "crew": "bounty_crews.xml",
 }
 NICK_TAGS = ("attacker", "target")
-NOTES_PER_CONTRACT = 4  # the game picks one for each dead leader
+NOTES_PER_CONTRACT = 4
 MAX_NOTE_LENGTH = 400
 TAG_PATTERN = re.compile(r"\$(\w+)")
 SENTENCE_START = re.compile(r"(^|[.!?]\s+)([a-z])")
@@ -44,8 +39,6 @@ SENTENCE_START = re.compile(r"(^|[.!?]\s+)([a-z])")
 
 @dataclass(frozen=True)
 class Order:
-    """The contract the notes are about."""
-
     attacker: str
     target: str
     faction: str  # hired faction id
@@ -54,7 +47,7 @@ class Order:
     tier: str  # novice / advanced / veteran / alpha
     mode: str  # current / next / map
     follow: bool
-    map_id: str  # where the squad hunts
+    map_id: str
     size: int
     price: int
 
@@ -90,7 +83,6 @@ def _file_lines(filename: str) -> dict[str, list[str]]:
 
 
 def _keyed(filename: str, faction: str, key: str) -> list[str]:
-    """General lines for the key, plus the hired faction's own."""
     lines = _file_lines(filename)
     general = "any" if key == "" else key
     own = faction if key == "" else f"{faction}_{key}"
@@ -185,14 +177,12 @@ class BountyNoteUseCase:
         )
 
     def execute(self) -> Optional[str]:
-        """One note, or None when no format fits."""
         if not self.formats:
             return None
         note = self._fill(choice(self.formats))
         return note if len(note) <= MAX_NOTE_LENGTH else None
 
     def notes(self, count: int = NOTES_PER_CONTRACT) -> list[str]:
-        """Different notes for the squad (fewer if the files are small)."""
         written: list[str] = []
         for _ in range(count * 5):
             note = self.execute()
@@ -206,9 +196,6 @@ class BountyNoteUseCase:
 
 
 class BountyPayoutUseCase(BountyNoteUseCase):
-    """The message after the squad is dead, from a stalker who isn't in it:
-    with the money, or without it when others killed the squad."""
-
     required_tags = ("attacker",)
 
     def __init__(

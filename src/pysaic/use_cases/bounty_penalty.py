@@ -4,11 +4,8 @@ settings (the opt-in tick, the rules profile and the price profile) are
 watched. Changing any of them in that time doesn't stop squads coming:
 until the 15 minutes are up the sender takes every squad sent after them
 whatever their rank (only Rostok stays safe), at the Default prices,
-opt-in or not. Leave them as
-they were and they count as usual.
-
-The end time and a fingerprint of the settings are kept in config.yml, so
-restarting the app doesn't reset the timer.
+opt-in or not. Leave them as they were and they count as usual. Restarting
+the app must not reset the timer.
 """
 
 import hashlib
@@ -27,8 +24,7 @@ WATCH_SECONDS = 15 * 60
 
 
 def settings_fingerprint(config) -> str:
-    """What my bounty settings are now. Addresses the app learns by itself
-    for blocked players don't count, adding or removing a player does."""
+    # addresses the app learns by itself for blocked players don't count
     profile = active_profile(config).to_dict()
     for kind in ("blocked", "allowed"):
         profile[kind] = sorted(profile[kind])
@@ -44,9 +40,8 @@ def settings_fingerprint(config) -> str:
 def watch_my_settings(
     config, fingerprint: Optional[str] = None, now: Optional[float] = None
 ):
-    """I sent a squad: my settings when I asked for it (fingerprint) are
-    what counts. Already watched: the settings of my first squad still
-    count, so sending another one doesn't wipe out a punishment."""
+    """Already watched: the settings of my first squad still count, so
+    sending another one doesn't wipe out a punishment."""
     now = time.time() if now is None else now
     already = watched_seconds(config, now) and getattr(
         config, "bounty_settings_when_sent", ""
@@ -62,7 +57,6 @@ def watch_my_settings(
 
 
 def watched_seconds(config, now: Optional[float] = None) -> int:
-    """How long my own bounty settings are still watched; 0 when not."""
     until = getattr(config, "bounty_watch_until", 0)
     if isinstance(until, bool) or not isinstance(until, (int, float)):
         return 0
@@ -71,8 +65,6 @@ def watched_seconds(config, now: Optional[float] = None) -> int:
 
 
 def punished(config, now: Optional[float] = None) -> bool:
-    """I sent a squad and changed my bounty settings since: I take every
-    squad (penalty_profile) at Default prices until the time is up."""
     if not watched_seconds(config, now):
         return False
     sent = getattr(config, "bounty_settings_when_sent", "")

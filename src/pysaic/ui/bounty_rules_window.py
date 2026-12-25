@@ -1,15 +1,8 @@
 """
 The bounty rules window (Options > Players > Bounty rules).
 
-A profile is an ordered list of rules: "Refuse when" or "Accept when" plus
-lines joined by "and" / "or", and a last "Everything else" box. Accepting
-brings its own settings (how many hunters, one after another, pauses,
-refund), shown in the box. The built-in Default profile is read-only; New
-copies the profile on screen.
-
-The frame (profile bar, scrolling column, status, Close) comes from
-ProfileWindow. Everything is checked by use_cases/bounty_rules before it
-is saved.
+use_cases/bounty_rules explains the rules and checks everything before it is
+saved.
 """
 
 from dataclasses import dataclass, field
@@ -82,7 +75,6 @@ OPERATOR_NAMES = {
 ACTION_NAMES = {Action.refuse: "Refuse", Action.accept: "Accept"}
 ALL_AT_ONCE = "All at once"
 ONE_AFTER_ANOTHER = "One after another"
-# setting -> label, in the order shown
 SETTING_NAMES = {
     "max_hunters": "Hunters after me at once, from everyone (over 20 can make the "
     "game lag)",
@@ -122,7 +114,6 @@ DEFAULT_HINT = (
 
 
 def value_name(field: RuleField, value: str) -> str:
-    """The name a player sees for a stored value."""
     match field:
         case RuleField.map:
             location = LocationEnum.__members__.get(value)
@@ -137,7 +128,6 @@ def value_name(field: RuleField, value: str) -> str:
 
 
 def choices(field: RuleField) -> list[str]:
-    """Stored values in the order the drop-down shows them."""
     values = list(FIELDS[field][1]())
     if field in (RuleField.map, RuleField.faction):
         values.sort(key=lambda value: value_name(field, value))
@@ -145,7 +135,6 @@ def choices(field: RuleField) -> list[str]:
 
 
 def describe(rule: Rule) -> str:
-    """One line, for status messages and tests."""
     text = f"{ACTION_NAMES[rule.action]} when"
     for position, item in enumerate(rule.conditions):
         if position:
@@ -228,7 +217,6 @@ class BountyRulesWindow(ProfileWindow):
         suggest_nicks: Optional[
             Callable[[str, int], list[AuthorSuggestion]]
         ] = None,
-        # opens the bounty prices with a base price (Price preview)
         open_prices: Callable[[int], None] = lambda _base_price: None,
     ):
         self.pysaic_config = pysaic_config
@@ -281,7 +269,6 @@ class BountyRulesWindow(ProfileWindow):
             self.canvas.yview_moveto(position)
 
     def _build_settings(self, box, draft: DraftRule | None):
-        """The settings an accepted squad comes with, inside its box."""
         settings = self.profile.settings if draft is None else draft.settings
         state = DISABLED if self.read_only else NORMAL
         holder = Frame(box, padx=12)
@@ -340,7 +327,6 @@ class BountyRulesWindow(ProfileWindow):
         for index, draft in enumerate(self.drafts):
             self._build_rule(index, draft)
         if not self.read_only:
-            # new rules go above Everything else
             Button(self.body, text="+ Add rule", command=self.add_rule).pack(
                 anchor="w", pady=6
             )
@@ -383,7 +369,6 @@ class BountyRulesWindow(ProfileWindow):
         self.rule_widgets.append(widgets)
 
     def _build_join(self, box, condition: DraftCondition):
-        """ "and" / "or" between two lines."""
         join_var = StringVar(value="or" if condition.or_before else "and")
         join = OptionMenu(
             box,
@@ -395,7 +380,6 @@ class BountyRulesWindow(ProfileWindow):
         join.pack(anchor="w", padx=12, pady=2)
 
     def _build_otherwise(self):
-        """The last box: what happens when no rule is true."""
         state = DISABLED if self.read_only else NORMAL
         box = Frame(self.body, highlightthickness=1, padx=6, pady=4)
         box.is_box = True
@@ -415,8 +399,6 @@ class BountyRulesWindow(ProfileWindow):
         self._build_blocked(box)
 
     def _build_blocked(self, box):
-        """Players whose squads are always refused, and the players who
-        alone may send them (bounties only)."""
         for kind, title, hint in (
             ("blocked", "Blocked players", BLOCKED_HINT),
             ("allowed", "Who can attack", ALLOWED_HINT),
@@ -460,7 +442,6 @@ class BountyRulesWindow(ProfileWindow):
         typed = Entry(box, textvariable=variable, width=26)
         typed.pack(anchor="w", padx=12, pady=(4, 0))
         typed.bind("<Return>", lambda _event: self.add_player(kind))
-        # nicks from the chat history while typing
         suggestions_holder = Frame(box, padx=12)
         suggestions_holder.pack(anchor="w")
         suggestions = Listbox(
@@ -662,7 +643,6 @@ class BountyRulesWindow(ProfileWindow):
         )
         many = takes_many(condition.field, operator)
         if many != takes_many(condition.field, condition.operator):
-            # a list starts empty, a single drop-down at the first value
             condition.values = [] if many else [choices(condition.field)[0]]
         condition.operator = operator
         self._rules_changed()
@@ -682,7 +662,6 @@ class BountyRulesWindow(ProfileWindow):
             )
         )
         self._rules_changed()
-        # show the new rule (it sits above Everything else)
         self.window.update_idletasks()
         box = self.rule_widgets[-1]["box"]
         height = max(self.body.winfo_reqheight(), 1)
@@ -750,8 +729,6 @@ class BountyRulesWindow(ProfileWindow):
         self.refresh(keep_place=True)
 
     def _history_addresses(self, entry: str) -> list[str]:
-        """Every user and host the chat history saw this nick use; none
-        for a pattern."""
         if STAR in entry:
             return []
         addresses: list[str] = []
@@ -777,8 +754,6 @@ class BountyRulesWindow(ProfileWindow):
     # profiles
 
     def preview_prices(self, base_box: Spinbox):
-        """The bounty prices window, showing what squads would cost with
-        this base price."""
         self.settings_changed()
         try:
             base_price = int(base_box.get())

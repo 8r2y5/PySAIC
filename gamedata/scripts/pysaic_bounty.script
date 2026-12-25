@@ -157,7 +157,6 @@ local function close_contract(contract_id, ending)
 	remember_finished(contract_id, ending)
 end
 
--- the whole squad is dead
 local function finish_dead_squad(contract_id, contract)
 	local ending = contract.player_killed_some and "Wiped" or "DiedOnTheWay"
 	pysaic_io.send("Bounty/%s/%s", ending, contract_id)
@@ -194,9 +193,7 @@ local function parse_map_rules(text)
 	return rules
 end
 
--- true when the target's rules keep this contract's squads off the map:
--- rules are read in order and the first one that matches decides
--- (Rostok is only safe through a rule: the default profile has one)
+-- Rostok is only safe through a rule: the default profile has one
 local function is_blocked_map(contract, map_id)
 	for _, rule in ipairs(parse_map_rules(contract.map_rules or "-") or {}) do
 		local holds = true
@@ -223,7 +220,6 @@ local function count_table(tbl)
 end
 
 local function squad_section_for(faction, tier)
-	-- try the asked tier first, then lower tiers, then higher ones
 	local order = { TIER_INDEX[tier] }
 	for index = TIER_INDEX[tier] - 1, 1, -1 do order[#order + 1] = index end
 	for index = TIER_INDEX[tier] + 1, #TIERS do order[#order + 1] = index end
@@ -265,7 +261,6 @@ local function is_valid_spawn_smart(smart)
 	return true
 end
 
--- Distant smart on the actor's level, away from earlier waves of this contract.
 local function pick_spawn_smart(used_points)
 	local se_actor = alife():actor()
 	local actor_position = db.actor:position()
@@ -280,7 +275,6 @@ local function pick_spawn_smart(used_points)
 		end
 	end
 	if #candidates == 0 then
-		-- nothing in the preferred band: fall back to anything far enough
 		for _, smart in pairs(SIMBOARD.smarts_by_names) do
 			if simulation_objects.is_on_the_same_level(se_actor, smart) and is_valid_spawn_smart(smart) then
 				local distance = smart.position:distance_to(actor_position)
@@ -315,7 +309,6 @@ local function pick_spawn_smart(used_points)
 	return pool[math.random(#pool)]
 end
 
--- Level changers (map entrances) on the actor's level, scanned once per level.
 local function level_entrances()
 	local here = level.name()
 	if entrance_cache[here] then return entrance_cache[here] end
@@ -378,11 +371,9 @@ end
 local function set_group_size(squad, wanted, smart)
 	local members = {}
 	for member in squad:squad_members() do members[#members + 1] = member.id end
-	-- too many: release the extras
 	for index = #members, wanted + 1, -1 do
 		squad:remove_npc(members[index], true)
 	end
-	-- too few: clone the first member's section
 	if #members > 0 and #members < wanted then
 		local first = alife_object(members[1])
 		local section = first and first:section_name()
@@ -417,7 +408,6 @@ local function aim_squad(squad, group)
 end
 
 local function release_held_groups(contract_id, contract)
-	-- called once no group is waiting to spawn: send everyone at once
 	local released = 0
 	for _, group in ipairs(contract.groups) do
 		if group.held then
@@ -549,7 +539,7 @@ local function spawn_due_groups(contract_id, contract)
 			if play_ms >= (contract.next_group_ms or 0) and spawn_group(contract_id, contract, index) then
 				contract.next_group_ms = play_ms + GROUP_DELAY_MS
 			end
-			break   -- one wave per tick at most
+			break
 		end
 	end
 	local waited_too_long = contract.hold_since_ms
@@ -596,7 +586,6 @@ local function furthest_member_distance(squad, leader)
 	return furthest
 end
 
--- debug: how far each member is from the leader and what it is busy with
 local function describe_members(squad, leader)
 	local members = {}
 	for member in squad:squad_members() do
@@ -709,7 +698,6 @@ end
 -- the contract is over.
 local function on_map_change(contract_id, contract, here)
 	if contract.level then
-		-- squads are out on the old map
 		if not contract.follow and contract.followed_once then
 			printf("[PySAIC Bounty] %s: target left %s, contract over", contract_id, contract.level)
 			pysaic_io.send("Bounty/Despawned/%s", contract_id)
@@ -728,7 +716,6 @@ local function on_map_change(contract_id, contract, here)
 			return true
 		end
 		contract.followed_once = true
-		-- the survivors, with Follow plus one reinforcement up to the size paid for
 		local new_size = math.min(contract.size, survivors + (contract.follow and 1 or 0))
 		contract.groups = {}
 		for index, group_size in ipairs(split_into_groups(new_size, contract.group_size)) do
@@ -736,14 +723,13 @@ local function on_map_change(contract_id, contract, here)
 		end
 		contract.used_points = {}
 		contract.level = nil
-		-- from now on it hunts wherever the target is
 		contract.mode = "current"
 		contract.map = here
 		contract.storm_lost = 0
 		contract.hold_since_ms = nil
 		contract.next_group_ms = nil
 		contract.last_alive = nil
-		contract.notes = nil      -- PySAIC sends new ones naming this map
+		contract.notes = nil
 		printf("[PySAIC Bounty] %s: following to %s with %s", contract_id, here, new_size)
 		pysaic_io.send("Bounty/Moved/%s/%s", contract_id, new_size)
 		return false
@@ -781,7 +767,6 @@ local function update_contract(contract_id, contract)
 		return
 	end
 
-	-- hostility, targeting, online, and the member map
 	local se_actor = alife():actor()
 	for _, group in ipairs(contract.groups) do
 		local squad = group.spawned and group.squad_id and alife_object(group.squad_id)
@@ -1020,7 +1005,6 @@ local PDA_SECTION = "itm_pda_common"
 local MAX_NOTES = 4                       -- notes kept per contract
 local MAX_NOTE_LENGTH = 600               -- bytes
 
--- a random one of <id>_1, <id>_2, ... (as many as the text files have)
 local function random_text(id)
 	local texts = {}
 	for index = 1, 20 do
@@ -1034,7 +1018,6 @@ end
 
 local function contract_pda_info(victim, contract_id, contract)
 	local target = db.actor and db.actor:character_name() or ""
-	-- PySAIC's notes when it sent them, else the game's own texts
 	local notes = contract.notes or {}
 	local text
 	if #notes > 0 then
