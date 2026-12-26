@@ -501,6 +501,8 @@ class CopyAssetsStrategy(BuildStrategy):
             "LICENSE",
             "README.md",
             "preview1.png",
+            "preview2.png",
+            "preview3.png",
             "docs",
         )
 

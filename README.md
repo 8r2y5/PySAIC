@@ -4,7 +4,9 @@
 
 Beyond basic chat, PySAIC adds deep gameplay integration—including **cross-modpack item trading**, **money transfers**, **synced emissions**, **dynamic radio signal loss**, **bounty squads**, and **travel/death reports**. Made for *S.T.A.L.K.E.R.: Anomaly* 1.5.3 and modpacks based on it.
 
+![preview](preview3.png)
 ![preview](preview1.png)
+![preview](preview2.png)
 
 ## Stable
 <a href="https://github.com/8r2y5/PySAIC/releases/latest"><img src="https://img.shields.io/badge/Download-something?style=for-the-badge&link=https://github.com/8r2y5/PySAIC/releases/latest" alt="Download Stable"></a>

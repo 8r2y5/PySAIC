@@ -16,6 +16,7 @@
                     <plugins>
                         <plugin name="PDA Version">
                             <description>Install the full PDA integration with chat and other features.</description>
+                            <image path="preview1.png"/>
                             <files>
                                 <folder source="01a_PDA/gamedata" destination="gamedata" priority="1"/>
                             </files>
@@ -28,6 +29,7 @@
                         </plugin>
                         <plugin name="Just Chatbox">
                             <description>Install only the chatbox functionality without PDA integration.</description>
+                            <image path="preview3.png"/>
                             <files>
                                 <file source="01b_ChatBox/z_pysaic_state.script" destination="gamedata/scripts/z_pysaic_state.script" priority="1"/>
                             </files>
@@ -201,8 +203,8 @@
                 <group name="Run the app" type="SelectExactlyOne">
                     <plugins>
                         <plugin name="Next">
-                            <description>STEP 3: Launch pysaic.exe.&#10;&#10;PRO TIP: You can create a shortcut to this file on your desktop for easier usage. This way you won't need to do these steps each time you play.</description>
-                            <image path="fomod/03.png"/>
+                            <description>STEP 3: Launch pysaic.exe. The window in the picture will open.&#10;&#10;PRO TIP: You can create a shortcut to this file on your desktop for easier usage. This way you won't need to do these steps each time you play.</description>
+                            <image path="preview2.png"/>
                             <typeDescriptor>
                                 <type name="Required"/>
                             </typeDescriptor>

@@ -21,7 +21,7 @@ python build.py --no-sign    # full build without code signing
 1. Wipes `dist/` and checks that the app and the game script both use port 8008.
 2. Checks the signing certificate (before the slow part, so a bad certificate fails early).
 3. Builds `dist/pysaic/pysaic.exe` with PyInstaller, then signs it.
-4. Copies `bin`, `gamedata`, `res`, `docs`, `LICENSE`, `README.md` and `preview1.png` into `dist/` and generates the player avatar texture.
+4. Copies `bin`, `gamedata`, `res`, `docs`, `LICENSE`, `README.md` and the `preview` pictures into `dist/` and generates the player avatar texture.
 5. Removes `printf` debug lines from the copied `.script` files and checks that each cleaned script still compiles.
 6. Lays out the FOMOD installer (everything goes into `00_Core`, the version is written into `fomod/info.xml`).
 7. Packs `dist/` into `dist/pysaic-<version> <date time>.7z`.
