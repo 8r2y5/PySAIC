@@ -207,9 +207,9 @@ Your rule profiles are kept in `bounty_rules.yml`, not in your own settings, so 
 |---|---|---|
 | Hunters after me at once, from everyone | 20 | How many men can be after you in total, whoever sent them (4 to 60). One squad is never more than 20 men. Over 20 can make the game lag. A squad counts in full until all of it is gone. |
 | How they come | All at once | Or *one after another*: the next squad only after the last one is gone. |
-| Next squad after | 60 s | One after another only: the gap before the next squad. |
+| Next squad after | 20 s | One after another only: the gap before the next squad. |
 | Pause after a squad is gone | 60 min | No new contracts for this long after a squad is wiped out, gets you or gives up. Want the next one sooner? Type `/bounty ready` to end the pause. It does nothing to squads that are still after you. |
-| Refund after | 60 min | A squad that hasn't found you by then is called off and PlayerA gets the money back. |
+| Refund after | 15 min | A squad that hasn't found you by then is called off and PlayerA gets the money back. |
 | Members per wave | 4 | The squad comes in waves this big (3 to 20). |
 | Base price | 40,000 RU | What the price starts from, before rank, faction, area and so on. **Price preview** next to it shows what squads would cost. |
 

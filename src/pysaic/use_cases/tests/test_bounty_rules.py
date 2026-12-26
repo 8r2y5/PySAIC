@@ -437,7 +437,7 @@ def test_settings_are_validated():
         all_at_once=True,
         next_squad_seconds=0,
         cooldown_minutes=60,
-        ttl_minutes=60,
+        ttl_minutes=15,
     )
     assert ProfileSettings.from_dict("junk") == ProfileSettings()
 

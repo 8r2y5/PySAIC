@@ -131,9 +131,9 @@ SETTING_LIMITS = {
 class ProfileSettings:
     max_hunters: int = MAX_SIZE  # men after me in all, whoever sent them
     all_at_once: bool = True
-    next_squad_seconds: int = 60
+    next_squad_seconds: int = 20
     cooldown_minutes: int = 60
-    ttl_minutes: int = 60
+    ttl_minutes: int = 15
     wave_size: int = 4  # members per wave; the squad comes in waves
     base_price: int = BASE_PRICE  # RU, before the multipliers
 

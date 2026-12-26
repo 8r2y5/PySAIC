@@ -39,7 +39,7 @@ local MAX_CONTRACTS = 60                  -- contracts this game keeps at once
 local MAX_SPAWN_ATTEMPTS = 5              -- a wave that keeps coming out empty is given up
 local GROUP_DELAY_MS = 5000               -- between waves
 local MAX_HOLD_MS = 60000                 -- spawned groups wait at most this long for the rest
-local LOAD_GRACE_MS = 30000               -- after loading / changing map
+local LOAD_GRACE_MS = 10000               -- after loading / changing map
 local MIN_SPAWN_DISTANCE = 180            -- metres from the actor
 local MAX_PREFERRED_DISTANCE = 450        -- prefer spawn points closer than this, so they arrive in minutes
 local MUTANT_IGNORE_DISTANCE = 30         -- bounty NPCs ignore mutants farther than this (m)
@@ -62,6 +62,8 @@ local REGROUPED_DISTANCE = 12             -- ...until all of them are this close
 local MAX_REGROUP_MS = 30000              -- ...but not longer than this at once
 local STUCK_AFTER_MS = 8000               -- a leader that gets nowhere for this long tries the other way to the player
 local STUCK_DISTANCE = 4                  -- "nowhere" is less than this (m)
+local SNEAK_DISTANCE = 50                 -- hunters this close to the player (m) sneak
+local STOP_SNEAK_DISTANCE = 60            -- ...until the player is farther away than this
 local MAX_FINISHED = 50                   -- finished contracts remembered
 local MODES = { current = true, next = true, map = true }
 
@@ -592,7 +594,7 @@ local function describe_members(squad, leader)
 		local npc = db.storage[member.id] and db.storage[member.id].object
 		if npc and npc:alive() then
 			local enemy = npc:best_enemy()
-			members[#members + 1] = string.format("%s m (enemy=%s, danger=%s, action=%s)", math.floor(npc:position():distance_to(leader:position())), enemy and enemy:section() or "none", tostring(db.storage[member.id].danger_flag), tostring(utils_obj.get_current_action_id(npc)))
+			members[#members + 1] = string.format("%s m (enemy=%s, danger=%s, sneaking=%s, action=%s)", math.floor(npc:position():distance_to(leader:position())), enemy and enemy:section() or "none", tostring(db.storage[member.id].danger_flag), tostring(db.storage[member.id].pysaic_sneaking), tostring(utils_obj.get_current_action_id(npc)))
 		end
 	end
 	return table.concat(members, ", ")
@@ -632,31 +634,76 @@ local function uses_game_route(npc, storage)
 	return storage.pysaic_game_route
 end
 
+local function should_sneak(npc, storage)
+	local contract = contracts[member_contract[npc:id()]]
+	if not contract or contract.is_noticed then return false end
+	local limit = storage.pysaic_sneaking and STOP_SNEAK_DISTANCE or SNEAK_DISTANCE
+	return npc:position():distance_to(db.actor:position()) <= limit
+end
+
+local function sneak(npc, storage)
+	storage.pysaic_sneaking = true
+	npc:set_mental_state(anim.danger)   -- the engine only crouches in this state
+	npc:set_body_state(move.crouch)
+	npc:set_movement_type(move.walk)
+end
+
+local function stop_sneaking(npc, storage)
+	storage.pysaic_sneaking = nil
+	npc:set_body_state(move.standing)
+end
+
 local function patch_reach_task()
 	local action = xr_reach_task and xr_reach_task.action_reach_task_location
 	local commander_execute = action and action.commander_execute
 	local soldier_execute = action and action.soldier_execute
-	if not (commander_execute and soldier_execute) then return end
+	local finalize = action and action.finalize
+	if not (commander_execute and soldier_execute and finalize) then return end
 	action.commander_execute = function(self, squad)
 		if not hunting_squads[squad.id] or not db.actor or self.object:is_talking() then
 			commander_execute(self, squad)
-		elseif is_waiting_for_squad(self.object, self.st, squad) then
+			return
+		end
+		if is_waiting_for_squad(self.object, self.st, squad) then
 			self.object:set_movement_type(move.stand)
-		elseif uses_game_route(self.object, self.st) then
+			return
+		end
+		if uses_game_route(self.object, self.st) then
 			commander_execute(self, squad)
 		else
 			run_to(self.object, self.st, db.actor)
+		end
+		if should_sneak(self.object, self.st) then
+			sneak(self.object, self.st)
+		elseif self.st.pysaic_sneaking then
+			stop_sneaking(self.object, self.st)
 		end
 	end
 	-- members far behind run straight to their leader (the game's own way
 	-- makes them stand still whenever the leader stands)
 	action.soldier_execute = function(self, squad)
 		local leader = db.storage[squad:commander_id()] and db.storage[squad:commander_id()].object
-		if hunting_squads[squad.id] and db.actor and leader and self.object:position():distance_to(leader:position()) > REGROUPED_DISTANCE then
+		if not hunting_squads[squad.id] or not db.actor or not leader then
+			soldier_execute(self, squad)
+			return
+		end
+		local is_far_behind = self.object:position():distance_to(leader:position()) > REGROUPED_DISTANCE
+		if is_far_behind then
 			run_to(self.object, self.st, leader)
 		else
 			soldier_execute(self, squad)
 		end
+		local is_leader_standing = leader:movement_type() == move.stand
+		if should_sneak(self.object, self.st) then
+			if is_far_behind or not is_leader_standing then sneak(self.object, self.st) end
+		elseif self.st.pysaic_sneaking then
+			stop_sneaking(self.object, self.st)
+		end
+	end
+	-- a fight starts here: nobody goes into it still crouching
+	action.finalize = function(self)
+		if self.st and self.st.pysaic_sneaking then stop_sneaking(self.object, self.st) end
+		finalize(self)
 	end
 end
 
@@ -730,6 +777,7 @@ local function on_map_change(contract_id, contract, here)
 		contract.next_group_ms = nil
 		contract.last_alive = nil
 		contract.notes = nil
+		contract.is_noticed = nil
 		printf("[PySAIC Bounty] %s: following to %s with %s", contract_id, here, new_size)
 		pysaic_io.send("Bounty/Moved/%s/%s", contract_id, new_size)
 		return false
@@ -749,6 +797,12 @@ local function on_map_change(contract_id, contract, here)
 		contract.map = here
 	end
 	return false
+end
+
+-- farther away it doesn't count: seen from afar they'd never get to sneak
+local function is_spotted(npc)
+	if npc:position():distance_to(db.actor:position()) > STOP_SNEAK_DISTANCE then return false end
+	return db.actor:see(npc) or npc:see(db.actor)
 end
 
 local function update_contract(contract_id, contract)
@@ -785,6 +839,10 @@ local function update_contract(contract_id, contract)
 				if npc and npc:alive() and not hostile_done[member.id] then
 					npc:force_set_goodwill(-3000, db.actor)
 					hostile_done[member.id] = true
+				end
+				if npc and npc:alive() and not contract.is_noticed and is_spotted(npc) then
+					contract.is_noticed = true
+					printf("[PySAIC Bounty] %s: hunters spotted, no more sneaking", contract_id)
 				end
 				if npc and npc:alive() and not contract.near_sent and not group.held and npc:position():distance_to(db.actor:position()) <= NEAR_DISTANCE then
 					contract.near_sent = true
@@ -988,6 +1046,11 @@ local function on_npc_before_hit(npc, shit, bone_id, flags)
 	end
 	if who and IsMonster(who) then
 		last_mutant_hit[npc:id()] = now
+	end
+	local contract = contracts[member_contract[npc:id()]]
+	local storage = db.storage[npc:id()]
+	if contract and ((who and who:id() == AC_ID) or (storage and storage.pysaic_sneaking)) then
+		contract.is_noticed = true
 	end
 	if who and who:id() == AC_ID then
 		-- hits don't change relations: a burst reuses one fresh snapshot

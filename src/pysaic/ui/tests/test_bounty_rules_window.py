@@ -140,11 +140,11 @@ def test_accept_rule_has_its_own_settings(root):
     rule_draft, spinboxes, _ = window.setting_blocks[0]
     assert rule_draft is window.drafts[0]
     spinboxes["ttl_minutes"].delete(0, "end")
-    spinboxes["ttl_minutes"].insert(0, "15")
+    spinboxes["ttl_minutes"].insert(0, "20")
     window.settings_changed()
     profile = active_profile(config)
-    assert profile.rules[0].settings.ttl_minutes == 15
-    assert profile.settings.ttl_minutes == 60
+    assert profile.rules[0].settings.ttl_minutes == 20
+    assert profile.settings.ttl_minutes == 15
     window._set_action(window.drafts[0], "Refuse")
     assert len(window.setting_blocks) == 1
 

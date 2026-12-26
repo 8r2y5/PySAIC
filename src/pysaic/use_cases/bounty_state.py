@@ -169,8 +169,8 @@ class BountyContract:
     # game: "-" or "is:<map>,<map>&not:<map>;..."
     map_rules: str = "-"
     all_at_once: bool = True
-    next_squad_seconds: int = 60
-    ttl_minutes: int = 60
+    next_squad_seconds: int = 20
+    ttl_minutes: int = 15
     wave_size: int = 4
     paid: bool = False
     # the squad is dead: when its price and who paid it reach me (0 = done)
