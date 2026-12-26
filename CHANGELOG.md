@@ -1,6 +1,6 @@
 # Changelog
 
-## `1.0.0`
+## `1.0.0` - 2026-12-26
 ### What's new:
  - **Chat history:**
    - PySAIC now remembers your chat. When you start the app, the last messages from your channel are already there, and opening a private chat shows your earlier conversation with that player.

@@ -2,7 +2,7 @@
 
 **PySAIC** is a standalone, feature-rich in-game IRC chat and multiplayer interaction client for *S.T.A.L.K.E.R.: Anomaly*, built from scratch in Python. While it is a separate project and **not** a fork or continuation of [CRCR / Chernobyl Relay Chat Rebirth](https://github.com/8r2y5/Chernobyl-Relay-Chat-Rebirth), it is protocol-compatible with CRCR so players using either client can see and chat with each other seamlessly.
 
-Beyond basic chat, PySAIC adds deep gameplay integration—including **cross-modpack item trading**, **money transfers**, **synced emissions**, **dynamic radio signal loss**, and **travel/death reports**. Made for *S.T.A.L.K.E.R.: Anomaly* 1.5.3 and modpacks based on it.
+Beyond basic chat, PySAIC adds deep gameplay integration—including **cross-modpack item trading**, **money transfers**, **synced emissions**, **dynamic radio signal loss**, **bounty squads**, and **travel/death reports**. Made for *S.T.A.L.K.E.R.: Anomaly* 1.5.3 and modpacks based on it.
 
 ![preview](preview1.png)
 
