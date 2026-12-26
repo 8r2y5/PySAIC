@@ -72,10 +72,5 @@ def _check_and_register_uri_protocol():
 def check_and_register_uri_protocol():
     try:
         _check_and_register_uri_protocol()
-    except PermissionError:
-        logger.exception("Permission denied to registry.")
-        return False
     except Exception:
-        logger.exception("Could not access or set keys")
-        return False
-    return True
+        logger.exception("Clicking a popup will not open PySAIC")

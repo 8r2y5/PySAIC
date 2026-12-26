@@ -79,6 +79,14 @@ def get_game_server(loop):
     return server
 
 
+async def close_server(server: asyncio.Server):
+    server.close()
+    # wait_closed() waits for every client, so a running game would keep
+    # the app alive until the game itself is closed.
+    server.abort_clients()
+    await server.wait_closed()
+
+
 @inject.autoparams()
 async def game_message_processor(
     incoming_queue: IncomingQueue,

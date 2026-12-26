@@ -35,6 +35,7 @@ from pysaic.tasks.common import close_everything_callback
 from pysaic.use_cases.get_user_for_irc import get_user_for_irc
 from pysaic.use_cases.local_server import (
     ask_instance_to_focus,
+    close_server,
     game_message_processor,
     get_game_server,
     get_pysaic_localserver,
@@ -274,13 +275,8 @@ def main():
         logger.error("Another instance of PySAIC is already running. Exiting.")
         loop.run_until_complete(ask_instance_to_focus())
         sys.exit(0)
-    success = check_and_register_uri_protocol()
-    if not success:
-        pysaic_localserver.close()
-        game_server.close()
-        loop.close()
-        sys.exit(1)
     initialize_logging()
+    check_and_register_uri_protocol()
     logger.info("Starting %s", APP_IDENTITY)
     logger.debug("WORKDIR: %s", WORKDIR)
     logger.debug("GAMEDATA_PATH: %s", GAMEDATA_PATH)
@@ -386,10 +382,8 @@ def main():
         loop.run_until_complete(outgoing_process_task)
     finally:
         try:
-            pysaic_localserver.close()
-            game_server.close()
-            loop.run_until_complete(pysaic_localserver.wait_closed())
-            loop.run_until_complete(game_server.wait_closed())
+            loop.run_until_complete(close_server(pysaic_localserver))
+            loop.run_until_complete(close_server(game_server))
             logger.info("Stopping")
 
             logger.info("Cancelling tasks")

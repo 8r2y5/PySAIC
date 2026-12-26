@@ -81,6 +81,8 @@ SEARCH_PANEL_MIN_WIDTH = 330
 CONTEXT_AROUND = 50
 
 TK_BREAK = "break"
+# PowerShell also ends a string at curly double quotes
+POWERSHELL_SPECIAL_REGEXP = re.compile('[`$"\u201c\u201d\u201e]')
 
 PATH = Path(os.path.abspath(os.path.dirname(__file__)))
 # a nick being typed at the cursor: letters, digits and the other characters
@@ -102,6 +104,14 @@ class AltFontSize:
                 kwargs["font"] = font
 
         self.widget.config(**kwargs)
+
+
+def escape_popup_text(text: str) -> str:
+    """winotify pastes the text into a PowerShell script, so a message with
+    $(command) in it would run that command."""
+    return POWERSHELL_SPECIAL_REGEXP.sub(
+        r"`\g<0>", text.replace("]]>", "]] >")
+    )
 
 
 class App(Tk):
@@ -717,8 +727,8 @@ class App(Tk):
         logger.info("Showing popup: %r: %r", title, message)
         toast = Notification(
             app_id="PySAIC",
-            title=title,
-            msg=message,
+            title=escape_popup_text(title),
+            msg=escape_popup_text(message),
             duration="long",
             icon=str(self.icon_path),
             launch="pysaic://open",
