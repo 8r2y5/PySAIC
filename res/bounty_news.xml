@@ -17,13 +17,13 @@
 			<string>was last heard of $in_map</string>
 		</current>
 		<next>
-			<string>will be in $map</string>
+			<string>will be $in_map soon</string>
 			<string>is moving on to $map</string>
 			<string>has to pass through $map sooner or later</string>
 			<string>is on the way to $map</string>
 		</next>
 		<map>
-			<string>has some business in $map</string>
+			<string>has some business $in_map</string>
 			<string>always comes back to $map</string>
 			<string>keeps a stash $in_map</string>
 			<string>owes somebody money $in_map and will come to pay</string>

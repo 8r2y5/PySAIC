@@ -437,7 +437,7 @@
 		<text>Somebody put a price on %s's head. The client wants it done.</text>
 	</string>
 	<string id="pysaic_bounty_pda_price_2">
-		<text>New contract: %s. Half the money now, half when it's done.</text>
+		<text>New contract: %s. The money's already paid, so get it done.</text>
 	</string>
 	<string id="pysaic_bounty_pda_price_3">
 		<text>The job is %s. Don't ask who's paying, just bring proof.</text>

@@ -20,7 +20,6 @@ logger = logging.getLogger(__name__)
 
 FORMATS_FILE = "bounty_formats.xml"
 CRIMES_FILE = "bounty_crimes.xml"
-REMARKS_FILE = "bounty_remarks.xml"
 PAYOUTS_FILE = "bounty_payouts.xml"
 # tag -> file whose lines are keyed (any / faction id / <faction>_<key>)
 KEYED_FILES = {
@@ -29,6 +28,7 @@ KEYED_FILES = {
     "order": "bounty_orders.xml",
     "relation": "bounty_relations.xml",
     "crew": "bounty_crews.xml",
+    "remark": "bounty_remarks.xml",
 }
 NICK_TAGS = ("attacker", "target")
 NOTES_PER_CONTRACT = 4
@@ -119,8 +119,12 @@ class BountyNoteUseCase:
             "relation": _keyed(
                 KEYED_FILES["relation"], order.faction, order.relation
             ),
-            "crew": _keyed(KEYED_FILES["crew"], order.faction, order.tier),
-            "remark": _file_lines(REMARKS_FILE).get("", []),
+            "crew": (
+                _keyed(KEYED_FILES["crew"], order.faction, order.tier)
+                if order.size > 1
+                else []
+            ),
+            "remark": _keyed(KEYED_FILES["remark"], order.faction, ""),
         }
         crimes = _file_lines(CRIMES_FILE).get("", [])
         self.values = {

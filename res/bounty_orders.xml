@@ -8,7 +8,7 @@
 	<eng>
 		<current_stay>
 			<string>get them $in_map, and don't chase them across the whole Zone</string>
-			<string>do it in $map and don't chase them forever if they leave</string>
+			<string>do it $in_map and don't chase them forever if they leave</string>
 			<string>finish it $in_map, nobody paid for a long chase</string>
 			<string>if they shake you off, they won, let them go</string>
 		</current_stay>
@@ -37,7 +37,7 @@
 			<string>spring the trap, then follow them to the end of the Zone</string>
 		</map_follow>
 		<dolg_current_stay>
-			<string>detain or eliminate in $map, no long pursuit beyond the sector</string>
+			<string>detain or eliminate $in_map, no long pursuit beyond the sector</string>
 		</dolg_current_stay>
 		<killer_current_follow>
 			<string>pursue wherever they go, the client pays for mileage</string>

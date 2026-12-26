@@ -55,6 +55,9 @@ from pysaic.use_cases.ui.add_message import AddMessageUseCase
 logger = logging.getLogger(__name__)
 
 
+PRIVATE_CTCP_PREFIXES = ("SAICBOUNTY.", f"{SAICCTCPEnum.SAICTrade.value}.")
+
+
 class _InvalidValue:
     pass
 
@@ -334,6 +337,11 @@ class IncomingRouter(Router):
                 self._parse_saicavatar(event.author.nick, message)
             case SAICCTCPEnum.SAICSTATE:
                 self._parse_saicstate(event.author.nick, message)
+            case _ if event.target.startswith("#") and ctcp.startswith(
+                PRIVATE_CTCP_PREFIXES
+            ):
+                # one line would make every player's app answer
+                logger.warning("Ignoring %r sent to the whole channel", ctcp)
             case _ if ctcp.startswith("SAICBOUNTY."):
                 from pysaic.use_cases.bounty_protocol import (
                     handle_incoming_ctcp,

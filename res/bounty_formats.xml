@@ -13,7 +13,7 @@
 		$order     bounty_orders.xml     "chase them"
 		$relation  bounty_relations.xml  "it is what it is, we need to kill one of our own"
 		$crew      bounty_crews.xml      "nobody plays hero"
-		$crime     bounty_crimes.xml     "sold out a patrol to the bandits" (after $target)
+		$crime     bounty_crimes.xml     "sold out a patrol for a crate of vodka" (after $target)
 		$remark    bounty_remarks.xml    a closing line
 	Plain tags:
 		$attacker        who paid
@@ -39,7 +39,7 @@
 		<string>Client: $attacker. Target: $target. $price, paid in full. $order.</string>
 		<string>$attacker paid $price for $target. $target $news. $order.</string>
 		<string>Contract from $attacker on $target. $target $news. $order. $crew. $remark</string>
-		<string>$size of us for $target, $attacker paid for every one. $order. $remark</string>
+		<string>$attacker paid for $size of us to hunt down $target. $order. $remark</string>
 		<string>$target $news, $source $attacker. $order.</string>
 		<string>$source $attacker. $relation. $target $news. $order. $remark</string>
 	</eng>

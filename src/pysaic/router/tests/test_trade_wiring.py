@@ -184,6 +184,28 @@ def test_trade_ctcp_reaches_trade(mock_state, mock_config, mock_ui):
     )
 
 
+@pytest.mark.parametrize("ctcp", ["SAICTRADE.INIT", "SAICBOUNTY.ASK"])
+def test_a_private_ctcp_sent_to_the_whole_channel_is_ignored(
+    mock_state, mock_config, mock_ui, ctcp
+):
+    mock_config.blocked_users = {}
+    mock_config.blocked_words = []
+    message = IncomingMessage(
+        author=IrcUser("Mallory", "m", "evil.host"),
+        target="#chan",
+        content=f"\x01{ctcp} 2/AB12\x01",
+    )
+    with (
+        patch("pysaic.router.incoming_router.TradeUseCase") as trade,
+        patch("pysaic.use_cases.bounty_protocol.handle_incoming_ctcp") as ask,
+    ):
+        IncomingRouter(mock_state, mock_config, mock_ui, event=message)()
+        assert not trade.handle_incoming_ctcp.called and not ask.called
+        message.target = "test nick"
+        IncomingRouter(mock_state, mock_config, mock_ui, event=message)()
+        assert trade.handle_incoming_ctcp.called or ask.called
+
+
 # --- lines from the game ----------------------------------------------------
 
 

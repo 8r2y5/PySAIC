@@ -1,15 +1,35 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- $remark: a closing line, a whole sentence with its full stop. -->
+<!-- $remark: a closing line, a whole sentence with its full stop. <any> lines
+	fit every faction, lines under a faction id (see bounty_sources.xml) are
+	added for that faction; clone takes the lines of another one. -->
 <root>
 	<eng>
-		<string>If you're reading this, I'm dead.</string>
-		<string>Wife thinks I'm on a scientific expedition.</string>
-		<string>Delete this PDA after reading.</string>
-		<string>Don't tell Sidorovich.</string>
-		<string>Drinks are on me when it's done.</string>
-		<string>No trophies, no selfies.</string>
-		<string>The money's good. The job stinks.</string>
-		<string>If they talk, don't listen. They always try to talk.</string>
-		<string>Bring back the PDA. Not this one, theirs.</string>
+		<any>
+			<string>If you're reading this, I'm dead.</string>
+			<string>Delete this PDA after reading.</string>
+			<string>No trophies, no selfies.</string>
+			<string>If they talk, don't listen. They always try to talk.</string>
+			<string>Bring back the PDA. Not this one, theirs.</string>
+		</any>
+		<stalker>
+			<string>Don't tell Sidorovich.</string>
+			<string>Drinks are on me when it's done.</string>
+			<string>The money's good. The job stinks.</string>
+			<string>Wife thinks I'm on a scientific expedition.</string>
+		</stalker>
+		<bandit>
+			<string>Drinks are on me when it's done.</string>
+			<string>The money's good. The job stinks.</string>
+			<string>Wife thinks I'm on a scientific expedition.</string>
+		</bandit>
+		<freedom clone="bandit"/>
+		<killer clone="bandit"/>
+		<renegade clone="bandit"/>
+		<dolg>
+			<string>Drinks are on me when it's done.</string>
+		</dolg>
+		<csky clone="dolg"/>
+		<army clone="dolg"/>
+		<ecolog clone="dolg"/>
 	</eng>
 </root>

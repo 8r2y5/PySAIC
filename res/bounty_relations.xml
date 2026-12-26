@@ -8,24 +8,24 @@
 	<eng>
 		<own>
 			<string>it is what it is, we need to kill one of our own</string>
-			<string>nobody wanted this job, $target used to drink with us</string>
+			<string>nobody wanted this job, $target used to be one of us</string>
 			<string>bad apples rot the barrel</string>
 			<string>one of ours went bad, it happens</string>
 		</own>
 		<friendly>
-			<string>officially we're friends with the $target_faction, unofficially money talks</string>
-			<string>yes, the $target_faction are allies, no, that doesn't cover $target</string>
+			<string>officially we get along with $target_faction, unofficially money talks</string>
+			<string>yes, we're on good terms with $target_faction, no, that doesn't cover $target</string>
 			<string>$target has friends among us, not on this squad</string>
 		</friendly>
 		<neutral>
 			<string>nothing personal, just business</string>
 			<string>never met $target, never wanted to</string>
-			<string>the $target_faction are no business of ours, but this one is</string>
+			<string>we have nothing against $target_faction, only against this one</string>
 		</neutral>
 		<hostile>
-			<string>one less $target_faction dog</string>
+			<string>we never liked $target_faction, and this one least of all</string>
 			<string>we would've done this one for free</string>
-			<string>$target_faction scum, shoot on sight, loot later</string>
+			<string>$target_faction had it coming, shoot on sight, loot later</string>
 			<string>finally someone pays us for what we wanted anyway</string>
 		</hostile>
 		<dolg_own>

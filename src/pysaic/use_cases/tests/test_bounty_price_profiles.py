@@ -59,6 +59,7 @@ def test_broken_file_takes_the_defaults():
         (-5, 0.10),
         (50, 10.0),
         (float("inf"), 10.0),
+        pytest.param(10**400, 10.0, id="huge"),
         (float("nan"), 1.5),
         (True, 1.5),
         ("3", 1.5),
@@ -131,6 +132,8 @@ def test_files(tmp_path):
 
 def test_bad_files_are_skipped(tmp_path):
     (tmp_path / "Broken.yml").write_text("rank: [", encoding="utf-8")
+    (tmp_path / "Date.yml").write_text("cap: 2026-13-45")
+    (tmp_path / "Deep.yml").write_text("[" * 8000)
     (tmp_path / "Huge.yml").write_text("#" * (MAX_FILE_SIZE + 1))
     (tmp_path / "bad name!.yml").write_text("follow: 3")
     (tmp_path / "Default.yml").write_text("follow: 3")

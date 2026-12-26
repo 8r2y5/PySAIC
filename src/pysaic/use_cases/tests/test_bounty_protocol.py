@@ -87,6 +87,7 @@ def make_state(nick, tmp_path, **config_changes):
     config.current_avatar = "1"
     state = State(config)
     state.is_game_running = True
+    state.game_transport = Mock()
     state.player.money = 10_000_000
     state.player.rank = RankEnum.experienced
     state.player.reputation = ReputationEnum.st_reputation_neutral
@@ -1264,19 +1265,63 @@ def test_a_queued_contract_is_not_refunded_while_others_hunt(
         clock[0] += 5
     # the first squad hunts for 50 minutes, the second for 50 more
     for _ in range(2):
-        clock[0] += 50 * 60
         hunting = network.lines_to_game[-1].split("/")[2]
-        handle_game_status(
-            f"Despawned/{hunting}",
-            state=network.target,
-            config=network.target.test_config,
-        )
-        protocol.expire_contracts(
-            state=network.target, config=network.target.test_config
-        )
+        for line in (f"Spawned/{hunting}/1/4", f"Despawned/{hunting}"):
+            handle_game_status(
+                line,
+                state=network.target,
+                config=network.target.test_config,
+            )
+            clock[0] += 50 * 60 if "Spawned" in line else 0
+            protocol.expire_contracts(
+                state=network.target, config=network.target.test_config
+            )
     network.deliver("Fox")
     network.refund.assert_not_called()
-    assert len(network.lines_to_game) == 3
+    spawned = [line for line in network.lines_to_game if "/Spawn/" in line]
+    assert len(spawned) == 3
+
+
+@pytest.mark.parametrize("follow", ["", " follow"])
+def test_a_squad_i_never_meet_does_not_hold_the_others_up_forever(
+    network, monkeypatch, follow
+):
+    use_settings(network.target.test_config, all_at_once=False)
+    clock = [1_000_000.0]
+    monkeypatch.setattr(time, "time", lambda: clock[0])
+    bounty(network, f"Fox duty veteran map:Yantar{follow}")
+    bounty(network, "confirm")
+    clock[0] += 60
+    bounty(network, "Fox duty veteran")
+    bounty(network, "confirm")
+    ambush, waiting = network.target.bounty.store.open_contracts()
+    clock[0] += 15 * 60 + 1
+    protocol.expire_contracts(
+        state=network.target, config=network.target.test_config
+    )
+    assert ambush.is_open == bool(follow)
+    assert waiting.refund_due
+
+
+def test_a_squad_gets_its_full_time_once_it_is_its_turn(network, monkeypatch):
+    use_settings(network.target.test_config, all_at_once=False)
+    clock = [1_000_000.0]
+    monkeypatch.setattr(time, "time", lambda: clock[0])
+    bounty(network, "Fox duty veteran map:Yantar")
+    bounty(network, "confirm")
+    clock[0] += 10 * 60
+    bounty(network, "Fox duty veteran")
+    bounty(network, "confirm")
+    _, second = network.target.bounty.store.open_contracts()
+    clock[0] += 5 * 60 + 1  # the ambush is called off now
+    for sweep in (protocol.expire_contracts, protocol.dispatch_queued):
+        sweep(state=network.target, config=network.target.test_config)
+    assert second.status == ContractStatus.active
+    clock[0] += 14 * 60
+    protocol.expire_contracts(
+        state=network.target, config=network.target.test_config
+    )
+    assert second.is_open
 
 
 def test_accept_above_refuse(network):
@@ -1832,6 +1877,17 @@ def test_refund_finds_the_sender_under_a_new_nick(network):
     assert refund.target == "Wolfie"
 
 
+def test_a_faked_irc_user_does_not_get_the_refund(network):
+    paid_by = IrcUser("Wolf", SENDER.user, SENDER.host)
+    faker = IrcUser("Mallory", SENDER.user, "6.6.6.6")
+    for name, irc_user in (("Mallory", faker), ("Wolf", paid_by)):
+        network.target.chat_users.pop(name, None)
+        network.target.chat_users[name] = ChatUser(name, irc_user=irc_user)
+    _failed(network)
+    (refund,) = network.outgoing
+    assert refund.target == "Wolf"
+
+
 def test_refunded_from_someone_else_is_ignored(network):
     contract = _failed(network)
     network.outgoing.clear()
@@ -1942,6 +1998,24 @@ def test_a_squad_killed_by_others_pays_me_nothing(network):
     assert network.notices == [
         "Your bounty on Fox: the squad died on the way."
     ]
+
+
+def test_who_paid_is_told_once_the_game_is_back(network):
+    bounty(network, "Fox duty veteran")
+    bounty(network, "confirm")
+    contract = only_contract(network)
+    network.game_news.clear()  # the sender's own line
+    handle_game_status(
+        f"DiedOnTheWay/{contract.contract_id}",
+        state=network.target,
+        config=network.target.test_config,
+    )
+    network.target.game_transport = None  # a new app, no game yet
+    pay_rewards(network)
+    assert network.game_news == []
+    network.target.game_transport = Mock()
+    pay_rewards(network)
+    assert len(network.game_news) == 1
 
 
 def test_a_squad_that_came_second_is_over_too(network):

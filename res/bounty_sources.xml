@@ -9,20 +9,20 @@
 	<eng>
 		<any>
 			<string>I got info from</string>
-			<string>HQ got information from</string>
 			<string>a tip came in from</string>
 			<string>word came down from</string>
 			<string>message from</string>
-			<string>we got a name and a bag of money from</string>
 			<string>intel came from</string>
 		</any>
 		<stalker>
 			<string>a guy at the campfire bought a round, name of</string>
 			<string>a favour was called in by</string>
+			<string>we got a name and a bag of money from</string>
 		</stalker>
 		<bandit>
 			<string>the boss got a fat wad from</string>
 			<string>some sucker paid the boss, name of</string>
+			<string>we got a name and a bag of money from</string>
 		</bandit>
 		<csky>
 			<string>a report came in from</string>
@@ -31,6 +31,7 @@
 		<dolg>
 			<string>intelligence from</string>
 			<string>the General got a report from</string>
+			<string>HQ got information from</string>
 		</dolg>
 		<freedom>
 			<string>some dude brought good stuff, called himself</string>
@@ -39,10 +40,12 @@
 		<killer>
 			<string>contract signed by</string>
 			<string>payment received from</string>
+			<string>we got a name and a bag of money from</string>
 		</killer>
 		<army>
 			<string>Command got a report from source</string>
 			<string>classified intel from informant</string>
+			<string>HQ got information from</string>
 		</army>
 		<ecolog>
 			<string>a donor funded the new equipment, name of</string>
@@ -63,6 +66,7 @@
 		<isg>
 			<string>coordinates provided by asset</string>
 			<string>tasking from</string>
+			<string>HQ got information from</string>
 		</isg>
 	</eng>
 </root>

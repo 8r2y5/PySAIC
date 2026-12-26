@@ -58,7 +58,7 @@ def clamp_multiplier(
     if value != value:  # NaN
         return default
     low, high = limits
-    return round(min(max(float(value), low), high), 2)
+    return round(float(min(max(value, low), high)), 2)
 
 
 def clamp_cap(value) -> int:
@@ -169,7 +169,7 @@ def load_profile(
             data = yaml.safe_load(file)
     except FileNotFoundError:
         return None
-    except (OSError, UnicodeError, yaml.YAMLError) as error:
+    except (OSError, ValueError, RecursionError, yaml.YAMLError) as error:
         logger.warning("Bad bounty price file %s: %s", path.name, error)
         return None
     return tables_from_dict(data)

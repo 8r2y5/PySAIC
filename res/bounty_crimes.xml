@@ -2,7 +2,7 @@
 <!-- $crime: what the target supposedly did, after their nick, picked once per contract. -->
 <root>
 	<eng>
-		<string>sold out a patrol to the bandits</string>
+		<string>sold out a patrol for a crate of vodka</string>
 		<string>shot a man in the back over an artifact</string>
 		<string>robbed a wounded stalker and left him for the dogs</string>
 		<string>led a group into an anomaly field and walked out alone</string>
@@ -11,7 +11,7 @@
 		<string>sold fake maps of the anomalies</string>
 		<string>stole a stash that wasn't theirs</string>
 		<string>killed a trader's courier</string>
-		<string>ratted out a smuggling route to the military</string>
+		<string>ratted out a smuggling route for a pack of cigarettes</string>
 		<string>took payment twice for the same job</string>
 		<string>left their own squad to die in an emission</string>
 		<string>sold watered vodka as medicine</string>

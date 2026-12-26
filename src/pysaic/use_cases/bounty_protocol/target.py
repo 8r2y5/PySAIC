@@ -678,11 +678,15 @@ def _sender_nick_now(state: State, contract: BountyContract):
     """None while they're offline."""
     if contract.sender_nick.lower() == state.nick.lower():
         return state.nick
-    for user in list(state.chat_users.values()):
-        if user.irc_user is not None and (
-            sender_id(user.irc_user) == contract.sender_user
-        ):
-            return user.name
+    same_irc_user = [
+        user.name
+        for user in list(state.chat_users.values())
+        if user.irc_user is not None
+        and sender_id(user.irc_user) == contract.sender_user
+    ]
+    # anyone can fake an IRC user, so the nick that paid goes first
+    if same_irc_user and contract.sender_nick not in same_irc_user:
+        return same_irc_user[0]
     if contract.sender_nick in state.chat_users:
         # their IRC user is unknown until they talk
         return contract.sender_nick
@@ -891,7 +895,7 @@ PAYER_FACTIONS = [
 
 
 def pay_due_rewards(state: State) -> None:
-    if state.game_away_since is not None:
+    if state.game_away_since is not None or state.game_transport is None:
         return
     store = book(state).store
     now = time.time()
@@ -1016,6 +1020,10 @@ def expire_contracts(state: State, config: Config) -> None:
     now = time.time()
     store = book(state).store
     ended = last_squad_ended(store)
+    is_hunted = any(
+        contract.status == ContractStatus.active and contract.spawned
+        for contract in store.open_contracts()
+    )
     for contract in list(store.open_contracts()):
         if not contract.paid:
             if now - contract.created_at > PAY_SECONDS:
@@ -1027,11 +1035,14 @@ def expire_contracts(state: State, config: Config) -> None:
                     refund_due=True,
                 )
             continue
-        if contract.follow:
+        waits_its_turn = (
+            contract.status == ContractStatus.accepted
+            and not contract.all_at_once
+            and is_hunted
+        )
+        if contract.follow or waits_its_turn:
             continue
-        # a contract waiting its turn isn't refunded while the squads before
-        # it hunt
-        waiting_since = max(contract.created_at, ended)
+        waiting_since = max(contract.updated_at, ended)
         if now - waiting_since <= contract.ttl_minutes * 60:
             continue
         if contract.status == ContractStatus.accepted:

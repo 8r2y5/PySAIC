@@ -117,12 +117,32 @@ def test_formats_without_both_nicks_or_lines_are_skipped(res):
         "<string>$attacker wants $target $crime $in_map. $remark</string>",
     )
     res("bounty_crimes.xml", "<string>dead</string>")
-    res("bounty_remarks.xml", "<string>No selfies.</string>")
+    res(
+        "bounty_remarks.xml",
+        "<any><string>No selfies.</string></any>"
+        "<stalker><string>Loners only.</string></stalker>",
+    )
     with patch.object(
         bounty_notes, "load_by_key", return_value=["around Yantar"]
     ):
         notes = BountyNoteUseCase(order(), FACTION_NAMES).notes()
     assert notes == ["wolf wants Fox dead around Yantar. No selfies."]
+
+
+def test_a_man_who_comes_alone_has_no_crew_to_talk_to(res):
+    res(
+        "bounty_formats.xml",
+        "<string>$attacker wants $target. $crew.</string>"
+        "<string>$attacker paid for $target.</string>",
+    )
+    res(
+        "bounty_crews.xml",
+        "<veteran><string>stay in pairs</string></veteran>",
+    )
+    notes = BountyNoteUseCase(order(size=1), FACTION_NAMES).notes()
+    assert notes == ["wolf paid for Fox."]
+    notes = BountyNoteUseCase(order(size=2), FACTION_NAMES).notes()
+    assert "wolf wants Fox. Stay in pairs." in notes
 
 
 def test_payout_formats_must_name_who_paid(res):
