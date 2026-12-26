@@ -641,18 +641,29 @@ local function should_sneak(npc, storage)
 	return npc:position():distance_to(db.actor:position()) <= limit
 end
 
+local function crouch(npc, storage)
+	storage.pysaic_crouched = true
+	npc:set_mental_state(anim.danger)   -- the engine only crouches in this state
+	npc:set_body_state(move.crouch)
+end
+
 local function sneak(npc, storage)
 	if not storage.pysaic_sneaking then
 		printf("[PySAIC Bounty] hunter %s starts sneaking %s m from the player", npc:id(), math.floor(npc:position():distance_to(db.actor:position())))
 	end
 	storage.pysaic_sneaking = true
-	npc:set_mental_state(anim.danger)   -- the engine only crouches in this state
-	npc:set_body_state(move.crouch)
+	crouch(npc, storage)
 	npc:set_movement_type(move.walk)
 end
 
-local function stop_sneaking(npc, storage)
+local function wait_crouched(npc, storage)
+	crouch(npc, storage)
+	npc:set_movement_type(move.stand)
+end
+
+local function stand_up(npc, storage)
 	storage.pysaic_sneaking = nil
+	storage.pysaic_crouched = nil
 	npc:set_body_state(move.standing)
 end
 
@@ -668,7 +679,7 @@ local function patch_reach_task()
 			return
 		end
 		if is_waiting_for_squad(self.object, self.st, squad) then
-			self.object:set_movement_type(move.stand)
+			wait_crouched(self.object, self.st)
 			return
 		end
 		if uses_game_route(self.object, self.st) then
@@ -678,8 +689,8 @@ local function patch_reach_task()
 		end
 		if should_sneak(self.object, self.st) then
 			sneak(self.object, self.st)
-		elseif self.st.pysaic_sneaking then
-			stop_sneaking(self.object, self.st)
+		elseif self.st.pysaic_crouched then
+			stand_up(self.object, self.st)
 		end
 	end
 	-- members far behind run straight to their leader (the game's own way
@@ -691,21 +702,24 @@ local function patch_reach_task()
 			return
 		end
 		local is_far_behind = self.object:position():distance_to(leader:position()) > REGROUPED_DISTANCE
+		if leader:movement_type() == move.stand and not is_far_behind then
+			wait_crouched(self.object, self.st)
+			return
+		end
 		if is_far_behind then
 			run_to(self.object, self.st, leader)
 		else
 			soldier_execute(self, squad)
 		end
-		local is_leader_standing = leader:movement_type() == move.stand
 		if should_sneak(self.object, self.st) then
-			if is_far_behind or not is_leader_standing then sneak(self.object, self.st) end
-		elseif self.st.pysaic_sneaking then
-			stop_sneaking(self.object, self.st)
+			sneak(self.object, self.st)
+		elseif self.st.pysaic_crouched then
+			stand_up(self.object, self.st)
 		end
 	end
 	-- a fight starts here: nobody goes into it still crouching
 	action.finalize = function(self)
-		if self.st and self.st.pysaic_sneaking then stop_sneaking(self.object, self.st) end
+		if self.st and self.st.pysaic_crouched then stand_up(self.object, self.st) end
 		finalize(self)
 	end
 end
