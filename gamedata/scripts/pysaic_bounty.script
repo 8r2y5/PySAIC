@@ -642,6 +642,9 @@ local function should_sneak(npc, storage)
 end
 
 local function sneak(npc, storage)
+	if not storage.pysaic_sneaking then
+		printf("[PySAIC Bounty] hunter %s starts sneaking %s m from the player", npc:id(), math.floor(npc:position():distance_to(db.actor:position())))
+	end
 	storage.pysaic_sneaking = true
 	npc:set_mental_state(anim.danger)   -- the engine only crouches in this state
 	npc:set_body_state(move.crouch)
@@ -799,10 +802,14 @@ local function on_map_change(contract_id, contract, here)
 	return false
 end
 
--- farther away it doesn't count: seen from afar they'd never get to sneak
-local function is_spotted(npc)
-	if npc:position():distance_to(db.actor:position()) > STOP_SNEAK_DISTANCE then return false end
-	return db.actor:see(npc) or npc:see(db.actor)
+local function is_fighting_player(npc)
+	local enemy = npc:best_enemy()
+	return enemy ~= nil and enemy:id() == AC_ID
+end
+
+local function give_up_sneaking(contract_id, contract, reason)
+	contract.is_noticed = true
+	printf("[PySAIC Bounty] %s: no more sneaking, %s", contract_id, reason)
 end
 
 local function update_contract(contract_id, contract)
@@ -840,9 +847,8 @@ local function update_contract(contract_id, contract)
 					npc:force_set_goodwill(-3000, db.actor)
 					hostile_done[member.id] = true
 				end
-				if npc and npc:alive() and not contract.is_noticed and is_spotted(npc) then
-					contract.is_noticed = true
-					printf("[PySAIC Bounty] %s: hunters spotted, no more sneaking", contract_id)
+				if npc and npc:alive() and not contract.is_noticed and is_fighting_player(npc) then
+					give_up_sneaking(contract_id, contract, "a hunter fights the player")
 				end
 				if npc and npc:alive() and not contract.near_sent and not group.held and npc:position():distance_to(db.actor:position()) <= NEAR_DISTANCE then
 					contract.near_sent = true
@@ -1049,8 +1055,8 @@ local function on_npc_before_hit(npc, shit, bone_id, flags)
 	end
 	local contract = contracts[member_contract[npc:id()]]
 	local storage = db.storage[npc:id()]
-	if contract and ((who and who:id() == AC_ID) or (storage and storage.pysaic_sneaking)) then
-		contract.is_noticed = true
+	if contract and not contract.is_noticed and ((who and who:id() == AC_ID) or (storage and storage.pysaic_sneaking)) then
+		give_up_sneaking(member_contract[npc:id()], contract, "a hunter was hit")
 	end
 	if who and who:id() == AC_ID then
 		-- hits don't change relations: a burst reuses one fresh snapshot

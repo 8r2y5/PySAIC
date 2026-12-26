@@ -227,7 +227,7 @@ Each profile is a small file in the `bounty_prices` folder, named after the prof
 
 - A squad spawns a few hundred metres away, never inside a base, and its waves set off together from different directions.
 - It heads straight for you and fights anything hostile on the way, but it doesn't stop to chase far-off mutants.
-- About 50 m from you the hunters crouch and walk, so you may not hear them coming. Once you spot or hit one of them, or one of them sees you, the whole squad stops sneaking and runs.
+- About 50 m from you the hunters crouch and walk, so you may not hear them coming. Once one of them goes for you or gets hit, the whole squad stops sneaking and runs.
 - Squads never come during an emission or psy storm; they wait until it's over. Members killed by the storm itself are replaced.
 - Leave the area and the squad comes after you, but only once: the hunters still alive turn up in the next one a bit later. Leave that one too and they give up. Follow squads never stop, and one more man joins them in every area. In an area your rules close (Rostok by default) they wait until you come out.
 - A squad that hasn't got you after 30 minutes gives up, both areas together (Follow squads never do).
