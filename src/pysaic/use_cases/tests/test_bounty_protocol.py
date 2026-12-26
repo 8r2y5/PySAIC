@@ -2161,7 +2161,7 @@ def test_the_squad_is_news_only_a_while_after_it_got_close(network):
         game_says("Near/{}")
         game_says("Near/{}")  # after loading an older save: no second message
     ((seconds, callback, args),) = waiting
-    assert 30 <= seconds <= 60
+    assert 60 <= seconds <= 90
     assert network.game_news == []
     callback(*args)
     assert len(network.game_news) == 1

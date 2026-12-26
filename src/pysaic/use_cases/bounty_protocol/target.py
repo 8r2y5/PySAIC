@@ -939,7 +939,7 @@ def _tell_who_paid(
 
 
 # news right away would help me while the squad is still hunting
-ARRIVAL_DELAY_SECONDS = (30, 60)
+ARRIVAL_DELAY_SECONDS = (60, 90)
 PAYOUT_DELAY_SECONDS = (90, 180)
 
 
